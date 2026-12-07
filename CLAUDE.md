@@ -21,12 +21,12 @@
 | 公開URL | `https://app.instyle.group/ig-shokusei-hub/` |
 | HEALTHCHECK_PATH | `/ig-shokusei-hub/api/health` |
 | USE_DB | `true` |
-| MIGRATE_CMD | `pnpm migrate`（workflow の既定値） |
+| マイグレーション | デプロイ時にサーバ上で `node scripts/migrate.mjs` |
 | PM2名 | `app-ig-shokusei-hub` |
 | サーバ側パス | `/var/www/app/ig-shokusei-hub/` |
 | アプリ固有 env | `/var/www/_shared/apps/app-ig-shokusei-hub.env` |
 
-> ポート台帳（`~/Workspace/docs/conoha-port-registry.md`）への登録は本番前に行う（未登録）。
+> ポート台帳（`~/Workspace/docs/conoha-port-registry.md`）登録済み。本番 DB のマスタは Mac から SSH トンネル（`ssh -N -L 15432:127.0.0.1:5432 conoha-deploy`）経由で `pnpm seed` を流す。`pnpm fixtures`（開発用の例）は本番 DB に入れない。マイグレーションはデプロイ時にサーバ上で `node scripts/migrate.mjs` が流す。
 
 ## 環境変数
 
