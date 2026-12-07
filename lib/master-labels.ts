@@ -13,13 +13,20 @@ export const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
 
 export const BUSINESS_TYPE_OPTIONS = BUSINESS_TYPES.map((t) => ({ value: t, label: BUSINESS_TYPE_LABEL[t] }));
 
-export const MEMBER_ROLES = ["admin", "chief", "lead", "member"] as const satisfies readonly MemberRole[];
+export const MEMBER_ROLES = ["chief", "lead", "member"] as const satisfies readonly MemberRole[];
 
+/** 実務の役割。管理者は別（members.is_admin、表示は ADMIN_LABEL）。 */
 export const ROLE_LABEL: Record<MemberRole, string> = {
-  admin: "管理者",
   chief: "職制長",
   lead: "上長",
   member: "メンバー",
 };
 
 export const ROLE_OPTIONS = MEMBER_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
+
+export const ADMIN_LABEL = "管理者";
+
+/** 一覧などの表示：「職制長・管理者」のように役割と管理者を並べる。 */
+export function memberRoleLabel(role: MemberRole, isAdmin: boolean): string {
+  return isAdmin ? `${ROLE_LABEL[role]}・${ADMIN_LABEL}` : ROLE_LABEL[role];
+}

@@ -38,7 +38,7 @@ companies          id, name unique, business_type enum('cosme','food','apparel',
 company_budgets    id, company_id→, period_id→, sales_budget int  (unique company×period)
 ratios             id, business_type, shokusei_id→, period_id→, ratio_pct numeric(5,2), media_pct numeric(5,2) default 0  (unique)
 assignments        id, shokusei_id→, company_id→, period_id→, start_month int(1-6), end_month int(1-6)  (担当表。月は期の何か月目)
-members            id, name, email unique null, role enum('admin','chief','lead','member'), primary_shokusei_id→ null,
+members            id, name, email unique null, role enum('chief','lead','member'), is_admin bool, primary_shokusei_id→ null,
                    lead_member_id→members null (三人組の長), password_hash, color, sort_order, archived_at
 member_shokusei    member_id→, shokusei_id→  (pk 両方。兼務)
 sessions           id text pk, member_id→, created_at, last_seen_at, expires_at
@@ -79,7 +79,9 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 
 ## 3. 権限（`lib/authz.ts` が唯一の判定場所）
 
-role：`admin`（佐々木・西村さん）/ `chief`（職制長）/ `lead`（上長＝三人組の長）/ `member`
+実務の役割（members.role）：`chief`（職制長）/ `lead`（上長＝三人組の長）/ `member`。管理者は役割とは別の印（members.is_admin、佐々木・西村さん）で、管理者も実務では自分の役割で動く。
+
+下の表の admin 列は「管理者が管理者として見ているとき」。管理者はサイドバー下の切り替え（cookie `igsh_view`、`lib/view-mode.ts`）で「役割で見る（既定）⇄ 管理者として見る」を選ぶ。役割で見ている間は、その役割の列どおりの権限になる（実務で見なくていいものは出ない）。管理者でない人は切り替えられない。
 
 | 操作 | admin | chief | lead | member |
 |---|---|---|---|---|

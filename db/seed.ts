@@ -65,8 +65,8 @@ export const SEED_RATIOS: Record<Exclude<BusinessType, "other">, Record<string, 
   invest: { mk: [1, 1], cr: [0.5, 0], pr: [0.5, 0], ec: [0, 0], cs: [0.5, 0], hr: [1, 0], acc: [1, 0], sys: [0.5, 0], con: [1, 0] },
 };
 
-export const SEED_MEMBERS: readonly { name: string; role: MemberRole }[] = [
-  { name: "佐々木", role: "admin" },
+export const SEED_MEMBERS: readonly { name: string; role: MemberRole; isAdmin?: boolean }[] = [
+  { name: "佐々木", role: "chief", isAdmin: true },
   { name: "山田", role: "member" },
   { name: "町田", role: "member" },
   { name: "柏木", role: "member" },
@@ -148,6 +148,7 @@ async function main() {
       await tx.insert(schema.members).values({
         name: m.name,
         role: m.role,
+        isAdmin: m.isAdmin ?? false,
         passwordHash: hashPassword(initialPassword),
         sortOrder: (i + 1) * 10,
       });

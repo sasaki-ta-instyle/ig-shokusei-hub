@@ -10,12 +10,18 @@
  */
 import { forbidden } from "next/navigation";
 import type { MemberRole } from "@/db/schema";
+import type { EffectiveRole } from "@/lib/view-mode";
 
 /** 現在ログインしているメンバー（lib/session.ts の getActor が作る）。 */
 export type Actor = {
   id: number;
   name: string;
-  role: MemberRole;
+  /** 判定に使う役割。管理者が「管理者として見る」にしているときだけ "admin"（lib/view-mode.ts）。 */
+  role: EffectiveRole;
+  /** 実務の役割（members.role）。 */
+  baseRole: MemberRole;
+  /** 管理者か（members.is_admin）。true の人だけ見え方を切り替えられる。 */
+  isAdmin: boolean;
   primaryShokuseiId: number | null;
   /** 自職制 = primary_shokusei_id ＋ member_shokusei（兼務）。 */
   shokuseiIds: ReadonlySet<number>;

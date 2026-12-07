@@ -412,7 +412,8 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 .tab:hover { color: var(--color-text); }
-.tab[aria-selected="true"] {
+.tab[aria-selected="true"],
+.tab[aria-pressed="true"] {
   background: var(--color-bg);
   color: var(--color-text);
   font-weight: 500;

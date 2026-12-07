@@ -32,7 +32,8 @@ export const businessTypeEnum = pgEnum("business_type", [
   "invest",
   "other",
 ]);
-export const memberRoleEnum = pgEnum("member_role", ["admin", "chief", "lead", "member"]);
+/** 実務の役割。管理者かどうかは members.is_admin で別に持つ（管理者も実務では職制長などとして動く）。 */
+export const memberRoleEnum = pgEnum("member_role", ["chief", "lead", "member"]);
 /** プロジェクトのステータス。表示名・色は lib/status.ts が唯一の定義。 */
 export const projectStatusEnum = pgEnum("project_status", [
   "todo",
@@ -185,6 +186,8 @@ export const members = pgTable(
   name: text("name").notNull().unique(),
   email: text("email").unique(),
   role: memberRoleEnum("role").notNull().default("member"),
+  /** 管理者（マスタ編集・全職制の閲覧）。管理者の人は「管理者として見る ⇄ 役割で見る」を切り替えられる（lib/session.ts）。 */
+  isAdmin: boolean("is_admin").notNull().default(false),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
   /** 三人組の長（上長）。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),

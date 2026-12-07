@@ -11,15 +11,18 @@ import { db, schema } from "@/db/client";
 import { resolveSession, SESSION_COOKIE } from "@/lib/auth";
 import { getAuthMode, VIEW_AS_COOKIE } from "@/lib/auth-mode";
 import type { Actor } from "@/lib/authz";
+import { effectiveRole, parseViewMode, VIEW_MODE_COOKIE, type ViewMode } from "@/lib/view-mode";
 
 export type { Actor } from "@/lib/authz";
 
-export async function loadActor(memberId: number): Promise<Actor | null> {
+/** mode は管理者の見え方（無指定は役割どおり＝"work"）。管理者でない人には効かない。 */
+export async function loadActor(memberId: number, mode: ViewMode = "work"): Promise<Actor | null> {
   const [m] = await db
     .select({
       id: schema.members.id,
       name: schema.members.name,
       role: schema.members.role,
+      isAdmin: schema.members.isAdmin,
       primaryShokuseiId: schema.members.primaryShokuseiId,
     })
     .from(schema.members)
@@ -42,19 +45,21 @@ export async function loadActor(memberId: number): Promise<Actor | null> {
   return {
     id: m.id,
     name: m.name,
-    role: m.role,
+    role: effectiveRole(m.isAdmin, m.role, mode),
+    baseRole: m.role,
+    isAdmin: m.isAdmin,
     primaryShokuseiId: m.primaryShokuseiId,
     shokuseiIds,
     subordinateIds: new Set(subs.map((s) => s.id)),
   };
 }
 
-/** open モードで cookie が無いときに表示する人 = admin のうち並び順が先頭の人（seed では佐々木）。 */
+/** open モードで cookie が無いときに表示する人 = 管理者のうち並び順が先頭の人（seed では佐々木）。 */
 async function defaultViewAsMemberId(): Promise<number | null> {
   const [m] = await db
     .select({ id: schema.members.id })
     .from(schema.members)
-    .where(and(eq(schema.members.role, "admin"), isNull(schema.members.archivedAt)))
+    .where(and(eq(schema.members.isAdmin, true), isNull(schema.members.archivedAt)))
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
     .limit(1);
   return m?.id ?? null;
@@ -70,22 +75,23 @@ export function parseViewAs(raw: string | undefined): number | null {
 /**
  * 現在のメンバー。未ログインなら null。1 リクエスト内ではキャッシュされる。
  * - password モード：igsh_session のセッション
- * - open モード：igsh_viewas のメンバー（無い・無効なら admin の佐々木）。role・職制・三人組はそのメンバーのもの
- * どちらのモードでも authz の判定は同じ。
+ * - open モード：igsh_viewas のメンバー（無い・無効なら管理者のうち並び順が先頭の人）。role・職制・三人組はそのメンバーのもの
+ * どちらのモードでも authz の判定は同じ。管理者は cookie igsh_view（lib/view-mode.ts）で「管理者として見る」と「役割で見る」を切り替える（既定は役割）。
  */
 export const getActor = cache(async (): Promise<Actor | null> => {
   const store = await cookies();
+  const mode = parseViewMode(store.get(VIEW_MODE_COOKIE)?.value);
   if (getAuthMode() === "open") {
     const viewAs = parseViewAs(store.get(VIEW_AS_COOKIE)?.value);
-    const actor = viewAs !== null ? await loadActor(viewAs) : null;
+    const actor = viewAs !== null ? await loadActor(viewAs, mode) : null;
     if (actor) return actor;
     const fallback = await defaultViewAsMemberId();
-    return fallback !== null ? loadActor(fallback) : null;
+    return fallback !== null ? loadActor(fallback, mode) : null;
   }
   const sid = store.get(SESSION_COOKIE)?.value;
   const memberId = await resolveSession(sid);
   if (memberId === null) return null;
-  return loadActor(memberId);
+  return loadActor(memberId, mode);
 });
 
 /** ページ用：未ログインなら /login へ。 */

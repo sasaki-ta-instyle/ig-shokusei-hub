@@ -1,9 +1,9 @@
 "use client";
-/** メンバー（役割・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。 */
+/** メンバー（役割・管理者・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。 */
 import { useState } from "react";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
-import { ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
+import { ADMIN_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import type { SortSpec } from "@/lib/table-sort";
@@ -13,6 +13,7 @@ export type MemberRow = {
   name: string;
   email: string | null;
   role: MemberRole;
+  isAdmin: boolean;
   primaryShokuseiId: number | null;
   leadMemberId: number | null;
   sortOrder: number;
@@ -60,7 +61,12 @@ export function MembersTab({
         {members.map((m) => (
           <tr key={m.id}>
             <Td className="font-medium">{m.name}</Td>
-            <Td>{ROLE_LABEL[m.role]}</Td>
+            <Td>
+              <span className="inline-flex items-center gap-2">
+                {ROLE_LABEL[m.role]}
+                {m.isAdmin ? <Badge tone="info">{ADMIN_LABEL}</Badge> : null}
+              </span>
+            </Td>
             <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
             <Td>{m.extraShokuseiIds.length ? m.extraShokuseiIds.map(nameOfShokusei).join("・") : "—"}</Td>
             <Td>{nameOfMember(m.leadMemberId)}</Td>
@@ -111,7 +117,7 @@ function MemberForm({
       <div className="grid grid-cols-2 gap-4">
         <Input label="名前" name="name" defaultValue={member?.name ?? ""} required />
         <Input label="メール（任意）" name="email" type="email" defaultValue={member?.email ?? ""} />
-        <Select label="役割" name="role" defaultValue={member?.role ?? "member"} options={ROLE_OPTIONS} />
+        <Select label="役割（実務）" name="role" defaultValue={member?.role ?? "member"} options={ROLE_OPTIONS} />
         <Select
           label="主な職制"
           name="primaryShokuseiId"
@@ -141,6 +147,13 @@ function MemberForm({
         required={!member}
         hint="8 文字以上。再設定するとその人のログイン中のセッションは切れます。"
       />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="isAdmin" defaultChecked={member?.isAdmin ?? false} className="mt-1" />
+        <span>
+          {ADMIN_LABEL}（マスタの編集・全職制を見る）
+          <span className="block text-xs text-muted">ふだんは上の役割で動き、サイドバー下の切り替えで管理者になる</span>
+        </span>
+      </label>
       {member ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="archived" defaultChecked={member.archived} />

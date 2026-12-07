@@ -124,7 +124,7 @@ export async function loadAssignmentsSorted(periodId: number) {
 }
 
 // ─── メンバー ──
-const ROLE_RANK = { admin: 0, chief: 1, lead: 2, member: 3 } as const;
+const ROLE_RANK = { chief: 1, lead: 2, member: 3 } as const;
 
 export async function loadMembersSorted(q: Q = db) {
   const [members, extra, shokusei, sort] = await Promise.all([
@@ -140,7 +140,8 @@ export async function loadMembersSorted(q: Q = db) {
   }));
   const getters: Getters<(typeof rows)[number]> = {
     name: (r) => r.name,
-    role: (r) => ROLE_RANK[r.role],
+    // 管理者が先、その中で職制長 → 上長 → メンバー
+    role: (r) => (r.isAdmin ? 0 : 10) + ROLE_RANK[r.role],
     primaryShokusei: (r) => shokuseiName(r.primaryShokuseiId),
     extraShokusei: (r) => r.extraShokuseiIds.map(shokuseiName).filter(Boolean).join("・"),
     lead: (r) => (r.leadMemberId === null ? null : (members.find((m) => m.id === r.leadMemberId)?.name ?? null)),

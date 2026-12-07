@@ -110,6 +110,7 @@ async function MembersTabLoader({ readOnly }: { readOnly: boolean }) {
         name: m.name,
         email: m.email,
         role: m.role,
+        isAdmin: m.isAdmin,
         primaryShokuseiId: m.primaryShokuseiId,
         leadMemberId: m.leadMemberId,
         sortOrder: m.sortOrder,

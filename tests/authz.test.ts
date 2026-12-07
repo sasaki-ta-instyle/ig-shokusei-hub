@@ -12,6 +12,8 @@ function actor(role: Actor["role"], over: Partial<Actor> = {}): Actor {
     id: 10,
     name: "x",
     role,
+    baseRole: role === "admin" ? "chief" : role,
+    isAdmin: role === "admin",
     primaryShokuseiId: PR,
     shokuseiIds: new Set([PR]),
     subordinateIds: new Set(),

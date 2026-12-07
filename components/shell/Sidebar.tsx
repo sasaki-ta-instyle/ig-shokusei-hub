@@ -12,7 +12,7 @@ import { AccountBox } from "./AccountBox";
 import { SidebarShokusei } from "./SidebarShokusei";
 import { loadVisibleProjects } from "@/app/p/_lib/data";
 import { Logo } from "./Logo";
-import { ROLE_LABEL } from "@/lib/master-labels";
+import { ADMIN_LABEL, memberRoleLabel, ROLE_LABEL } from "@/lib/master-labels";
 
 
 export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
@@ -24,7 +24,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
       .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
     authMode === "open"
       ? db
-          .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role })
+          .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role, isAdmin: schema.members.isAdmin })
           .from(schema.members)
           .where(isNull(schema.members.archivedAt))
           .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
@@ -69,8 +69,9 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
       <div>
         <AccountBox
           authMode={authMode}
-          actor={{ id: actor.id, name: actor.name, roleLabel: ROLE_LABEL[actor.role] }}
-          members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${ROLE_LABEL[m.role]}）` }))}
+          actor={{ id: actor.id, name: actor.name, roleLabel: actor.role === "admin" ? ADMIN_LABEL : ROLE_LABEL[actor.role] }}
+          members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${memberRoleLabel(m.role, m.isAdmin)}）` }))}
+          viewSwitch={actor.isAdmin ? { mode: actor.role === "admin" ? "admin" : "work", roleLabel: ROLE_LABEL[actor.baseRole] } : null}
         />
       </div>
     </aside>

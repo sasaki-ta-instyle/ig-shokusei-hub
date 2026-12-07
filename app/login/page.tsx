@@ -10,7 +10,7 @@ import { db, schema } from "@/db/client";
 import { getAuthMode } from "@/lib/auth-mode";
 import { withBasePath } from "@/lib/base-path";
 import { getActor } from "@/lib/session";
-import { ROLE_LABEL } from "@/lib/master-labels";
+import { memberRoleLabel } from "@/lib/master-labels";
 import { LoginForm } from "./LoginForm";
 import { ViewAsPicker } from "./ViewAsPicker";
 import { Logo } from "@/components/shell/Logo";
@@ -67,11 +67,11 @@ export default async function LoginPage({
   }
 
   const members = await db
-    .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role })
+    .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role, isAdmin: schema.members.isAdmin })
     .from(schema.members)
     .where(isNull(schema.members.archivedAt))
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
-  const options = members.map((m) => ({ id: m.id, name: m.name, roleLabel: ROLE_LABEL[m.role] }));
+  const options = members.map((m) => ({ id: m.id, name: m.name, roleLabel: memberRoleLabel(m.role, m.isAdmin) }));
 
   if (mode === "open") {
     const actor = await getActor();

@@ -273,12 +273,14 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
     const extraIds = v.idList(fd, "extraShokuseiIds", "兼務").filter((x) => x !== primaryShokuseiId);
     const leadMemberId = v.optionalInt(fd, "leadMemberId", "上長", { min: 1 });
     const archived = v.bool(fd, "archived");
+    const isAdmin = v.bool(fd, "isAdmin");
     const newPassword = v.optionalText(fd, "newPassword", "パスワード", { max: 200 });
     const values = {
       name: v.text(fd, "name", "名前", { max: 40 }),
       // Google ログインはメールで本人を照合するので、小文字にそろえて保存する（DB も lower(email) で一意）
       email: v.optionalText(fd, "email", "メール", { max: 200 })?.toLowerCase() ?? null,
       role,
+      isAdmin,
       primaryShokuseiId,
       leadMemberId,
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
@@ -324,7 +326,7 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       const [{ n }] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(schema.members)
-        .where(and(eq(schema.members.role, "admin"), isNull(schema.members.archivedAt)));
+        .where(and(eq(schema.members.isAdmin, true), isNull(schema.members.archivedAt)));
       if (n === 0) throw new v.ValidationError("管理者が 1 人もいなくなるため保存できません");
     });
     if (memberId && newPassword !== null) await setMemberPassword(memberId, newPassword);
