@@ -1,7 +1,7 @@
 /**
  * 全画面共通の左サイドバー（spec §5）。
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
- * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。
+ * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
  */
 import { asc, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -9,6 +9,7 @@ import { can, type Actor } from "@/lib/authz";
 import type { AuthMode } from "@/lib/auth-mode";
 import { SidebarNav, type NavItem } from "./SidebarNav";
 import { AccountBox } from "./AccountBox";
+import { SidebarShokusei } from "./SidebarShokusei";
 import { ROLE_LABEL } from "@/lib/master-labels";
 
 
@@ -39,7 +40,6 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     { href: "/ledger", label: "台帳", icon: "ledger" },
     ...(canSeePl ? [{ href: "/pl", label: "PL", icon: "pl" } as const] : []),
   ];
-  const dbs: NavItem[] = shokuseiRows.map((s) => ({ href: `/db/${s.code}`, label: s.name, icon: "db" }));
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
 
   return (
@@ -49,7 +49,11 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
         <div className="mt-1 font-display text-lg font-semibold">職制ハブ</div>
       </div>
       <div className="app-sidebar-scroll">
-        <SidebarNav sections={[{ items: main }, { label: "職制 DB", items: dbs }, { items: admin }]} />
+        <div className="flex flex-col gap-6">
+          <SidebarNav sections={[{ items: main }]} />
+          <SidebarShokusei items={shokuseiRows} canEdit={can(actor, "master.edit", null)} />
+          <SidebarNav sections={[{ items: admin }]} />
+        </div>
       </div>
       <div>
         <AccountBox

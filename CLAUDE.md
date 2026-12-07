@@ -26,7 +26,7 @@
 | サーバ側パス | `/var/www/app/ig-shokusei-hub/` |
 | アプリ固有 env | `/var/www/_shared/apps/app-ig-shokusei-hub.env` |
 
-> ポート台帳（`~/Workspace/docs/conoha-port-registry.md`）登録済み。本番 DB のマスタは Mac から SSH トンネル（`ssh -N -L 15432:127.0.0.1:5432 conoha-deploy`）経由で `pnpm seed` を流す。`pnpm fixtures`（開発用の例）は本番 DB に入れない。マイグレーションはデプロイ時にサーバ上で `node scripts/migrate.mjs` が流す。
+> ポート台帳（`~/Workspace/docs/conoha-port-registry.md`）登録済み。本番 DB のマスタは Mac から SSH トンネル（`ssh -N -L 15432:127.0.0.1:5432 conoha-deploy`）経由で `pnpm seed` を流す。`pnpm fixtures`（design.md §11/§16 の PR 例）は試験公開の見本として本番 DB にも入れてある（Aさん〜Fさん・プロジェクト 3 件など）。実データを入れ始める前に、fixtures が作った行（`db/fixtures.ts` 冒頭のコメントにある範囲）を消す。マイグレーションはデプロイ時にサーバ上で `node scripts/migrate.mjs` が流す。
 
 ## 環境変数
 
@@ -82,6 +82,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `lib/format.ts` `lib/status.ts` `lib/validate.ts` `lib/dates.ts` `lib/week.ts` `lib/holidays*.ts` `lib/master-labels.ts` `lib/base-path.ts` | 表示・検証の共通部品 |
 | `components/ui/` `components/shell/` `app/globals.css` `app/layout.tsx` | 共通 UI とレイアウト |
 | `app/admin/` `app/login/` `app/api/auth/` `app/api/health/` | 管理画面・ログイン |
+| `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・削除（＝アーカイブ）ができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
 
 **段階 2**: `app/db/`（職制 DB）・`app/p/`（プロジェクト）・`app/gantt/`・`app/calendar/`
 **段階 3**: `app/log/`・`app/ledger/`・`app/pl/`・`app/page.tsx`（ホーム）

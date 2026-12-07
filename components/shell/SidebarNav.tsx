@@ -27,7 +27,7 @@ const ICONS = {
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS };
 export type NavSection = { label?: string; items: NavItem[] };
 
-function isActive(pathname: string, href: string): boolean {
+export function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
 }

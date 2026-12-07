@@ -214,6 +214,60 @@ mark,
 .nav-section-label {
   padding: 0 12px 4px;
 }
+.nav-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 4px 12px;
+}
+.nav-row {
+  position: relative;
+}
+.nav-row .nav-link {
+  min-width: 0;
+}
+.nav-row-actions {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+.nav-row:hover .nav-row-actions,
+.nav-row:focus-within .nav-row-actions {
+  opacity: 1;
+}
+.nav-row:hover .nav-link,
+.nav-row:focus-within .nav-link {
+  padding-right: 64px;
+}
+.nav-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.nav-icon-btn:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text);
+}
+.nav-row .nav-link[aria-current="page"] ~ .nav-row-actions .nav-icon-btn {
+  color: var(--color-text-inverse);
+}
+.nav-row .nav-link[aria-current="page"] ~ .nav-row-actions .nav-icon-btn:hover {
+  background: transparent;
+  opacity: 0.7;
+}
 
 /* ─── 部品（components/ui） ──────────────────────────── */
 .btn {
