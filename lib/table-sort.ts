@@ -47,6 +47,7 @@ export function isAdminColumn<T extends AdminTable>(table: T, x: unknown): x is 
 /** DB の行（壊れた値は既定に戻す）。 */
 export function parseSort<T extends AdminTable>(table: T, row: { columnKey: string; dir: string } | null | undefined): SortSpec {
   if (row && isAdminColumn(table, row.columnKey) && (row.dir === "asc" || row.dir === "desc")) {
+    if (GLOBAL_ORDER_TABLES.has(table) && row.columnKey === "sortOrder") return { column: "sortOrder", dir: "asc" };
     return { column: row.columnKey, dir: row.dir };
   }
   return { ...DEFAULT_SORTS[table] };
@@ -56,6 +57,16 @@ export function parseSort<T extends AdminTable>(table: T, row: { columnKey: stri
 export function nextSort(current: SortSpec, column: string): SortSpec {
   if (current.column === column) return { column, dir: current.dir === "asc" ? "desc" : "asc" };
   return { column, dir: "asc" };
+}
+
+/**
+ * 管理画面の表の次の並び。GLOBAL_ORDER_TABLES の「並び順」（sortOrder）は表面の並びそのものなので、
+ * 降順にはしない（降順を許すと、管理表だけ逆順・サイドバーは昇順と食い違う）。
+ */
+export function nextAdminSort(table: AdminTable, current: SortSpec, column: string): SortSpec {
+  const next = nextSort(current, column);
+  if (GLOBAL_ORDER_TABLES.has(table) && next.column === "sortOrder") return { column: "sortOrder", dir: "asc" };
+  return next;
 }
 
 const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });

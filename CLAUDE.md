@@ -33,8 +33,8 @@
 | キー | 用途 | 必須 |
 |---|---|---|
 | `DATABASE_URL` | Postgres 接続。ローカルは `postgres://localhost:5432/ig_shokusei_hub`、本番は ConoHa Postgres（bootstrap が書く） | ✓ |
-| `AUTH_MODE` | `password` / `google` / `open`。**無い・不正な値だと起動時に止まる**（勝手に open にしない）。本番の試験公開は `open` | ✓ |
-| `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | Google の OAuth クライアント。本番は INSTYLE GROUP PORTAL と同じクライアントを使う（値はポータルの env からサーバ上でコピー済み） | google 時 |
+| `AUTH_MODE` | `password` / `google` / `open`。**無い・不正な値だと起動時に止まる**（勝手に open にしない）。本番は `google`（戻すときは `open` に書き換えて PM2 を reload） | ✓ |
+| `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | Google の OAuth クライアント。職制ハブ専用（Google Cloud プロジェクト `ig-shokusei-hub`、組織 instyle.group、同意画面は「内部」）。ポータルのクライアントとは分けている（スコープの追加がポータルに波及しないように） | google 時 |
 | `GOOGLE_ALLOWED_DOMAIN` | ログインを許す Workspace のドメイン。`instyle.group` | google 時 |
 | `APP_ORIGIN` | 公開 URL のオリジン（`https://app.instyle.group`）。Google のリダイレクト URI と iCal の URL に使う | google 時 |
 | `TOKEN_ENC_KEY` | Google の refresh token を暗号化する鍵（32 バイトを base64）。変えると接続済みの人はつなぎ直しになる | google 時 |
@@ -56,7 +56,7 @@
 
 - `/api/auth/google/start` → Google → `/api/auth/google/callback`。PKCE・state・nonce を一時 cookie `igsh_oauth`（10 分）に置く。Google との通信は `lib/google.ts`、ID トークンの確認は `lib/google-claims.ts`（純関数・テストあり）
 - 通すのは **`hd` とメールのドメインがどちらも `GOOGLE_ALLOWED_DOMAIN` の、確認済みメール**だけ。さらに **メンバーのメール（管理 → メンバー）と一致する人**だけ（メンバーは自動で作らない）。セッションは password と同じ `igsh_session`
-- Google Cloud の OAuth クライアントに、リダイレクト URI `https://app.instyle.group/ig-shokusei-hub/api/auth/google/callback`（開発は `http://localhost:3017/ig-shokusei-hub/api/auth/google/callback`）の登録が要る。カレンダーの重ね表示には、同じプロジェクトで Google Calendar API を有効にする
+- OAuth クライアントに登録済みのリダイレクト URI は本番の `https://app.instyle.group/ig-shokusei-hub/api/auth/google/callback` だけ。ローカルで google モードを試すなら `http://localhost:3017/ig-shokusei-hub/api/auth/google/callback` を追加する。Google Calendar API は同じプロジェクトで有効化済み、同意画面のスコープは openid / email / profile / calendar.readonly
 - 切り替え前に、全メンバーのメールを 管理 → メンバー で入れておく（入っていない人はログインできない）
 
 ### カレンダー連携（`app/calendar/CalendarSync.tsx`）

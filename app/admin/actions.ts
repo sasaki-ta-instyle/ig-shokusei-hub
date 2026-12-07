@@ -12,8 +12,8 @@ import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth
 import { assertCan } from "@/lib/authz";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
-import { applyGlobalOrder, getSort } from "./_lib/sorting";
-import { isAdminColumn, isAdminTable, nextSort } from "@/lib/table-sort";
+import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
+import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -276,7 +276,8 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
     const newPassword = v.optionalText(fd, "newPassword", "パスワード", { max: 200 });
     const values = {
       name: v.text(fd, "name", "名前", { max: 40 }),
-      email: v.optionalText(fd, "email", "メール", { max: 200 }),
+      // Google ログインはメールで本人を照合するので、小文字にそろえて保存する（DB も lower(email) で一意）
+      email: v.optionalText(fd, "email", "メール", { max: 200 })?.toLowerCase() ?? null,
       role,
       primaryShokuseiId,
       leadMemberId,
@@ -299,7 +300,14 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
         const [cur] = await tx.select().from(schema.members).where(eq(schema.members.id, memberId));
         if (!cur) throw new v.ValidationError("メンバーが見つかりません");
         const archivedAt = archived ? (cur.archivedAt ?? new Date()) : null;
-        await tx.update(schema.members).set({ ...values, archivedAt }).where(eq(schema.members.id, memberId));
+        // メールが変わったら、前のメールの人として持っていた Google カレンダーの接続とログイン中のセッションを捨てる
+        // （別の人のメールに付け替えたとき、前の人の予定やセッションが新しい人に渡らないように）
+        const emailChanged = (cur.email ?? null) !== values.email;
+        await tx
+          .update(schema.members)
+          .set({ ...values, archivedAt, ...(emailChanged ? { googleRefreshToken: null } : {}) })
+          .where(eq(schema.members.id, memberId));
+        if (emailChanged) await tx.delete(schema.sessions).where(eq(schema.sessions.memberId, memberId));
         mid = memberId;
       } else {
         const [row] = await tx
@@ -337,11 +345,14 @@ export async function setAdminSort(input: { table: unknown; column: unknown; per
     const table = input.table;
     if (!isAdminColumn(table, input.column)) throw new v.ValidationError("列が正しくありません");
     const periodId = typeof input.periodId === "number" && Number.isInteger(input.periodId) && input.periodId > 0 ? input.periodId : null;
-    const next = nextSort(await getSort(table), input.column);
-    await db
-      .insert(schema.tableSorts)
-      .values({ tableKey: table, columnKey: next.column, dir: next.dir })
-      .onConflictDoUpdate({ target: schema.tableSorts.tableKey, set: { columnKey: next.column, dir: next.dir, updatedAt: new Date() } });
+    await withSortLock(table, async (tx) => {
+      const [row] = await tx.select().from(schema.tableSorts).where(eq(schema.tableSorts.tableKey, table)).limit(1);
+      const next = nextAdminSort(table, parseSort(table, row), input.column as string);
+      await tx
+        .insert(schema.tableSorts)
+        .values({ tableKey: table, columnKey: next.column, dir: next.dir })
+        .onConflictDoUpdate({ target: schema.tableSorts.tableKey, set: { columnKey: next.column, dir: next.dir, updatedAt: new Date() } });
+    });
     await applyGlobalOrder(table, periodId);
     revalidatePath("/", "layout");
     return "並びを保存しました";

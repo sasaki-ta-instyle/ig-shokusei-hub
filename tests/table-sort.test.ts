@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_SORT_COLUMNS, compareValues, DEFAULT_SORTS, isAdminColumn, isAdminTable, nextSort, parseSort, sortRows } from "@/lib/table-sort";
+import { ADMIN_SORT_COLUMNS, compareValues, DEFAULT_SORTS, isAdminColumn, isAdminTable, nextAdminSort, nextSort, parseSort, sortRows } from "@/lib/table-sort";
 
 const rows = [
   { id: 1, name: "PR", rate: 5000 },
@@ -48,5 +48,22 @@ describe("職制 DB の並び（人ごと）", () => {
     expect(parseUserSort("dbProjects", { columnKey: "__proto__", dir: "asc" })).toEqual(USER_DEFAULT_SORTS.dbProjects);
     expect(isUserSortTable("shokusei")).toBe(false); // 管理画面の表は人ごとの保存に使えない
     expect(isUserSortColumn("dbOrders", "dueDate")).toBe(true);
+  });
+});
+
+describe("nextAdminSort（表面の並びとそろえる表の「並び順」）", () => {
+  it("職制・会社・メンバーの並び順は何度押しても昇順のまま（降順にすると表面と食い違うため）", () => {
+    for (const table of ["shokusei", "companies", "members"] as const) {
+      expect(nextAdminSort(table, { column: "sortOrder", dir: "asc" }, "sortOrder")).toEqual({ column: "sortOrder", dir: "asc" });
+    }
+  });
+  it("並び順以外の列は昇順 → 降順に切り替わる", () => {
+    expect(nextAdminSort("shokusei", { column: "name", dir: "asc" }, "name")).toEqual({ column: "name", dir: "desc" });
+  });
+  it("表面とそろえない表は今までどおり反転する", () => {
+    expect(nextAdminSort("periods", { column: "code", dir: "asc" }, "code")).toEqual({ column: "code", dir: "desc" });
+  });
+  it("DB に並び順の降順が残っていても昇順として読む", () => {
+    expect(parseSort("companies", { columnKey: "sortOrder", dir: "desc" })).toEqual({ column: "sortOrder", dir: "asc" });
   });
 });

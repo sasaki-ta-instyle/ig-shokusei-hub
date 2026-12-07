@@ -51,7 +51,7 @@ DB を作り直すとき: `dropdb ig_shokusei_hub && createdb ig_shokusei_hub &&
 
 ## 2. AUTH_MODE の切り替え
 
-- `open`: ログイン不要。サイドバー下の「表示する人」で選んだメンバーとして動く（cookie `igsh_viewas`、無ければ管理者 佐々木）。権限は選んだ人の役割どおり。**本番の試験公開はこちら**
+- `open`: ログイン不要。サイドバー下の「表示する人」で選んだメンバーとして動く（cookie `igsh_viewas`、無ければ管理者 佐々木）。権限は選んだ人の役割どおり。本番は `google`（instyle.group の Google アカウントでログイン）。うまくいかないときは env を `open` に戻して PM2 を reload する
 - `password`: メンバーごとのパスワードでログイン。全ページ・全 API を保護
 - 切り替えは env を書き換えて再起動するだけ。open → password に戻したら、各メンバーのパスワードを `/admin` のメンバータブで設定し直してから案内する（seed 直後は全員 `SEED_INITIAL_PASSWORD`）
 

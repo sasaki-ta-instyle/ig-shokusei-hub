@@ -19,6 +19,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
@@ -177,7 +178,9 @@ export const assignments = pgTable(
 
 // ─── メンバー・認証 ───────────────────────────────────────────────────
 
-export const members = pgTable("members", {
+export const members = pgTable(
+  "members",
+  {
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
   email: text("email").unique(),
@@ -193,7 +196,10 @@ export const members = pgTable("members", {
   color: text("color").notNull().default("default"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: archivedAt(),
-});
+  },
+  // Google ログインは lower(email) で照合するので、大文字・小文字違いの重複を DB で止める
+  (t) => [uniqueIndex("members_email_lower_uq").on(sql`lower(${t.email})`)],
+);
 
 /** 兼務。 */
 export const memberShokusei = pgTable(

@@ -16,15 +16,18 @@ import {
 } from "@/lib/table-sort";
 
 type Getters<R> = Record<string, (row: R) => SortValue>;
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** 読み取りに使う接続。ロック中（withSortLock）はそのトランザクションで読む（プールを余計に使わない）。 */
+type Q = typeof db | Tx;
 
-export async function getSort(table: AdminTable): Promise<SortSpec> {
-  const [row] = await db.select().from(schema.tableSorts).where(eq(schema.tableSorts.tableKey, table)).limit(1);
+export async function getSort(table: AdminTable, q: Q = db): Promise<SortSpec> {
+  const [row] = await q.select().from(schema.tableSorts).where(eq(schema.tableSorts.tableKey, table)).limit(1);
   return parseSort(table, row);
 }
 
 /** 期の指定が無いとき（サイドバーからの追加など）は「今の期」→ 最新の期。 */
-async function defaultPeriodId(): Promise<number | null> {
-  const [p] = await db
+async function defaultPeriodId(q: Q = db): Promise<number | null> {
+  const [p] = await q
     .select({ id: schema.periods.id })
     .from(schema.periods)
     .orderBy(sql`${schema.periods.isCurrent} desc`, sql`${schema.periods.startDate} desc`)
@@ -46,11 +49,11 @@ export async function loadPeriodsSorted() {
 }
 
 // ─── 職制と単価 ──
-export async function loadShokuseiSorted(periodId: number | null) {
+export async function loadShokuseiSorted(periodId: number | null, q: Q = db) {
   const [list, rates, sort] = await Promise.all([
-    db.select().from(schema.shokusei).orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
-    periodId === null ? Promise.resolve([]) : db.select().from(schema.shokuseiRates).where(eq(schema.shokuseiRates.periodId, periodId)),
-    getSort("shokusei"),
+    q.select().from(schema.shokusei).orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
+    periodId === null ? Promise.resolve([]) : q.select().from(schema.shokuseiRates).where(eq(schema.shokuseiRates.periodId, periodId)),
+    getSort("shokusei", q),
   ]);
   const rows = list.map((s) => ({ ...s, hourlyRate: rates.find((r) => r.shokuseiId === s.id)?.hourlyRate ?? null }));
   const getters: Getters<(typeof rows)[number]> = {
@@ -64,11 +67,11 @@ export async function loadShokuseiSorted(periodId: number | null) {
 }
 
 // ─── 会社と売上予算 ──
-export async function loadCompaniesSorted(periodId: number | null) {
+export async function loadCompaniesSorted(periodId: number | null, q: Q = db) {
   const [list, budgets, sort] = await Promise.all([
-    db.select().from(schema.companies).orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id)),
-    periodId === null ? Promise.resolve([]) : db.select().from(schema.companyBudgets).where(eq(schema.companyBudgets.periodId, periodId)),
-    getSort("companies"),
+    q.select().from(schema.companies).orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id)),
+    periodId === null ? Promise.resolve([]) : q.select().from(schema.companyBudgets).where(eq(schema.companyBudgets.periodId, periodId)),
+    getSort("companies", q),
   ]);
   const rows = list.map((c) => ({ ...c, salesBudget: budgets.find((b) => b.companyId === c.id)?.salesBudget ?? 0 }));
   const getters: Getters<(typeof rows)[number]> = {
@@ -123,12 +126,12 @@ export async function loadAssignmentsSorted(periodId: number) {
 // ─── メンバー ──
 const ROLE_RANK = { admin: 0, chief: 1, lead: 2, member: 3 } as const;
 
-export async function loadMembersSorted() {
+export async function loadMembersSorted(q: Q = db) {
   const [members, extra, shokusei, sort] = await Promise.all([
-    db.select().from(schema.members).orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
-    db.select().from(schema.memberShokusei),
-    db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei).orderBy(asc(schema.shokusei.sortOrder)),
-    getSort("members"),
+    q.select().from(schema.members).orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
+    q.select().from(schema.memberShokusei),
+    q.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei).orderBy(asc(schema.shokusei.sortOrder)),
+    getSort("members", q),
   ]);
   const shokuseiName = (id: number | null) => (id === null ? null : (shokusei.find((s) => s.id === id)?.name ?? null));
   const rows = members.map((m) => ({
@@ -153,20 +156,30 @@ export async function loadMembersSorted() {
  */
 export async function applyGlobalOrder(table: AdminTable, periodId?: number | null): Promise<void> {
   if (!GLOBAL_ORDER_TABLES.has(table)) return;
-  const sort = await getSort(table);
-  if (sort.column === "sortOrder") return;
-  const pid = periodId ?? (await defaultPeriodId());
-  const ids =
-    table === "shokusei"
-      ? (await loadShokuseiSorted(pid)).rows.map((r) => ({ id: r.id, cur: r.sortOrder }))
-      : table === "companies"
-        ? (await loadCompaniesSorted(pid)).rows.map((r) => ({ id: r.id, cur: r.sortOrder }))
-        : (await loadMembersSorted()).rows.map((r) => ({ id: r.id, cur: r.sortOrder }));
-  const target = table === "shokusei" ? schema.shokusei : table === "companies" ? schema.companies : schema.members;
-  await db.transaction(async (tx) => {
+  // 並びの保存と振り直しを表ごとに 1 本ずつにする（2 人が同時に別の列で並べても、最後に覚えた並びで振り直される）。
+  // 並びと行はロックを取ってから読む（ロック前に読んだ古い sort_order で更新を省かないように）
+  await withSortLock(table, async (tx) => {
+    const sort = await getSort(table, tx);
+    if (sort.column === "sortOrder") return;
+    const pid = periodId ?? (await defaultPeriodId(tx));
+    const ids =
+      table === "shokusei"
+        ? (await loadShokuseiSorted(pid, tx)).rows.map((r) => ({ id: r.id, cur: r.sortOrder }))
+        : table === "companies"
+          ? (await loadCompaniesSorted(pid, tx)).rows.map((r) => ({ id: r.id, cur: r.sortOrder }))
+          : (await loadMembersSorted(tx)).rows.map((r) => ({ id: r.id, cur: r.sortOrder }));
+    const target = table === "shokusei" ? schema.shokusei : table === "companies" ? schema.companies : schema.members;
     for (const [i, r] of ids.entries()) {
       const next = (i + 1) * 10;
       if (r.cur !== next) await tx.update(target).set({ sortOrder: next }).where(eq(target.id, r.id));
     }
+  });
+}
+
+/** 表ごとのロック（トランザクションが終わると外れる）を取ってから fn を流す。並びの保存と振り直しで使う。 */
+export async function withSortLock<T>(table: AdminTable, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`igsh_table_sort:${table}`}))`);
+    return fn(tx);
   });
 }

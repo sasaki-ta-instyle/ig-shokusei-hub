@@ -51,15 +51,17 @@ export async function GET(req: Request) {
   const { identity } = result;
 
   if (saved.purpose === "login") {
-    const [m] = await db
+    const found = await db
       .select({ id: schema.members.id })
       .from(schema.members)
       .where(and(sql`lower(${schema.members.email}) = ${identity.email}`, isNull(schema.members.archivedAt)))
-      .limit(1);
-    if (!m) {
-      console.warn("[google] login 拒否: メンバー未登録のメール");
+      .limit(2);
+    if (found.length !== 1) {
+      // 0 件＝未登録。2 件以上は DB の一意制約（lower(email)）で起きないはずだが、起きたら誰とも決めずに止める
+      console.warn(`[google] login 拒否: メールに一致するメンバーが ${found.length} 人`);
       return finish("/login?error=nomember");
     }
+    const [m] = found;
     const sid = await createSession(m.id);
     const res = finish(saved.next);
     res.cookies.set(SESSION_COOKIE, sid, sessionCookieOptions());
