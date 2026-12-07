@@ -211,6 +211,13 @@ mark,
   background: var(--color-text);
   color: var(--color-text-inverse);
 }
+/* サイドバー上の INSTYLE GROUP。.eyebrow の文字と同じ大きさ（幅 約 88px・高さ 約 6px）、同じ色 */
+.sidebar-logo {
+  display: block;
+  width: 88px;
+  height: auto;
+  color: var(--color-text-muted);
+}
 .nav-section-label {
   padding: 0 12px 4px;
 }

@@ -10,6 +10,7 @@ import type { AuthMode } from "@/lib/auth-mode";
 import { SidebarNav, type NavItem } from "./SidebarNav";
 import { AccountBox } from "./AccountBox";
 import { SidebarShokusei } from "./SidebarShokusei";
+import { Logo } from "./Logo";
 import { ROLE_LABEL } from "@/lib/master-labels";
 
 
@@ -45,7 +46,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
   return (
     <aside className="app-sidebar" aria-label="メニュー">
       <div className="px-3">
-        <div className="eyebrow">INSTYLE GROUP</div>
+        <Logo className="sidebar-logo" />
         <div className="mt-1 font-display text-lg font-semibold">職制ハブ</div>
       </div>
       <div className="app-sidebar-scroll">
