@@ -3,7 +3,7 @@
  * 閲覧の可否は必ず can(actor, "project.view", …) で絞ってから返す（非公開を一覧・ガント・カレンダーに漏らさない）。
  */
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { can, type Actor, type ProjectRef } from "@/lib/authz";
 import type { ProjectStatus } from "@/lib/status";
@@ -11,14 +11,19 @@ import type { RateLookup } from "@/lib/pl";
 
 export type ProjectRow = typeof schema.projects.$inferSelect;
 export type TaskRow = typeof schema.tasks.$inferSelect;
-export type ProjectWithMembers = ProjectRow & { memberIds: number[] };
+export type ProjectWithMembers = ProjectRow & { memberIds: number[]; taskAssigneeIds: number[] };
 
 export type MemberLite = { id: number; name: string; role: (typeof schema.members.$inferSelect)["role"]; shokuseiIds: number[]; leadMemberId: number | null };
 export type ShokuseiLite = { id: number; code: string; name: string };
 export type CompanyLite = { id: number; name: string };
 
-export function refOf(p: { shokuseiId: number; isPrivate: boolean; memberIds: readonly number[] }): ProjectRef {
-  return { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds: p.memberIds };
+export function refOf(p: {
+  shokuseiId: number;
+  isPrivate: boolean;
+  memberIds: readonly number[];
+  taskAssigneeIds: readonly number[];
+}): ProjectRef {
+  return { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds: p.memberIds, taskAssigneeIds: p.taskAssigneeIds };
 }
 
 /** アーカイブしていない職制・会社・メンバー（メンバーは職制＝主＋兼務つき）。 */
@@ -73,7 +78,30 @@ async function attachMembers(rows: ProjectRow[]): Promise<ProjectWithMembers[]> 
         rows.map((r) => r.id),
       ),
     );
-  return rows.map((r) => ({ ...r, memberIds: pm.filter((x) => x.projectId === r.id).map((x) => x.memberId) }));
+  const ids = rows.map((r) => r.id);
+  const assignees = await loadTaskAssignees(ids);
+  return rows.map((r) => ({
+    ...r,
+    memberIds: pm.filter((x) => x.projectId === r.id).map((x) => x.memberId),
+    taskAssigneeIds: assignees.get(r.id) ?? [],
+  }));
+}
+
+/** プロジェクトごとのタスク担当者 id（重複なし）。権限の判定（ProjectRef.taskAssigneeIds）に使う。 */
+export async function loadTaskAssignees(projectIds: readonly number[]): Promise<Map<number, number[]>> {
+  const out = new Map<number, number[]>();
+  if (projectIds.length === 0) return out;
+  const rows = await db
+    .selectDistinct({ projectId: schema.tasks.projectId, memberId: schema.tasks.assigneeMemberId })
+    .from(schema.tasks)
+    .where(and(inArray(schema.tasks.projectId, [...projectIds]), isNotNull(schema.tasks.assigneeMemberId)));
+  for (const r of rows) {
+    if (r.memberId === null) continue;
+    const l = out.get(r.projectId);
+    if (l) l.push(r.memberId);
+    else out.set(r.projectId, [r.memberId]);
+  }
+  return out;
 }
 
 /** 1 件（見られるかは呼ぶ側で can を通す）。無ければ null。 */

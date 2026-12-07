@@ -5,6 +5,7 @@
  * - 書けるのは自分の行だけ（log.write）。承認済みの行は編集・削除できない（WHERE approved_at is null）
  * - 承認は log.approve を 1 行ずつ判定し、1 行でも拒否なら全体を拒否する（fail-closed）。自分の行は承認できない
  */
+import { loadTaskAssignees } from "@/app/p/_lib/data";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -71,7 +72,8 @@ async function parseLog(actor: Actor, fd: FormData) {
     const memberIds = (
       await db.select({ id: schema.projectMembers.memberId }).from(schema.projectMembers).where(eq(schema.projectMembers.projectId, p.id))
     ).map((m) => m.id);
-    if (!can(actor, "project.view", { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds })) {
+    const taskAssigneeIds = (await loadTaskAssignees([p.id])).get(p.id) ?? [];
+    if (!can(actor, "project.view", { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds, taskAssigneeIds })) {
       throw new v.ValidationError("この仕事にはログを付けられません");
     }
     if (companyId !== null && p.companyId !== null && companyId !== p.companyId) {

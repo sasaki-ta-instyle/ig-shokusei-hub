@@ -15,6 +15,7 @@ export function MonthCalendar({
   events,
   today,
   hrefFor,
+  showGoogleLegend = false,
 }: {
   /** 'YYYY-MM' */
   month: string;
@@ -22,6 +23,8 @@ export function MonthCalendar({
   today: string;
   /** 別の月へのリンク。 */
   hrefFor: (month: string) => string;
+  /** Google カレンダーの予定を重ねているときだけ凡例に出す。 */
+  showGoogleLegend?: boolean;
 }) {
   const first = `${month}-01`;
   const d = parseIsoDate(first);
@@ -59,6 +62,7 @@ export function MonthCalendar({
           <span className="hub-cal-ev hub-cal-ev-overdue">締め切り超過</span>
           <span className="hub-cal-ev hub-cal-ev-meeting">議事録</span>
           <span className="hub-cal-ev hub-cal-ev-project">プロジェクトの終了日</span>
+          {showGoogleLegend ? <span className="hub-cal-ev hub-cal-ev-google">Google カレンダー</span> : null}
         </div>
       </div>
       <div className="hub-cal" role="grid" aria-label={`${month} のカレンダー`}>
@@ -80,11 +84,17 @@ export function MonthCalendar({
                 <span>{Number(day.slice(8, 10))}</span>
                 {Object.hasOwn(JP_HOLIDAYS, day) ? <span className="truncate">{JP_HOLIDAYS[day]}</span> : null}
               </div>
-              {list.map((e) => (
-                <Link key={e.key} href={e.href} className={`hub-cal-ev hub-cal-ev-${e.kind}`} title={e.title}>
-                  {e.label}
-                </Link>
-              ))}
+              {list.map((e) =>
+                e.external ? (
+                  <a key={e.key} href={e.href} target="_blank" rel="noopener noreferrer" className={`hub-cal-ev hub-cal-ev-${e.kind}`} title={e.title}>
+                    {e.label}
+                  </a>
+                ) : (
+                  <Link key={e.key} href={e.href} className={`hub-cal-ev hub-cal-ev-${e.kind}`} title={e.title}>
+                    {e.label}
+                  </Link>
+                ),
+              )}
             </div>
           );
         })}

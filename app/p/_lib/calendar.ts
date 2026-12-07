@@ -7,10 +7,12 @@ import { loadMeetings, loadTasks, loadVisibleProjects, type ProjectFilter } from
 export type CalendarEvent = {
   key: string;
   date: string;
-  kind: "task" | "overdue" | "done" | "meeting" | "project";
+  kind: "task" | "overdue" | "done" | "meeting" | "project" | "google";
   label: string;
   title: string;
   href: string;
+  /** true = アプリの外（Google カレンダー）へのリンク。新しいタブで開く。 */
+  external?: boolean;
 };
 
 function jstDate(d: Date): string {
@@ -59,8 +61,16 @@ export async function loadCalendarEvents(
       href: `/p/${t.projectId}`,
     });
   }
-  const order = { project: 0, meeting: 1, overdue: 2, task: 3, done: 4 } as const;
-  return out.sort((a, b) => (a.date === b.date ? order[a.kind] - order[b.kind] : a.date < b.date ? -1 : 1));
+  return sortCalendarEvents(out);
+}
+
+const ORDER: Record<CalendarEvent["kind"], number> = { google: 0, project: 1, meeting: 2, overdue: 3, task: 4, done: 5 };
+
+/** 日付順、同じ日は 種類 → 時刻（label 先頭）の順。 */
+export function sortCalendarEvents(out: CalendarEvent[]): CalendarEvent[] {
+  return out.sort((a, b) =>
+    a.date !== b.date ? (a.date < b.date ? -1 : 1) : ORDER[a.kind] - ORDER[b.kind] || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0),
+  );
 }
 
 /** ?month=YYYY-MM（不正なら今月）。 */

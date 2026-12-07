@@ -118,6 +118,7 @@
 .hub-cal-ev-done { background: var(--color-badge-success-bg); color: var(--color-badge-success-fg); }
 .hub-cal-ev-meeting { background: var(--color-badge-warning-bg); color: var(--color-badge-warning-fg); }
 .hub-cal-ev-project { background: var(--color-text); color: var(--color-text-inverse); }
+.hub-cal-ev-google { background: var(--color-surface-3); color: var(--color-text); }
 @media (max-width: 767px) {
   .hub-cal-cell { min-height: 64px; padding: 4px; }
   .hub-cal-ev { font-size: 0.6875rem; padding: 0 4px; }

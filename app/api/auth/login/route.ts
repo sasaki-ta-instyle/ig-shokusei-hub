@@ -8,7 +8,7 @@ import { getAuthMode } from "@/lib/auth-mode";
 
 export async function POST(req: Request) {
   if (getAuthMode() !== "password") {
-    return NextResponse.json({ error: "AUTH_MODE=open ではパスワードログインを使いません" }, { status: 400 });
+    return NextResponse.json({ error: "パスワードログインは AUTH_MODE=password のときだけ使えます" }, { status: 400 });
   }
   let body: unknown;
   try {

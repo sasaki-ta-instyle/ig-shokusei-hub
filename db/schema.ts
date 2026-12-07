@@ -186,6 +186,10 @@ export const members = pgTable("members", {
   /** 三人組の長（上長）。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),
   passwordHash: text("password_hash").notNull(),
+  /** 予定を Google カレンダー等に出す iCal フィードの秘密トークン（/api/calendar/feed/<token>）。null = 未発行。 */
+  calendarFeedToken: text("calendar_feed_token").unique(),
+  /** Google カレンダー読み取り用の refresh token（lib/secret-box.ts で暗号化した文字列）。null = 未接続。 */
+  googleRefreshToken: text("google_refresh_token"),
   color: text("color").notNull().default("default"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: archivedAt(),

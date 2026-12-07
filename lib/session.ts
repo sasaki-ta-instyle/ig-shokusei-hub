@@ -14,7 +14,7 @@ import type { Actor } from "@/lib/authz";
 
 export type { Actor } from "@/lib/authz";
 
-async function loadActor(memberId: number): Promise<Actor | null> {
+export async function loadActor(memberId: number): Promise<Actor | null> {
   const [m] = await db
     .select({
       id: schema.members.id,

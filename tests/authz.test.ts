@@ -23,11 +23,11 @@ const chief = actor("chief");
 const lead = actor("lead");
 const member = actor("member");
 
-const ownPublic: ProjectRef = { shokuseiId: PR, isPrivate: false, memberIds: [] };
-const otherPublic: ProjectRef = { shokuseiId: CR, isPrivate: false, memberIds: [] };
-const otherPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [] };
-const ownPrivate: ProjectRef = { shokuseiId: PR, isPrivate: true, memberIds: [] };
-const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [10] };
+const ownPublic: ProjectRef = { shokuseiId: PR, isPrivate: false, memberIds: [], taskAssigneeIds: [] };
+const otherPublic: ProjectRef = { shokuseiId: CR, isPrivate: false, memberIds: [], taskAssigneeIds: [] };
+const otherPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [], taskAssigneeIds: [] };
+const ownPrivate: ProjectRef = { shokuseiId: PR, isPrivate: true, memberIds: [], taskAssigneeIds: [] };
+const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [10], taskAssigneeIds: [] };
 
 describe("authz", () => {
   it("RULES は Action を網羅している", () => {
@@ -76,7 +76,7 @@ describe("authz", () => {
   });
 
   it("閲覧：非公開は chief/lead=自職制か参加者、member=参加者だけ", () => {
-    for (const a of [chief, lead, member]) expect(can(a, "project.view", otherPublic)).toBe(true);
+    for (const a of [chief, lead]) expect(can(a, "project.view", otherPublic)).toBe(true);
     expect(can(admin, "project.view", otherPrivate)).toBe(true);
     expect(can(chief, "project.view", ownPrivate)).toBe(true);
     expect(can(chief, "project.view", otherPrivate)).toBe(false);
@@ -86,6 +86,19 @@ describe("authz", () => {
     expect(can(member, "project.view", ownPrivate)).toBe(false);
     expect(can(member, "project.view", joinedPrivate)).toBe(true);
     expect(can(member, "project.view", otherPrivate)).toBe(false);
+  });
+
+  it("member は アサイン（参加）＝編集、在籍の職制＝閲覧だけ。他職制の公開プロジェクトは見えない", () => {
+    expect(can(member, "project.view", ownPublic)).toBe(true);
+    expect(can(member, "project.editContent", ownPublic)).toBe(false);
+    expect(can(member, "project.view", otherPublic)).toBe(false);
+    const joinedOther = { ...otherPublic, memberIds: [member.id] };
+    expect(can(member, "project.view", joinedOther)).toBe(true);
+    expect(can(member, "project.editContent", joinedOther)).toBe(true);
+    // 他職制のプロジェクトでもタスクの担当なら閲覧はできる（ログを付けるため）。編集はできない
+    const assignedTask = { ...otherPrivate, taskAssigneeIds: [member.id] };
+    expect(can(member, "project.view", assignedTask)).toBe(true);
+    expect(can(member, "project.editContent", assignedTask)).toBe(false);
   });
 
   it("ログ入力は自分の分だけ（admin も他人の分は不可）", () => {

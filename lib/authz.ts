@@ -27,8 +27,10 @@ export type Actor = {
 export type ProjectRef = {
   shokuseiId: number;
   isPrivate: boolean;
-  /** project_members のメンバー id。 */
+  /** project_members のメンバー id（アサイン＝編集できる人）。 */
   memberIds: readonly number[];
+  /** このプロジェクトのタスクの担当者 id（受けたオーダーの担当など）。member でも閲覧はできる（ログを付けるため）。 */
+  taskAssigneeIds: readonly number[];
 };
 
 /** 台帳・ログ承認で「誰の分か」を表す最小の形。 */
@@ -82,6 +84,7 @@ type Rule<A extends Action> = (actor: Actor, resource: Resources[A]) => boolean;
 
 const inOwnShokusei = (actor: Actor, shokuseiId: number) => actor.shokuseiIds.has(shokuseiId);
 const isParticipant = (actor: Actor, p: ProjectRef) => p.memberIds.includes(actor.id);
+const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includes(actor.id);
 
 /** spec §3 の表そのもの。行 = Action、列 = role。 */
 export const RULES: { [A in Action]: Rule<A> } = {
@@ -116,7 +119,9 @@ export const RULES: { [A in Action]: Rule<A> } = {
         // 自職制の本文を編集できる人は、非公開でも自職制のものは見られる（editContent と揃える）
         return !r.isPrivate || inOwnShokusei(a, r.shokuseiId) || isParticipant(a, r);
       case "member":
-        return !r.isPrivate || isParticipant(a, r);
+        // メンバーは「アサインされたプロジェクト（＝編集できる）」と「在籍する職制の公開プロジェクト（閲覧だけ）」だけ。
+        // タスクの担当になっているプロジェクトも閲覧はできる（他職制から受けたオーダーにログを付けるため）
+        return isParticipant(a, r) || isTaskAssignee(a, r) || (!r.isPrivate && inOwnShokusei(a, r.shokuseiId));
     }
   },
 

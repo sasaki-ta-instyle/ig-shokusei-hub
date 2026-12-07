@@ -1,7 +1,7 @@
 /**
  * 全画面共通の左サイドバー（spec §5）。
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
- * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
+ * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。member には在籍の職制と見られるプロジェクトがある職制だけ出す。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
  */
 import { asc, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -10,6 +10,7 @@ import type { AuthMode } from "@/lib/auth-mode";
 import { SidebarNav, type NavItem } from "./SidebarNav";
 import { AccountBox } from "./AccountBox";
 import { SidebarShokusei } from "./SidebarShokusei";
+import { loadVisibleProjects } from "@/app/p/_lib/data";
 import { Logo } from "./Logo";
 import { ROLE_LABEL } from "@/lib/master-labels";
 
@@ -29,6 +30,15 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
       : Promise.resolve([]),
   ]);
+
+  // メンバーは「在籍する職制」と「見られるプロジェクトがある職制」の DB だけ出す（他は開いても空なので）
+  const dbRows =
+    actor.role === "member"
+      ? await (async () => {
+          const visible = new Set((await loadVisibleProjects(actor)).map((p) => p.shokuseiId));
+          return shokuseiRows.filter((s) => actor.shokuseiIds.has(s.id) || visible.has(s.id));
+        })()
+      : shokuseiRows;
 
   const canSeePl =
     actor.role === "admin" || shokuseiRows.some((s) => can(actor, "pl.view", { shokuseiId: s.id }));
@@ -52,7 +62,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
       <div className="app-sidebar-scroll">
         <div className="flex flex-col gap-6">
           <SidebarNav sections={[{ items: main }]} />
-          <SidebarShokusei items={shokuseiRows} canEdit={can(actor, "master.edit", null)} />
+          <SidebarShokusei items={dbRows} canEdit={can(actor, "master.edit", null)} />
           <SidebarNav sections={[{ items: admin }]} />
         </div>
       </div>

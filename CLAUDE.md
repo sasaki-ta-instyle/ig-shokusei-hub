@@ -33,7 +33,11 @@
 | キー | 用途 | 必須 |
 |---|---|---|
 | `DATABASE_URL` | Postgres 接続。ローカルは `postgres://localhost:5432/ig_shokusei_hub`、本番は ConoHa Postgres（bootstrap が書く） | ✓ |
-| `AUTH_MODE` | `password` または `open`。**無い・不正な値だと起動時に止まる**（勝手に open にしない）。本番の試験公開は `open` | ✓ |
+| `AUTH_MODE` | `password` / `google` / `open`。**無い・不正な値だと起動時に止まる**（勝手に open にしない）。本番の試験公開は `open` | ✓ |
+| `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | Google の OAuth クライアント。本番は INSTYLE GROUP PORTAL と同じクライアントを使う（値はポータルの env からサーバ上でコピー済み） | google 時 |
+| `GOOGLE_ALLOWED_DOMAIN` | ログインを許す Workspace のドメイン。`instyle.group` | google 時 |
+| `APP_ORIGIN` | 公開 URL のオリジン（`https://app.instyle.group`）。Google のリダイレクト URI と iCal の URL に使う | google 時 |
+| `TOKEN_ENC_KEY` | Google の refresh token を暗号化する鍵（32 バイトを base64）。変えると接続済みの人はつなぎ直しになる | google 時 |
 | `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
 
 ### AUTH_MODE
@@ -43,10 +47,22 @@
 | ログイン | メンバー + パスワード。DB セッション、cookie `igsh_session`（30 日 / httpOnly / sameSite=lax / 本番 secure） | 不要 |
 | middleware | 全ページ・全 API を保護（GET 含む）。例外は `/login` `/api/auth/login` `/api/health` と静的ファイル。未ログインはページ → `/login`、API → 401 | 素通し |
 | 誰として動くか | セッションのメンバー | サイドバー下の「表示する人」で選んだメンバー（cookie `igsh_viewas`）。cookie が無い・不正なら管理者（佐々木） |
-| `/login` | ログインフォーム | 「表示する人」を選ぶ画面 |
+| `/login` | ログインフォーム（google モードは「Google でログイン」） | 「表示する人」を選ぶ画面 |
 | 権限（authz） | 同じ | 同じ（表示する人の役割で判定） |
 
-起動時チェックは `instrumentation.ts` → `instrumentation-node.ts`（`lib/auth-mode.ts` の `parseAuthMode`）。
+起動時チェックは `instrumentation.ts` → `instrumentation-node.ts`（`lib/auth-mode.ts` の `parseAuthMode`。google モードは必須 env も確かめる）。
+
+### AUTH_MODE=google（Google アカウントでログイン）
+
+- `/api/auth/google/start` → Google → `/api/auth/google/callback`。PKCE・state・nonce を一時 cookie `igsh_oauth`（10 分）に置く。Google との通信は `lib/google.ts`、ID トークンの確認は `lib/google-claims.ts`（純関数・テストあり）
+- 通すのは **`hd` とメールのドメインがどちらも `GOOGLE_ALLOWED_DOMAIN` の、確認済みメール**だけ。さらに **メンバーのメール（管理 → メンバー）と一致する人**だけ（メンバーは自動で作らない）。セッションは password と同じ `igsh_session`
+- Google Cloud の OAuth クライアントに、リダイレクト URI `https://app.instyle.group/ig-shokusei-hub/api/auth/google/callback`（開発は `http://localhost:3017/ig-shokusei-hub/api/auth/google/callback`）の登録が要る。カレンダーの重ね表示には、同じプロジェクトで Google Calendar API を有効にする
+- 切り替え前に、全メンバーのメールを 管理 → メンバー で入れておく（入っていない人はログインできない）
+
+### カレンダー連携（`app/calendar/CalendarSync.tsx`）
+
+- **職制ハブ → Google**：メンバーごとの iCal フィード `/api/calendar/feed/<token>.ics`（`members.calendar_feed_token`）。ログイン不要（middleware の例外）で、トークンの持ち主の権限で見られる予定だけを出す。どのモードでも使える
+- **Google → 職制ハブ**：google モードで「Google カレンダーをつなぐ」と、自分のメインカレンダーの予定（読み取りのみ・`calendar.readonly`）をカレンダー画面に重ねる。refresh token は `lib/secret-box.ts` で暗号化して `members.google_refresh_token` に置く
 
 ---
 

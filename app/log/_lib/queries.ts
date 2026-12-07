@@ -2,6 +2,7 @@
  * ログ画面・ダッシュボード用の読み出し（段階 3）。金額・時間の計算はしない（lib/pl）。
  * 権限の判定は lib/authz の can() に任せ、ここでは候補を集めて絞るだけ。
  */
+import { loadTaskAssignees } from "@/app/p/_lib/data";
 import "server-only";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -34,8 +35,13 @@ export async function getVisibleProjects(actor: Actor): Promise<VisibleProject[]
       .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id)),
     db.select().from(schema.projectMembers),
   ]);
+  const assignees = await loadTaskAssignees(rows.map((p) => p.id));
   return rows
-    .map((p) => ({ ...p, memberIds: pm.filter((m) => m.projectId === p.id).map((m) => m.memberId) }))
+    .map((p) => ({
+      ...p,
+      memberIds: pm.filter((m) => m.projectId === p.id).map((m) => m.memberId),
+      taskAssigneeIds: assignees.get(p.id) ?? [],
+    }))
     .filter((p) => can(actor, "project.view", p))
     .map((p) => ({ id: p.id, name: p.name, companyId: p.companyId, shokuseiId: p.shokuseiId, status: p.status, memberIds: p.memberIds }));
 }
