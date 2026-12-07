@@ -1,6 +1,6 @@
 /**
  * PL の「職制」と「期」を決める（ページ・CSV・Action で共通）。
- * 選べるのは pl.view が通る職制だけ。指定された職制が権限外なら 403。1 つも無ければ 403（lead・member）。
+ * 選べるのは pl.view が通る職制だけ。指定された職制が権限外なら 403。1 つも無ければ 403（職制に属していない人）。
  */
 import "server-only";
 import { forbidden } from "next/navigation";
@@ -29,7 +29,7 @@ export async function resolvePlContext(
     .where(isNull(schema.shokusei.archivedAt))
     .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id));
   const shokuseiList = all.filter((s) => can(actor, "pl.view", { shokuseiId: s.id }));
-  if (shokuseiList.length === 0) forbidden(); // lead・member
+  if (shokuseiList.length === 0) forbidden(); // 職制に属していない
 
   const sid = parseIdParam(params.shokusei);
   const periodId = parseIdParam(params.period);

@@ -155,7 +155,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
     }
   },
 
-  "pl.view": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
+  // 閲覧は自職制の全員（職制長・上長・メンバー）。計画の確定と社外支出の登録は職制長まで
+  "pl.view": (a, r) => a.role === "admin" || inOwnShokusei(a, r.shokuseiId),
   "pl.confirmPlan": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
   "expense.create": (a, r) =>
     a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),

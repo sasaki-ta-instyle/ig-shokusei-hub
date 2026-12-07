@@ -141,11 +141,15 @@ describe("authz", () => {
     expect(can(member, "ledger.view", prMember)).toBe(false);
   });
 
-  it("PL・財布と社外支出：admin 全職制、chief 自職制、lead・member 不可", () => {
+  it("PL・財布の閲覧は自職制の全員、社外支出の登録と計画確定は admin と自職制の chief", () => {
     expect(can(admin, "pl.view", { shokuseiId: CR })).toBe(true);
     expect(can(chief, "pl.view", { shokuseiId: PR })).toBe(true);
     expect(can(chief, "pl.view", { shokuseiId: CR })).toBe(false);
-    expect(can(lead, "pl.view", { shokuseiId: PR })).toBe(false);
+    // 閲覧は自職制の全員。他職制は見られない
+    expect(can(lead, "pl.view", { shokuseiId: PR })).toBe(true);
+    expect(can(member, "pl.view", { shokuseiId: PR })).toBe(true);
+    expect(can(lead, "pl.view", { shokuseiId: CR })).toBe(false);
+    expect(can(member, "pl.view", { shokuseiId: CR })).toBe(false);
     expect(can(chief, "expense.create", { shokuseiId: PR })).toBe(true);
     expect(can(lead, "expense.create", { shokuseiId: PR })).toBe(false);
     expect(can(admin, "pl.confirmPlan", { shokuseiId: CR })).toBe(true);

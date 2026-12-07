@@ -1,7 +1,7 @@
 /**
  * 職制 PL（spec §5 `/pl`・design.md §4-5 / §4-6 / §16-1）。
  * 項目・中身・期初（計画）・実績・差、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
- * 見られるのは pl.view（admin 全職制・chief 自職制）。lead・member は 403。
+ * 見られるのは pl.view（admin は全職制、ほかは自職制）。計画の確定と社外支出の登録は admin と自職制の chief だけ。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
 import type { Metadata } from "next";

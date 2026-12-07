@@ -1,6 +1,6 @@
 /**
  * 職制 PL の CSV（UTF-8 BOM 付き。金額は円）。GET /pl/csv?shokusei=&period=
- * 未ログイン 401 / 権限外（lead・member、他職制の chief）403 / 不正な指定 400。
+ * 未ログイン 401 / 権限外（他職制）403 / 不正な指定 400。
  */
 import { csvResponse, type CsvCell } from "@/lib/csv";
 import { NO_COMPANY } from "@/lib/pl";
