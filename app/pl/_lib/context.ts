@@ -3,7 +3,7 @@
  * 選べるのは pl.view が通る職制だけ。指定された職制が権限外なら 403。1 つも無ければ 403（職制に属していない人）。
  */
 import "server-only";
-import { forbidden } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { assertCan, can, type Actor } from "@/lib/authz";
@@ -21,7 +21,7 @@ export type PlContext = {
 
 export async function resolvePlContext(
   actor: Actor,
-  params: { shokusei?: string | string[] | null; period?: string | string[] | null },
+  params: { shokusei?: string | string[] | null; period?: string | string[] | null; redirectIfNone?: boolean },
 ): Promise<PlContext | null> {
   const all = await db
     .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
@@ -29,7 +29,10 @@ export async function resolvePlContext(
     .where(isNull(schema.shokusei.archivedAt))
     .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id));
   const shokuseiList = all.filter((s) => can(actor, "pl.view", { shokuseiId: s.id }));
-  if (shokuseiList.length === 0) forbidden(); // 職制に属していない
+  if (shokuseiList.length === 0) {
+    if (params.redirectIfNone) redirect("/pl/all"); // 職制に属していない人は全職制の要約へ（ページだけ。CSV は 403）
+    forbidden();
+  }
 
   const sid = parseIdParam(params.shokusei);
   const periodId = parseIdParam(params.period);

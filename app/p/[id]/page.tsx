@@ -82,7 +82,7 @@ export default async function ProjectPage({ params }: Props) {
     .filter(
       (x) =>
         x.m !== undefined &&
-        can(actor, "ledger.view", { memberId: x.memberId, shokuseiIds: x.m.shokuseiIds, leadMemberId: x.m.leadMemberId }),
+        can(actor, "ledger.view", { memberId: x.memberId, shokuseiIds: x.m.shokuseiIds, leadMemberId: x.m.leadMemberId, role: x.m.role }),
     );
   const hiddenMembers = byMember.size - visibleMembers.length;
 

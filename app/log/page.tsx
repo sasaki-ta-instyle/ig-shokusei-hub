@@ -13,6 +13,7 @@ import { weekCapacity } from "@/lib/capacity";
 import { addDays, isIsoDate, mondayOf, todayIso } from "@/lib/dates";
 import { formatDate, formatHours } from "@/lib/format";
 import { sumHours } from "@/lib/pl";
+import { isTaskClosed } from "@/lib/status";
 import { requireActorPage } from "@/lib/session";
 import { parseDeliverable } from "./_lib/deliverable";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects, loadNames } from "./_lib/queries";
@@ -76,7 +77,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       (t) =>
         t.assigneeMemberId === actor.id &&
         t.completedAt === null &&
-        t.status !== "done" &&
+        !isTaskClosed(t.status) &&
         (t.startDate === null || t.startDate <= sunday),
     )
     .map((t) => {

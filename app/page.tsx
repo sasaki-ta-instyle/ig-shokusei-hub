@@ -5,12 +5,12 @@
  * 数字の出どころは lib/pl（実績は承認済みのログだけ）。
  */
 import Link from "next/link";
-import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, not } from "drizzle-orm";
 import { CheckCircle, NotePencil, Warning } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { WalletBar } from "@/components/stage3/WalletBar";
-import { TASK_STATUS } from "@/lib/status";
+import { TASK_CLOSED_STATUSES, TASK_STATUS } from "@/lib/status";
 import { can } from "@/lib/authz";
 import { weekCapacity } from "@/lib/capacity";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
@@ -44,7 +44,7 @@ export default async function HomePage() {
         status: schema.tasks.status,
       })
       .from(schema.tasks)
-      .where(and(eq(schema.tasks.assigneeMemberId, actor.id), isNull(schema.tasks.completedAt), ne(schema.tasks.status, "done"))),
+      .where(and(eq(schema.tasks.assigneeMemberId, actor.id), isNull(schema.tasks.completedAt), not(inArray(schema.tasks.status, [...TASK_CLOSED_STATUSES])))),
     db
       .select({ id: schema.shokusei.id, name: schema.shokusei.name })
       .from(schema.shokusei)

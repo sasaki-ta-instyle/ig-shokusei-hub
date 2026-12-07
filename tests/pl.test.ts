@@ -35,11 +35,11 @@ function mebiusInput(): ShokuseiPlInput {
   ]);
   const tasks: TaskIn[] = [
     // PR のプロジェクトの中で CR・EC に頼んだ社内外注（検収済み）
-    { id: 1, requesterShokuseiId: PR, receiverShokuseiId: CR, companyId: MEBIUS, orderAmount: 120 * MAN, acceptedAt: "2026-12-07" },
-    { id: 2, requesterShokuseiId: PR, receiverShokuseiId: EC, companyId: MEBIUS, orderAmount: 200 * MAN, acceptedAt: "2027-01-22" },
+    { id: 1, requesterShokuseiId: PR, receiverShokuseiId: CR, companyId: MEBIUS, orderAmount: 120 * MAN, acceptedAt: "2026-12-07", canceled: false },
+    { id: 2, requesterShokuseiId: PR, receiverShokuseiId: EC, companyId: MEBIUS, orderAmount: 200 * MAN, acceptedAt: "2027-01-22", canceled: false },
     // 自職制内のタスク（お金は動かない）
-    { id: 3, requesterShokuseiId: PR, receiverShokuseiId: null, companyId: MEBIUS, orderAmount: null, acceptedAt: null },
-    { id: 4, requesterShokuseiId: PR, receiverShokuseiId: PR, companyId: MEBIUS, orderAmount: 99 * MAN, acceptedAt: "2026-12-01" },
+    { id: 3, requesterShokuseiId: PR, receiverShokuseiId: null, companyId: MEBIUS, orderAmount: null, acceptedAt: null, canceled: false },
+    { id: 4, requesterShokuseiId: PR, receiverShokuseiId: PR, companyId: MEBIUS, orderAmount: 99 * MAN, acceptedAt: "2026-12-01", canceled: false },
   ];
   return {
     shokuseiId: PR,
@@ -84,11 +84,19 @@ describe("design.md §11：PR のメビウス分", () => {
 
   it("未検収の社内外注は依頼元の約束済みで、PL には入らない", () => {
     const tasks: TaskIn[] = [
-      { id: 1, requesterShokuseiId: PR, receiverShokuseiId: CR, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null },
+      { id: 1, requesterShokuseiId: PR, receiverShokuseiId: CR, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null, canceled: false },
     ];
     expect(internalOrders(tasks, PR)).toBe(0);
     expect(internalOrdersCommitted(tasks, PR)).toBe(50 * MAN);
     expect(internalSales(tasks, CR)).toBe(0);
+  });
+
+  it("中止した未検収の社内外注は約束済みに数えない", () => {
+    const tasks: TaskIn[] = [
+      { id: 1, requesterShokuseiId: PR, receiverShokuseiId: CR, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null, canceled: true },
+      { id: 2, requesterShokuseiId: PR, receiverShokuseiId: CR, companyId: MEBIUS, orderAmount: 30 * MAN, acceptedAt: null, canceled: false },
+    ];
+    expect(internalOrdersCommitted(tasks, PR)).toBe(30 * MAN);
   });
 
   it("自職制内のタスク（受け手が null か自分）はお金が動かない", () => {

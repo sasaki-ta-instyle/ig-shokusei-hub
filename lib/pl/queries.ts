@@ -95,6 +95,7 @@ export async function loadShokuseiPlInput(
         companyId: schema.projects.companyId,
         orderAmount: schema.tasks.orderAmount,
         acceptedAt: schema.tasks.acceptedAt,
+        status: schema.tasks.status,
       })
       .from(schema.tasks)
       .innerJoin(schema.projects, eq(schema.projects.id, schema.tasks.projectId))
@@ -130,7 +131,7 @@ export async function loadShokuseiPlInput(
       .where(and(eq(schema.expenses.shokuseiId, shokuseiId), eq(schema.expenses.periodId, periodId))),
   ]);
 
-  const tasks: TaskIn[] = taskRows.map((t) => ({ ...t }));
+  const tasks: TaskIn[] = taskRows.map(({ status, ...t }) => ({ ...t, canceled: status === "canceled" }));
 
   return {
     shokuseiId,

@@ -36,6 +36,8 @@ export type TaskIn = {
   companyId: number | null;
   orderAmount: number | null;
   acceptedAt: string | null;
+  /** 中止したタスク（status = canceled）。未検収なら約束済みに数えない。 */
+  canceled: boolean;
 };
 
 export type WorkLogIn = {

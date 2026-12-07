@@ -120,7 +120,7 @@ describe("計画のスナップショット", () => {
     companies: [{ id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN }],
     ratios: [{ businessType: "cosme", ratioPct: 1.5, mediaPct: 0 }],
     assignments: [{ companyId: MEBIUS, startMonth: 1, endMonth: 6 }],
-    tasks: [{ id: 1, requesterShokuseiId: PR, receiverShokuseiId: 1, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null }],
+    tasks: [{ id: 1, requesterShokuseiId: PR, receiverShokuseiId: 1, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null, canceled: false }],
     logs: [{ memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2027-03-22", hours: 40 }],
     expenses: [
       { shokuseiId: PR, companyId: MEBIUS, kind: "other", status: "paid", amount: 40 * MAN },

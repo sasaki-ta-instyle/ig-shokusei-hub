@@ -1,7 +1,8 @@
 /**
  * 職制 PL（spec §5 `/pl`・design.md §4-5 / §4-6 / §16-1）。
  * 項目・中身・期初（計画）・実績・差、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
- * 見られるのは pl.view（admin は全職制、ほかは自職制）。計画の確定と社外支出の登録は admin と自職制の chief だけ。
+ * 見られるのは pl.view（admin は全職制、ほかは自職制）。職制に属していない人は全職制の要約（/pl/all）へ。
+ * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
 import type { Metadata } from "next";
@@ -37,7 +38,7 @@ export default async function PlPage({
   const sp = await searchParams;
   let ctx;
   try {
-    ctx = await resolvePlContext(actor, sp);
+    ctx = await resolvePlContext(actor, { ...sp, redirectIfNone: true });
   } catch (err) {
     if (err instanceof BadParam) return <EmptyState icon={<WalletIcon size={32} />} title={err.message} />;
     throw err;
@@ -94,6 +95,9 @@ export default async function PlPage({
         actions={
           <>
             <Badge tone="warning">数字は仮</Badge>
+            <Link href={`/pl/all?period=${period.id}`} className="btn btn-ghost btn-sm">
+              全職制の要約
+            </Link>
             <a href={withBasePath(`/pl/csv${q({})}`)} className="btn btn-secondary btn-sm" download>
               <DownloadSimple size={16} />
               CSV

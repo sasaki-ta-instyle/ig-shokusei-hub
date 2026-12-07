@@ -44,7 +44,7 @@ export const projectStatusEnum = pgEnum("project_status", [
   "danger",
   "archived",
 ]);
-export const taskStatusEnum = pgEnum("task_status", ["todo", "doing", "review", "done", "returned"]);
+export const taskStatusEnum = pgEnum("task_status", ["todo", "doing", "review", "done", "returned", "canceled"]);
 export const judgementEnum = pgEnum("judgement", ["above", "meet", "below"]);
 export const expenseKindEnum = pgEnum("expense_kind", [
   "outsource",

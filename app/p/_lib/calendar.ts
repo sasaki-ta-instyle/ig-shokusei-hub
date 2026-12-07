@@ -51,6 +51,7 @@ export async function loadCalendarEvents(
   }
   for (const t of tasks) {
     if (!inRange(t.dueDate)) continue;
+    if (t.status === "canceled") continue; // 中止したタスクの締め切りは出さない
     const kind = t.status === "done" ? "done" : t.dueDate < today ? "overdue" : "task";
     out.push({
       key: `t${t.id}`,

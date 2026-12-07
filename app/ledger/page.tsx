@@ -189,7 +189,7 @@ function Deadline({ row, today }: { row: LedgerTaskRow; today: string }) {
       </span>
     );
   }
-  const overdue = dueDate < today;
+  const overdue = dueDate < today && row.task.status !== "canceled";
   return (
     <span className="num whitespace-nowrap">
       {formatDate(dueDate)} → <span className={overdue ? "text-error" : "text-muted"}>{overdue ? "未完了（遅れ）" : "未完了"}</span>
@@ -261,7 +261,7 @@ function ClientRows({
                     {JUDGEMENT_LABEL[r.task.judgement]}
                   </Badge>
                 ) : (
-                  <span className="text-xs text-muted">{r.task.status === "done" ? "判定待ち" : "進行中"}</span>
+                  <span className="text-xs text-muted">{r.task.status === "done" ? "判定待ち" : r.task.status === "canceled" ? "中止" : "進行中"}</span>
                 )}
                 {r.task.judgementReason ? <div className="mt-1 text-xs text-muted">{r.task.judgementReason}</div> : null}
               </Td>

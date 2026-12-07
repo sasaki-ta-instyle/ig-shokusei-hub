@@ -48,7 +48,7 @@ projects           id, shokusei_id→, company_id→ null, name, status enum(下
 project_members    project_id→, member_id→ (pk)
 tasks              id, project_id→ cascade, parent_task_id→ null, title, assignee_member_id→ null,
                    start_date, due_date, completed_at date null,
-                   status enum('todo','doing','review','done','returned'),
+                   status enum('todo','doing','review','done','returned','canceled'),  (canceled＝中止。done と同じく「閉じた」扱い：ホームの一覧・ログの候補・カレンダー・遅れの印・約束済みから外す)
                    kpi text, estimated_hours numeric, 
                    judgement enum('above','meet','below') null, judgement_reason text,
                    receiver_shokusei_id→shokusei null  (社内外注のときの受け手職制。null は自職制内のタスク。
@@ -90,12 +90,15 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 | プロジェクト本文・タスク・議事録の編集 | ◯ | 自職制＋参加 | 自職制＋参加 | 参加プロジェクト |
 | プロジェクト閲覧 | 全部 | 自職制（非公開も）＋参加・タスク担当 | 自職制（非公開も）＋参加・タスク担当 | 参加・タスク担当＋自職制の非公開以外（参加＝編集、自職制＝閲覧だけ） |
 | ログ入力 | 自分 | 自分 | 自分 | 自分 |
-| ログ承認 | 全員 | 自職制 | lead_member_id が自分のメンバー | ✕ |
-| 台帳（工数・コスト）閲覧 | 全員 | 自職制のメンバー | 三人組のメンバー＋自分 | 自分だけ |
-| 職制 PL・財布の閲覧 | 全職制 | 自職制 | 自職制 | 自職制 |
+| ログ承認 | 全員 | 自職制の上長と、上長のいないメンバー（chief が直属で見る人） | lead_member_id が自分のメンバー | ✕ |
+| 台帳（工数・コスト）閲覧 | 全員 | 自分＋自職制の上長＋上長のいないメンバー（メンバー全員の台帳までは見ない） | 三人組のメンバー＋自分 | 自分だけ |
+| 全職制 PL の要約（予算・社内売上・利益・財布の残り・計画との差）と職制どうしの依頼の流れ（`/pl/all`） | ◯ | ◯ | ◯ | ◯ |
+| 職制 PL の明細（行ごと・会社別・約束済み） | 全職制 | 自職制 | 自職制 | 自職制 |
 | PL の計画確定 | 全職制 | 自職制 | ✕ | ✕ |
 | 社外支出の登録 | ◯ | 自職制 | ✕ | ✕ |
 | タスクの検収（accepted_at） | ◯ | 依頼元職制 | 依頼元職制 | ✕ |
+| タスクの中止（status=canceled） | プロジェクトの本文・タスクを編集できる人。受け手職制だけの人は中止できない。検収済みは中止できず、中止したものは検収できない | | | |
+| 議事録の削除 | プロジェクトの本文・タスク・議事録を編集できる人（議事録から作ったタスクは残る） | | | |
 
 「自職制」= primary_shokusei_id ＋ member_shokusei。判定は `can(actor, action, resource)` 形式で `Record<Action, (…) => boolean>` に網羅。拒否は 403 を返す（画面の非表示は見た目だけ）。
 
@@ -129,7 +132,8 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 | `/calendar` | 月表示：タスクの締め切り・議事録・プロジェクトの終了日 |
 | `/log` | 週を選び、行で入力（仕事・タスクは選択肢、時間 0.5 刻み、やったこと 1 行、成果物リンク、結果の数字）。自分の担当タスクから行を作るボタン。週合計を表示。承認者には承認待ち一覧 |
 | `/ledger` | 業務台帳（design.md §16-2 の形）：クライアント → 仕事（KGI → 結果）→ タスク（KPI）、締め切り → 完了、時間（見込み）、コスト、判定。小計・半期合計。対象メンバーは権限内で選べる。CSV 出力 |
-| `/pl` | 職制 PL（§16-1 の形：項目・中身・計画・実績・差）、会社別内訳、財布 4 項目。職制と期を選ぶ。CSV 出力 |
+| `/pl` | 職制 PL（§16-1 の形：項目・中身・計画・実績・差）、会社別内訳、財布 4 項目。職制と期を選ぶ。CSV 出力。明細を見られる職制が無い人は `/pl/all` へ |
+| `/pl/all` | 全職制 PL の要約（全員）：職制ごとの予算・社内売上・利益・財布の残り・計画との差、職制どうしの依頼の流れ（依頼元 → 受け手、件数・検収済み・約束済み） |
 | `/admin` | マスタ：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー（role・職制・兼務・上長・パスワード再設定） |
 
 PL の「期初（計画）」列は、期初に保存したスナップショット（`/pl` の「計画を確定」→ `plan_snapshots` テーブルに JSON 保存。押せるのは admin と自職制の chief。上書きは確認あり）。無ければ空欄。

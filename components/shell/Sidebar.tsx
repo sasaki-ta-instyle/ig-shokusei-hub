@@ -49,7 +49,8 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     { href: "/calendar", label: "カレンダー", icon: "calendar" },
     { href: "/log", label: "ログ", icon: "log" },
     { href: "/ledger", label: "台帳", icon: "ledger" },
-    ...(canSeePl ? [{ href: "/pl", label: "PL", icon: "pl" } as const] : []),
+    // PL：自職制の明細が見られる人は /pl、それ以外は全職制の要約（全員が見られる）
+    { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" } as const,
   ];
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
 

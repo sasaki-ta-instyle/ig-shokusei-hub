@@ -4,6 +4,8 @@
  * - タスクの期間：開始〜締め切り（片方だけならその 1 日）
  * - プロジェクトにもタスクにも日付が無いプロジェクトは、最後の「日付未設定」グループに並べる
  */
+import type { TaskStatus } from "@/db/schema";
+import { isTaskClosed } from "@/lib/status";
 export type GanttRow = {
   key: string;
   kind: "group" | "project" | "task";
@@ -42,7 +44,7 @@ export type GanttTaskIn = {
   title: string;
   startDate: string | null;
   dueDate: string | null;
-  status: string;
+  status: TaskStatus;
   sublabel?: string;
 };
 
@@ -71,7 +73,7 @@ export function buildGanttRows(input: {
     const ts = tasksBy.get(p.id) ?? [];
     const taskRows: GanttRow[] = ts.map((t) => {
       const r = span(t.startDate, t.dueDate);
-      const done = t.status === "done";
+      const done = isTaskClosed(t.status); // 完了・中止は終わった表示
       return {
         key: `t:${t.id}`,
         kind: "task",

@@ -298,6 +298,11 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   );
   if (has("status")) {
     const status = v.oneOf(src, "status", "状態", TASK_STATUSES);
+    // 中止は依頼元の判断（受けたオーダーの受け手は中止にできない。金額の約束が消えるため）
+    if (status === "canceled" && task.status !== "canceled" && !can(actor, "project.editContent", refOf(project))) {
+      throw new v.ValidationError("中止にできるのは依頼元のプロジェクトを編集できる人だけです");
+    }
+    if (status === "canceled" && task.acceptedAt) throw new v.ValidationError("検収済みのタスクは中止にできません");
     set.status = status;
     // 完了にしたら完了日を今日に。完了から戻したら消す
     if (status === "done") set.completedAt = task.completedAt ?? todayIso();
@@ -384,6 +389,7 @@ export async function acceptTask(actor: Actor, taskId: number, accepted: boolean
   assertCan(actor, "project.view", refOf(project));
   if (task.receiverShokuseiId === null) throw new v.ValidationError("他の職制に頼んだタスクだけ検収できます");
   if (accepted && task.orderAmount === null) throw new v.ValidationError("合意金額を入れてから検収してください");
+  if (accepted && task.status === "canceled") throw new v.ValidationError("中止したタスクは検収できません");
   await db
     .update(schema.tasks)
     .set({ acceptedAt: accepted ? todayIso() : null, updatedAt: new Date() })
@@ -436,6 +442,17 @@ export async function patchMeeting(actor: Actor, meetingId: number, src: Record<
   const now = new Date();
   await db.update(schema.meetings).set({ ...set, updatedAt: now }).where(eq(schema.meetings.id, meetingId));
   return { ok: true, savedAt: now.toISOString() };
+}
+
+/**
+ * 議事録を消す。議事録から作ったタスクは議事録を参照していない（プロジェクトのタスク表に普通のタスクとして入る）ので、
+ * 消してもタスク・ログ・PL には影響しない。
+ */
+export async function deleteMeeting(actor: Actor, meetingId: number) {
+  const { project } = await meetingOr404(meetingId);
+  assertCan(actor, "project.editContent", refOf(project));
+  await db.delete(schema.meetings).where(eq(schema.meetings.id, meetingId));
+  return { ok: true, projectId: project.id };
 }
 
 /** 決定事項をタスクにする（議事録のプロジェクトにまとめて追加）。 */

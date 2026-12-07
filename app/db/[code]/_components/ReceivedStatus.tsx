@@ -41,7 +41,8 @@ export function ReceivedStatus({ taskId, status, editable }: { taskId: number; s
           });
         }}
       >
-        {TASK_STATUSES.map((s) => (
+        {/* 中止は依頼元が決める（受け手の選択肢には出さない。今が中止ならそのまま表示） */}
+        {TASK_STATUSES.filter((s) => s !== "canceled" || status === "canceled").map((s) => (
           <option key={s} value={s}>
             {TASK_STATUS[s].label}
           </option>

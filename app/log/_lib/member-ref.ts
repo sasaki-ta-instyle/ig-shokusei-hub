@@ -17,6 +17,7 @@ export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWit
       name: schema.members.name,
       primaryShokuseiId: schema.members.primaryShokuseiId,
       leadMemberId: schema.members.leadMemberId,
+      role: schema.members.role,
       archivedAt: schema.members.archivedAt,
       sortOrder: schema.members.sortOrder,
     })
@@ -35,7 +36,7 @@ export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWit
         id: r.id,
         name: r.name,
         archived: r.archivedAt !== null,
-        ref: { memberId: r.id, shokuseiIds: [...s], leadMemberId: r.leadMemberId },
+        ref: { memberId: r.id, shokuseiIds: [...s], leadMemberId: r.leadMemberId, role: r.role },
       };
     });
 }

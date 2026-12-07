@@ -45,6 +45,8 @@ export type MemberRef = {
   /** 対象メンバーの職制集合（primary ＋ 兼務）。 */
   shokuseiIds: readonly number[];
   leadMemberId: number | null;
+  /** 対象メンバーの実務の役割（職制長が見るのは上長の分。lib/authz の coversMember）。 */
+  role: MemberRole;
 };
 
 /** 操作ごとの resource の型。null は対象を取らない操作。 */
@@ -69,7 +71,9 @@ export type Resources = {
   "log.approve": { logShokuseiId: number; author: MemberRef };
   /** 台帳（工数・コスト）閲覧。対象メンバー。 */
   "ledger.view": MemberRef;
-  /** 職制 PL・財布の閲覧。 */
+  /** 全職制 PL の要約（予算・社内売上・利益・財布の残り・計画との差）と、職制どうしの依頼の流れ（合計額）。 */
+  "pl.viewSummary": null;
+  /** 職制 PL の明細（行ごと・会社別の内訳・約束済み）。 */
   "pl.view": { shokuseiId: number };
   /** PL の「計画を確定」（plan_snapshots への保存・上書き）。 */
   "pl.confirmPlan": { shokuseiId: number };
@@ -91,6 +95,13 @@ type Rule<A extends Action> = (actor: Actor, resource: Resources[A]) => boolean;
 const inOwnShokusei = (actor: Actor, shokuseiId: number) => actor.shokuseiIds.has(shokuseiId);
 const isParticipant = (actor: Actor, p: ProjectRef) => p.memberIds.includes(actor.id);
 const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includes(actor.id);
+
+/**
+ * 職制長が台帳を見て・ログを承認する相手：自職制の上長。「直属の上長が見る」を上にのばしたもので、メンバー全員の台帳までは見ない。
+ * 三人組に入っていない人（上長がいない）と、職制長が上長を兼ねている三人組の人は職制長が見る（design.md §8-8）。
+ */
+const chiefCovers = (a: Actor, r: MemberRef) =>
+  r.shokuseiIds.some((id) => inOwnShokusei(a, id)) && (r.role === "lead" || r.leadMemberId === null || r.leadMemberId === a.id);
 
 /** spec §3 の表そのもの。行 = Action、列 = role。 */
 export const RULES: { [A in Action]: Rule<A> } = {
@@ -139,7 +150,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
       case "admin":
         return true;
       case "chief":
-        return inOwnShokusei(a, r.logShokuseiId);
+        return inOwnShokusei(a, r.logShokuseiId) && chiefCovers(a, r.author);
       case "lead":
         return r.author.leadMemberId === a.id;
       case "member":
@@ -153,7 +164,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
       case "admin":
         return true;
       case "chief":
-        return r.shokuseiIds.some((id) => inOwnShokusei(a, id));
+        return chiefCovers(a, r);
       case "lead":
         return r.leadMemberId === a.id;
       case "member":
@@ -162,6 +173,9 @@ export const RULES: { [A in Action]: Rule<A> } = {
   },
 
   // 閲覧は自職制の全員（職制長・上長・メンバー）。計画の確定と社外支出の登録は職制長まで
+  // 要約は全員（頼む側が値段と相手の余裕を見て選べるように。支える職制の仕事が売上として見えることも公平さにつながる）
+  "pl.viewSummary": () => true,
+  // 明細は自職制の全員（メンバーも「自分が動かせる行」を選ぶため。design.md §8-2）
   "pl.view": (a, r) => a.role === "admin" || inOwnShokusei(a, r.shokuseiId),
   "pl.confirmPlan": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
   "expense.create": (a, r) =>

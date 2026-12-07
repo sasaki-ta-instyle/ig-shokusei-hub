@@ -13,6 +13,7 @@ import { assertCan, can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { idParam, loadMasters, loadProject, refOf } from "../../../_lib/data";
 import { MeetingEditor } from "../../../_components/MeetingEditor";
+import { DeleteMeetingButton } from "./DeleteMeetingButton";
 
 type Props = { params: Promise<{ id: string; mid: string }> };
 
@@ -50,9 +51,12 @@ export default async function MeetingPage({ params }: Props) {
           <CaretRight size={16} />
           <span>議事録</span>
         </nav>
-        <header>
-          <div className="eyebrow mb-2">MEETING NOTE</div>
-          <h2>{m.title}</h2>
+        <header className="flex items-end justify-between gap-4">
+          <div>
+            <div className="eyebrow mb-2">MEETING NOTE</div>
+            <h2>{m.title}</h2>
+          </div>
+          {canEdit ? <DeleteMeetingButton meetingId={m.id} projectId={p.id} title={m.title} /> : null}
         </header>
       </div>
       <MeetingEditor

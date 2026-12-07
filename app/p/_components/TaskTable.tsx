@@ -13,7 +13,7 @@ import { CheckCircle, DotsSixVertical, Handshake, Plus, Trash } from "@phosphor-
 import { Badge, Button, Modal } from "@/components/ui";
 import { cost } from "@/lib/pl/cost";
 import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
-import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES } from "@/lib/status";
+import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
 import { SaverMessage, useSaver } from "./useSaver";
 
@@ -171,7 +171,7 @@ export function TaskTable({
                             (members.find((m) => m.id === t.assigneeMemberId)?.name ?? "—")
                           )}
                         </td>
-                        <td className={`hub-dates ${t.status !== "done" && t.dueDate && t.dueDate < today ? "hub-overdue" : ""}`}>
+                        <td className={`hub-dates ${!isTaskClosed(t.status) && t.dueDate && t.dueDate < today ? "hub-overdue" : ""}`}>
                           <DateCell canEdit={canEdit} value={t.startDate} label="開始日" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { startDate: v })} />
                           <DateCell canEdit={canEdit} value={t.dueDate} label="締め切り" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { dueDate: v })} />
                           {t.completedAt ? <div className="text-xs text-muted">完了 {formatDate(t.completedAt)}</div> : null}
