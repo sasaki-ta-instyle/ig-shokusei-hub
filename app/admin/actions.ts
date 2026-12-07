@@ -12,6 +12,8 @@ import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth
 import { assertCan } from "@/lib/authz";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
+import { applyGlobalOrder, getSort } from "./_lib/sorting";
+import { isAdminColumn, isAdminTable, nextSort } from "@/lib/table-sort";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -135,6 +137,7 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
           set: { hourlyRate },
         });
     });
+    await applyGlobalOrder("shokusei", periodId); // 覚えている並び（名前順など）に新しい行・変えた値を合わせる
     return shokuseiId ? "職制を保存しました" : "職制を追加しました";
   });
 }
@@ -174,6 +177,7 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
           set: { salesBudget },
         });
     });
+    await applyGlobalOrder("companies", periodId);
     return companyId ? "会社を保存しました" : "会社を追加しました";
   });
 }
@@ -316,6 +320,30 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       if (n === 0) throw new v.ValidationError("管理者が 1 人もいなくなるため保存できません");
     });
     if (memberId && newPassword !== null) await setMemberPassword(memberId, newPassword);
+    await applyGlobalOrder("members");
     return memberId ? (newPassword ? "メンバーを保存し、パスワードを再設定しました" : "メンバーを保存しました") : "メンバーを追加しました";
+  });
+}
+
+// ─── 表の並び ─────────────────────────────────────────────────────────
+
+/**
+ * 見出しを押したとき：その列で並べ替えて覚える（同じ列なら向きを反転）。全員で共有。
+ * 職制・会社・メンバーは sort_order も振り直す（サイドバー・選択肢などの並びもそろう）。
+ */
+export async function setAdminSort(input: { table: unknown; column: unknown; periodId: unknown }): Promise<ActionResult> {
+  return run(async () => {
+    if (!isAdminTable(input.table)) throw new v.ValidationError("表が正しくありません");
+    const table = input.table;
+    if (!isAdminColumn(table, input.column)) throw new v.ValidationError("列が正しくありません");
+    const periodId = typeof input.periodId === "number" && Number.isInteger(input.periodId) && input.periodId > 0 ? input.periodId : null;
+    const next = nextSort(await getSort(table), input.column);
+    await db
+      .insert(schema.tableSorts)
+      .values({ tableKey: table, columnKey: next.column, dir: next.dir })
+      .onConflictDoUpdate({ target: schema.tableSorts.tableKey, set: { columnKey: next.column, dir: next.dir, updatedAt: new Date() } });
+    await applyGlobalOrder(table, periodId);
+    revalidatePath("/", "layout");
+    return "並びを保存しました";
   });
 }

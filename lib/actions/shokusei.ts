@@ -12,6 +12,7 @@ import { db, schema } from "@/db/client";
 import { assertCan } from "@/lib/authz";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
+import { applyGlobalOrder } from "@/app/admin/_lib/sorting";
 
 export type ShokuseiActionResult = { ok: true; code: string } | { ok: false; error: string };
 
@@ -24,6 +25,7 @@ async function run(fn: () => Promise<string>): Promise<ShokuseiActionResult> {
   assertCan(actor, "master.edit", null);
   try {
     const code = await fn();
+    await applyGlobalOrder("shokusei"); // 管理画面で覚えた並び（名前順など）に合わせる
     revalidatePath("/", "layout");
     return { ok: true, code };
   } catch (err) {

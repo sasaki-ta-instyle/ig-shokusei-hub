@@ -276,6 +276,26 @@ mark,
   opacity: 0.7;
 }
 
+/* 並べ替えできる見出し（app/admin/_components/SortTh） */
+.sort-th {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+span.sort-th { cursor: default; }
+.sort-th svg { color: var(--color-text-light); transition: color var(--transition-fast); }
+.sort-th:hover svg,
+.sort-th.is-active svg { color: var(--color-text); }
+.sort-th:disabled { opacity: 0.6; cursor: progress; }
+th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
+
 /* ─── 部品（components/ui） ──────────────────────────── */
 .btn {
   display: inline-flex;

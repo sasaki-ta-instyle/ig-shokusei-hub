@@ -98,6 +98,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `lib/format.ts` `lib/status.ts` `lib/validate.ts` `lib/dates.ts` `lib/week.ts` `lib/holidays*.ts` `lib/master-labels.ts` `lib/base-path.ts` | 表示・検証の共通部品 |
 | `components/ui/` `components/shell/` `app/globals.css` `app/layout.tsx` | 共通 UI とレイアウト |
 | `app/admin/` `app/login/` `app/api/auth/` `app/api/health/` | 管理画面・ログイン |
+| `lib/table-sort.ts` `app/admin/_lib/sorting.ts` `app/admin/_components/SortTh.tsx` | 管理画面の表の並び替え。見出しを押すと並べ替え、表ごとに `table_sorts` に覚える（全員で共有）。職制・会社・メンバーはその並びで `sort_order` を振り直すので、サイドバー・選択肢など表面の並びもそろう。期・業態比率・担当表は管理画面の表だけ |
 | `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・削除（＝アーカイブ）ができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
 
 **段階 2**: `app/db/`（職制 DB）・`app/p/`（プロジェクト）・`app/gantt/`・`app/calendar/`

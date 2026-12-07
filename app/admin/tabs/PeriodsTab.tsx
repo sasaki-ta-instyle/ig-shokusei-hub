@@ -1,22 +1,25 @@
 import { ActionForm, Badge, Input, Table, Td, Th } from "@/components/ui";
 import type { schema } from "@/db/client";
 import { savePeriod } from "../actions";
+import { SortTh } from "../_components/SortTh";
+import type { SortSpec } from "@/lib/table-sort";
 
 type Period = typeof schema.periods.$inferSelect;
 
 /** 期。「今の期」は 1 つだけ。新しい期は今の期の単価・比率を引き継いで作る。 */
-export function PeriodsTab({ periods, readOnly }: { periods: Period[]; readOnly: boolean }) {
+export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sort: SortSpec; readOnly: boolean }) {
+  const sp = { table: "periods", sort, readOnly } as const;
   return (
     <div className="flex flex-col gap-8">
       <Table
         dense
         head={
           <tr>
-            <Th>コード</Th>
-            <Th>表示名</Th>
-            <Th>開始日</Th>
-            <Th>終了日</Th>
-            <Th>今の期</Th>
+            <SortTh {...sp} column="code">コード</SortTh>
+            <SortTh {...sp} column="label">表示名</SortTh>
+            <SortTh {...sp} column="startDate">開始日</SortTh>
+            <SortTh {...sp} column="endDate">終了日</SortTh>
+            <SortTh {...sp} column="isCurrent">今の期</SortTh>
             <Th />
           </tr>
         }

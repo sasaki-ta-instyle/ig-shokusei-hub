@@ -396,3 +396,21 @@ export const planSnapshots = pgTable(
   },
   (t) => [unique("plan_snapshots_shokusei_period_uq").on(t.shokuseiId, t.periodId)],
 );
+
+// ─── 表の並び ─────────────────────────────────────────────────────────
+
+/**
+ * 管理画面の表で選んだ並び（列と向き）。表ごとに 1 行、全員で共有。
+ * 職制・会社・メンバーは、この並びで sort_order も振り直す（サイドバー・選択肢など表面の並びがそろう）。
+ * 列名・表名の正本は lib/table-sort.ts の ADMIN_SORT_COLUMNS。
+ */
+export const tableSorts = pgTable(
+  "table_sorts",
+  {
+    tableKey: text("table_key").primaryKey(),
+    columnKey: text("column_key").notNull(),
+    dir: text("dir").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("table_sorts_dir", sql`${t.dir} in ('asc', 'desc')`)],
+);

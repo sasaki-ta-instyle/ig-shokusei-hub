@@ -1,17 +1,14 @@
-import { asc, eq } from "drizzle-orm";
-import { db, schema } from "@/db/client";
 import { ActionForm, Select, Table, Td, Th } from "@/components/ui";
+import { SortTh } from "../_components/SortTh";
+import { loadAssignmentsSorted } from "../_lib/sorting";
 import { deleteAssignment, saveAssignment } from "../actions";
 
 const MONTH_OPTIONS = [1, 2, 3, 4, 5, 6].map((m) => ({ value: m, label: `${m} か月目` }));
 
 /** 担当表（職制がどの会社を、期の何か月目から何か月目まで担当するか）。 */
 export async function AssignmentsTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
-  const [rows, shokusei, companies] = await Promise.all([
-    db.select().from(schema.assignments).where(eq(schema.assignments.periodId, periodId)).orderBy(asc(schema.assignments.id)),
-    db.select().from(schema.shokusei).orderBy(asc(schema.shokusei.sortOrder)),
-    db.select().from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
-  ]);
+  const { rows, shokusei, companies, sort } = await loadAssignmentsSorted(periodId);
+  const sp = { table: "assignments", sort, periodId, readOnly } as const;
   const shokuseiOptions = shokusei.map((s) => ({ value: s.id, label: s.name }));
   const companyOptions = companies.map((c) => ({ value: c.id, label: c.name }));
 
@@ -24,10 +21,10 @@ export async function AssignmentsTab({ periodId, readOnly }: { periodId: number;
           dense
           head={
             <tr>
-              <Th>職制</Th>
-              <Th>会社</Th>
-              <Th>開始</Th>
-              <Th>終了</Th>
+              <SortTh {...sp} column="shokusei">職制</SortTh>
+              <SortTh {...sp} column="company">会社</SortTh>
+              <SortTh {...sp} column="startMonth">開始</SortTh>
+              <SortTh {...sp} column="endMonth">終了</SortTh>
               <Th />
             </tr>
           }

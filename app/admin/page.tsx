@@ -14,6 +14,7 @@ import { MembersTab } from "./tabs/MembersTab";
 import { PeriodsTab } from "./tabs/PeriodsTab";
 import { RatiosTab } from "./tabs/RatiosTab";
 import { ShokuseiTab } from "./tabs/ShokuseiTab";
+import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 
 const TABS = [
   { key: "periods", label: "期" },
@@ -79,7 +80,7 @@ export default async function AdminPage({
         ) : null}
       </div>
 
-      {tab === "periods" ? <PeriodsTab periods={periods} readOnly={readOnly} /> : null}
+      {tab === "periods" ? <PeriodsTabLoader readOnly={readOnly} /> : null}
       {tab !== "periods" && tab !== "members" && !period ? (
         <p className="text-muted">先に「期」タブで期を作ってください。</p>
       ) : null}
@@ -92,18 +93,17 @@ export default async function AdminPage({
   );
 }
 
+async function PeriodsTabLoader({ readOnly }: { readOnly: boolean }) {
+  const { rows, sort } = await loadPeriodsSorted();
+  return <PeriodsTab periods={rows} sort={sort} readOnly={readOnly} />;
+}
+
 async function MembersTabLoader({ readOnly }: { readOnly: boolean }) {
-  const [members, extra, shokusei] = await Promise.all([
-    db.select().from(schema.members).orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
-    db.select().from(schema.memberShokusei),
-    db
-      .select({ id: schema.shokusei.id, name: schema.shokusei.name })
-      .from(schema.shokusei)
-      .orderBy(asc(schema.shokusei.sortOrder)),
-  ]);
+  const { rows: members, shokusei, sort } = await loadMembersSorted();
   return (
     <MembersTab
       readOnly={readOnly}
+      sort={sort}
       shokusei={shokusei}
       members={members.map((m) => ({
         id: m.id,
@@ -114,7 +114,7 @@ async function MembersTabLoader({ readOnly }: { readOnly: boolean }) {
         leadMemberId: m.leadMemberId,
         sortOrder: m.sortOrder,
         archived: m.archivedAt !== null,
-        extraShokuseiIds: extra.filter((e) => e.memberId === m.id).map((e) => e.shokuseiId),
+        extraShokuseiIds: m.extraShokuseiIds,
       }))}
     />
   );

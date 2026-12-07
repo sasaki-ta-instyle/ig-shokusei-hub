@@ -6,6 +6,8 @@ import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th } from "
 import { ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
 import { saveMember } from "../actions";
+import { SortTh } from "../_components/SortTh";
+import type { SortSpec } from "@/lib/table-sort";
 
 export type MemberRow = {
   id: number;
@@ -22,8 +24,10 @@ export type MemberRow = {
 export function MembersTab({
   members,
   shokusei,
+  sort,
   readOnly,
 }: {
+  sort: SortSpec;
   members: MemberRow[];
   shokusei: { id: number; name: string }[];
   readOnly: boolean;
@@ -44,12 +48,12 @@ export function MembersTab({
       <Table
         head={
           <tr>
-            <Th>名前</Th>
-            <Th>役割</Th>
-            <Th>主な職制</Th>
-            <Th>兼務</Th>
-            <Th>上長</Th>
-            <Th>状態</Th>
+            <SortTh table="members" sort={sort} readOnly={readOnly} column="name">名前</SortTh>
+            <SortTh table="members" sort={sort} readOnly={readOnly} column="role">役割</SortTh>
+            <SortTh table="members" sort={sort} readOnly={readOnly} column="primaryShokusei">主な職制</SortTh>
+            <SortTh table="members" sort={sort} readOnly={readOnly} column="extraShokusei">兼務</SortTh>
+            <SortTh table="members" sort={sort} readOnly={readOnly} column="lead">上長</SortTh>
+            <SortTh table="members" sort={sort} readOnly={readOnly} column="status">状態</SortTh>
             <Th />
           </tr>
         }

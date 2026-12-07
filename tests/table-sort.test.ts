@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { ADMIN_SORT_COLUMNS, compareValues, DEFAULT_SORTS, isAdminColumn, isAdminTable, nextSort, parseSort, sortRows } from "@/lib/table-sort";
+
+const rows = [
+  { id: 1, name: "PR", rate: 5000 },
+  { id: 2, name: "クリエイティブ", rate: null as number | null },
+  { id: 3, name: "EC・FC", rate: 4000 },
+  { id: 4, name: "人事", rate: 5000 },
+];
+const getters = { name: (r: (typeof rows)[number]) => r.name, rate: (r: (typeof rows)[number]) => r.rate };
+
+describe("表の並び替え", () => {
+  it("同じ列を押すと昇順 ⇄ 降順、別の列は昇順から", () => {
+    expect(nextSort({ column: "name", dir: "asc" }, "name")).toEqual({ column: "name", dir: "desc" });
+    expect(nextSort({ column: "name", dir: "desc" }, "name")).toEqual({ column: "name", dir: "asc" });
+    expect(nextSort({ column: "name", dir: "desc" }, "rate")).toEqual({ column: "rate", dir: "asc" });
+  });
+  it("数は数として、空は向きに関係なく最後、同じ値は元の順", () => {
+    expect(sortRows(rows, getters, { column: "rate", dir: "asc" }).map((r) => r.id)).toEqual([3, 1, 4, 2]);
+    expect(sortRows(rows, getters, { column: "rate", dir: "desc" }).map((r) => r.id)).toEqual([1, 4, 3, 2]);
+  });
+  it("文字は日本語順・数字混じりは数として", () => {
+    expect(compareValues("2026H10", "2026H2", "asc")).toBeGreaterThan(0);
+    expect(sortRows(rows, getters, { column: "name", dir: "asc" }).map((r) => r.name)[0]).toBe("EC・FC");
+  });
+  it("知らない列は並べ替えない（元の順）", () => {
+    expect(sortRows(rows, getters, { column: "__proto__", dir: "asc" }).map((r) => r.id)).toEqual([1, 2, 3, 4]);
+  });
+  it("保存値が壊れていれば既定に戻す。表と列は一覧にあるものだけ", () => {
+    expect(parseSort("shokusei", { columnKey: "evil", dir: "asc" })).toEqual(DEFAULT_SORTS.shokusei);
+    expect(parseSort("shokusei", { columnKey: "name", dir: "sideways" })).toEqual(DEFAULT_SORTS.shokusei);
+    expect(parseSort("shokusei", { columnKey: "name", dir: "desc" })).toEqual({ column: "name", dir: "desc" });
+    expect(isAdminTable("constructor")).toBe(false);
+    expect(isAdminColumn("members", "toString")).toBe(false);
+    for (const t of Object.keys(ADMIN_SORT_COLUMNS)) {
+      expect(isAdminTable(t)).toBe(true);
+      // 既定の列は必ずその表の列一覧にある
+      expect((ADMIN_SORT_COLUMNS as Record<string, readonly string[]>)[t]).toContain((DEFAULT_SORTS as Record<string, { column: string }>)[t].column);
+    }
+  });
+});

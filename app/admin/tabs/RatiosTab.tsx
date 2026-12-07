@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
-import { db, schema } from "@/db/client";
-import { ActionForm, Table, Td, Th } from "@/components/ui";
+import { ActionForm, Table, Td } from "@/components/ui";
+import { SortTh } from "../_components/SortTh";
+import { loadRatiosSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_LABEL, BUSINESS_TYPES } from "@/lib/master-labels";
 import { saveRatios } from "../actions";
 
@@ -11,10 +11,8 @@ const FORM_ID = "ratios-form";
  * 表全体を 1 回で保存する。
  */
 export async function RatiosTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
-  const [shokusei, ratios] = await Promise.all([
-    db.select().from(schema.shokusei).orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
-    db.select().from(schema.ratios).where(eq(schema.ratios.periodId, periodId)),
-  ]);
+  const { rows: shokusei, ratios, sort } = await loadRatiosSorted(periodId);
+  const sp = { table: "ratios", sort, periodId, readOnly } as const;
   const cell = (type: string, sid: number) => ratios.find((r) => r.businessType === type && r.shokuseiId === sid);
 
   return (
@@ -26,9 +24,9 @@ export async function RatiosTab({ periodId, readOnly }: { periodId: number; read
         dense
         head={
           <tr>
-            <Th>職制</Th>
+            <SortTh {...sp} column="name">職制</SortTh>
             {BUSINESS_TYPES.map((t) => (
-              <Th key={t} num>{BUSINESS_TYPE_LABEL[t]}</Th>
+              <SortTh key={t} {...sp} column={t} num>{BUSINESS_TYPE_LABEL[t]}</SortTh>
             ))}
           </tr>
         }

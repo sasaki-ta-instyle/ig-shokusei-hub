@@ -1,16 +1,13 @@
-import { asc, eq } from "drizzle-orm";
-import { db, schema } from "@/db/client";
 import { ActionForm, Input, Select, Table, Td, Th } from "@/components/ui";
+import { SortTh } from "../_components/SortTh";
+import { loadCompaniesSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_OPTIONS } from "@/lib/master-labels";
 import { saveCompany } from "../actions";
 
 /** 会社と売上予算（予算は選んでいる期のもの、円）。 */
 export async function CompaniesTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
-  const [companies, budgets] = await Promise.all([
-    db.select().from(schema.companies).orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id)),
-    db.select().from(schema.companyBudgets).where(eq(schema.companyBudgets.periodId, periodId)),
-  ]);
-  const budgetOf = (id: number) => budgets.find((b) => b.companyId === id)?.salesBudget;
+  const { rows: companies, sort } = await loadCompaniesSorted(periodId);
+  const sp = { table: "companies", sort, periodId, readOnly } as const;
 
   return (
     <div className="flex flex-col gap-8">
@@ -18,11 +15,11 @@ export async function CompaniesTab({ periodId, readOnly }: { periodId: number; r
         dense
         head={
           <tr>
-            <Th>会社</Th>
-            <Th>業態</Th>
-            <Th num>半期の売上予算（円）</Th>
-            <Th num>並び順</Th>
-            <Th>アーカイブ</Th>
+            <SortTh {...sp} column="name">会社</SortTh>
+            <SortTh {...sp} column="businessType">業態</SortTh>
+            <SortTh {...sp} column="salesBudget" num>半期の売上予算（円）</SortTh>
+            <SortTh {...sp} column="sortOrder" num>並び順</SortTh>
+            <SortTh {...sp} column="archived">アーカイブ</SortTh>
             <Th />
           </tr>
         }
@@ -36,7 +33,7 @@ export async function CompaniesTab({ periodId, readOnly }: { periodId: number; r
                 <Select form={f} name="businessType" defaultValue={c.businessType} options={BUSINESS_TYPE_OPTIONS} disabled={readOnly} className="w-44" />
               </Td>
               <Td num>
-                <Input form={f} name="salesBudget" type="number" min={0} step={1} defaultValue={budgetOf(c.id) ?? 0} disabled={readOnly} className="w-44 text-right" />
+                <Input form={f} name="salesBudget" type="number" min={0} step={1} defaultValue={c.salesBudget} disabled={readOnly} className="w-44 text-right" />
               </Td>
               <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={c.sortOrder} disabled={readOnly} className="w-20 text-right" /></Td>
               <Td>
@@ -63,7 +60,7 @@ export async function CompaniesTab({ periodId, readOnly }: { periodId: number; r
             <Input label="会社" name="name" required className="w-40" />
             <Select label="業態" name="businessType" options={BUSINESS_TYPE_OPTIONS} defaultValue="other" className="w-44" />
             <Input label="半期の売上予算（円）" name="salesBudget" type="number" min={0} defaultValue={0} required className="w-44" />
-            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(companies.length + 1) * 10} required className="w-20" />
+            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...companies.map((x) => x.sortOrder)) + 10)} required className="w-20" />
           </ActionForm>
         </section>
       )}
