@@ -2,6 +2,7 @@
  * 職制 DB（spec §5 /db/[code]）。タブ：表／ボード／ガント／カレンダー／受けたオーダー（?tab=）。
  * 絞り込み：ステータス（既定はアーカイブ以外）・会社・メンバー（URL に保持）。
  * 一覧に出すのは can(actor, "project.view") が true のものだけ（非公開を漏らさない）。新規作成は project.create の人だけ。
+ * 表の見出しで並べ替えられる。並びは人ごとに覚え（lib/user-sort.ts）、同じ並びをボード・ガントにも使う。
  */
 import "@/app/p/_components/hub.css";
 import type { Metadata } from "next";
@@ -10,13 +11,16 @@ import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
-import { Badge, EmptyState, PageHeader, Table, Tabs, Td, Th } from "@/components/ui";
+import { Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td } from "@/components/ui";
+import { setUserSort } from "@/lib/actions/user-sort";
+import { getUserSort } from "@/lib/user-sort";
+import { sortRows, type SortSpec } from "@/lib/table-sort";
 import { Gantt, type GanttZoom } from "@/components/gantt/Gantt";
 import { can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYen } from "@/lib/format";
-import { PROJECT_STATUS, PROJECT_STATUSES, parseProjectStatus, type ProjectStatus } from "@/lib/status";
+import { PROJECT_STATUS, PROJECT_STATUSES, TASK_STATUSES, parseProjectStatus, type ProjectStatus } from "@/lib/status";
 import { idParam, loadMasters, loadReceivedOrders, loadTasks, loadVisibleProjects, param, refOf } from "@/app/p/_lib/data";
 import { ganttRowsFor } from "@/app/p/_lib/gantt";
 import { calendarRange, loadCalendarEvents, parseMonth } from "@/app/p/_lib/calendar";
@@ -74,9 +78,29 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
 
   const masters = await loadMasters();
   const filter = { shokuseiId: s.id, companyId, memberId, statuses };
-  const projects = tab === "orders" ? [] : await loadVisibleProjects(actor, filter);
   const companyName = (id: number | null) => masters.companies.find((c) => c.id === id)?.name ?? null;
   const memberName = (id: number | null) => masters.members.find((m) => m.id === id)?.name ?? null;
+  const projectSort = await getUserSort("dbProjects", actor.id);
+  const projects =
+    tab === "orders"
+      ? []
+      : sortRows(
+          await loadVisibleProjects(actor, filter),
+          {
+            // 会社は表面の並び（管理 → 会社の並び）の順
+            company: (p) => (p.companyId === null ? null : masters.companies.findIndex((c) => c.id === p.companyId)),
+            name: (p) => p.name,
+            status: (p) => (PROJECT_STATUSES as readonly string[]).indexOf(p.status),
+            members: (p) => p.memberIds.map((id) => memberName(id)).filter(Boolean).join("、"),
+            endDate: (p) => p.endDate,
+            progress: (p) => p.progressNote,
+            kgi: (p) => p.kgi,
+            url: (p) => p.url,
+            sortOrder: () => 0, // 選んでいないとき＝読み込んだ順のまま
+          },
+          projectSort,
+        );
+  const sth = { action: setUserSort, table: "dbProjects", sort: projectSort } as const;
   const canCreate = can(actor, "project.create", { shokuseiId: s.id });
 
   const keep = (extra: Record<string, string>) => {
@@ -127,14 +151,14 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
           <Table
             head={
               <tr>
-                <Th>会社</Th>
-                <Th>プロジェクト名</Th>
-                <Th>ステータス</Th>
-                <Th>メンバー</Th>
-                <Th>終了日</Th>
-                <Th>進捗</Th>
-                <Th>KGI</Th>
-                <Th>URL</Th>
+                <SortTh {...sth} column="company">会社</SortTh>
+                <SortTh {...sth} column="name">プロジェクト名</SortTh>
+                <SortTh {...sth} column="status">ステータス</SortTh>
+                <SortTh {...sth} column="members">メンバー</SortTh>
+                <SortTh {...sth} column="endDate">終了日</SortTh>
+                <SortTh {...sth} column="progress">進捗</SortTh>
+                <SortTh {...sth} column="kgi">KGI</SortTh>
+                <SortTh {...sth} column="url">URL</SortTh>
               </tr>
             }
           >
@@ -256,7 +280,24 @@ async function OrdersTab({
   shokuseiId: number;
   masters: Awaited<ReturnType<typeof loadMasters>>;
 }) {
-  const rows = await loadReceivedOrders(actor, shokuseiId);
+  const sort: SortSpec = await getUserSort("dbOrders", actor.id);
+  const rank = <T extends { id: number }>(list: T[], id: number | null) => (id === null ? null : list.findIndex((x) => x.id === id));
+  const rows = sortRows(
+    await loadReceivedOrders(actor, shokuseiId),
+    {
+      requester: (r) => rank(masters.shokusei, r.project.shokuseiId),
+      company: (r) => rank(masters.companies, r.project.companyId),
+      project: (r) => r.project.name,
+      task: (r) => r.task.title,
+      assignee: (r) => masters.members.find((m) => m.id === r.task.assigneeMemberId)?.name ?? null,
+      amount: (r) => r.task.orderAmount,
+      dueDate: (r) => r.task.dueDate,
+      status: (r) => (TASK_STATUSES as readonly string[]).indexOf(r.task.status),
+      accepted: (r) => r.task.acceptedAt,
+    },
+    sort,
+  );
+  const sth = { action: setUserSort, table: "dbOrders", sort } as const;
   if (rows.length === 0) {
     return <EmptyState title="受けたオーダーはありません" description="他の職制のプロジェクトで、この職制に頼まれたタスクがここに並びます。" />;
   }
@@ -265,15 +306,15 @@ async function OrdersTab({
     <Table
       head={
         <tr>
-          <Th>依頼元</Th>
-          <Th>会社</Th>
-          <Th>プロジェクト</Th>
-          <Th>タスク</Th>
-          <Th>担当</Th>
-          <Th num>合意金額</Th>
-          <Th>締め切り</Th>
-          <Th>状態</Th>
-          <Th>検収</Th>
+          <SortTh {...sth} column="requester">依頼元</SortTh>
+          <SortTh {...sth} column="company">会社</SortTh>
+          <SortTh {...sth} column="project">プロジェクト</SortTh>
+          <SortTh {...sth} column="task">タスク</SortTh>
+          <SortTh {...sth} column="assignee">担当</SortTh>
+          <SortTh {...sth} column="amount" num>合意金額</SortTh>
+          <SortTh {...sth} column="dueDate">締め切り</SortTh>
+          <SortTh {...sth} column="status">状態</SortTh>
+          <SortTh {...sth} column="accepted">検収</SortTh>
         </tr>
       }
     >

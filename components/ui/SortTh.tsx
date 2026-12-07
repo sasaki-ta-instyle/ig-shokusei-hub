@@ -1,28 +1,32 @@
 "use client";
 /**
- * 並べ替えできる見出し。押すとその列で昇順 → もう一度で降順。並びは保存され全員で共有（setAdminSort）。
- * 閲覧のみ（readOnly）の人には今の並びの矢印だけを出す。
+ * 並べ替えできる見出し。押すとその列で昇順 → もう一度で降順。並べ方と保存は action（Server Action）が決める。
+ *   管理画面：setAdminSort（全員で共有）／職制 DB：setUserSort（人ごと）
+ * readOnly の人には今の並びの矢印だけを出す。
  */
 import { useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CaretDown, CaretUp, CaretUpDown } from "@phosphor-icons/react";
 import type { SortSpec } from "@/lib/table-sort";
-import { setAdminSort } from "../actions";
+
+export type SortAction = (input: { table: string; column: string; periodId: number | null }) => Promise<unknown>;
 
 export function SortTh({
+  action,
   table,
   column,
   sort,
   periodId,
-  readOnly,
+  readOnly = false,
   num,
   children,
 }: {
+  action: SortAction;
   table: string;
   column: string;
   sort: SortSpec;
   periodId?: number | null;
-  readOnly: boolean;
+  readOnly?: boolean;
   num?: boolean;
   children: ReactNode;
 }) {
@@ -47,7 +51,7 @@ export function SortTh({
           title="押すと並べ替え（もう一度で逆順）"
           onClick={() =>
             startTransition(async () => {
-              await setAdminSort({ table, column, periodId: periodId ?? null });
+              await action({ table, column, periodId: periodId ?? null });
               router.refresh();
             })
           }

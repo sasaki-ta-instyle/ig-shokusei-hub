@@ -1,7 +1,8 @@
 /**
  * 管理画面の表の並び替え（純関数）。表と列の一覧はここが正本。テストは tests/table-sort.test.ts。
  * - 見出しを押すと、その列で昇順 → もう一度で降順（nextSort）
- * - 並びは表ごとに DB（table_sorts）に覚え、全員で共有する
+ * - 管理画面の表（ADMIN_SORT_COLUMNS）：並びは表ごとに DB（table_sorts）に覚え、全員で共有する
+ * - 職制 DB の表（USER_SORT_COLUMNS）：並びは人ごとに覚える（キー `<表>@<メンバー id>`。他の人の見え方は変えない）
  * - GLOBAL_ORDER_TABLES（職制・会社・メンバー）は、その並びで sort_order を振り直す＝表面（サイドバー・選択肢など）もそろう
  */
 
@@ -82,4 +83,38 @@ export function sortRows<R>(rows: readonly R[], getters: Record<string, (row: R)
     .map((row, i) => ({ row, i, v: get(row) }))
     .sort((x, y) => compareValues(x.v, y.v, sort.dir) || x.i - y.i)
     .map((x) => x.row);
+}
+
+// ─── 職制 DB の表（人ごとに覚える）──────────────────────────────────
+
+export const USER_SORT_COLUMNS = {
+  // sortOrder は見出しに出さない（並びを選んでいないときの並び）
+  dbProjects: ["company", "name", "status", "members", "endDate", "progress", "kgi", "url", "sortOrder"],
+  dbOrders: ["requester", "company", "project", "task", "assignee", "amount", "dueDate", "status", "accepted"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type UserSortTable = keyof typeof USER_SORT_COLUMNS;
+
+export const USER_DEFAULT_SORTS: { [T in UserSortTable]: { column: (typeof USER_SORT_COLUMNS)[T][number]; dir: SortDir } } = {
+  dbProjects: { column: "sortOrder", dir: "asc" },
+  dbOrders: { column: "dueDate", dir: "asc" },
+};
+
+export function isUserSortTable(x: unknown): x is UserSortTable {
+  return typeof x === "string" && Object.hasOwn(USER_SORT_COLUMNS, x);
+}
+
+export function isUserSortColumn(table: UserSortTable, x: unknown): x is string {
+  return typeof x === "string" && (USER_SORT_COLUMNS[table] as readonly string[]).includes(x);
+}
+
+export function userSortKey(table: UserSortTable, memberId: number): string {
+  return `${table}@${memberId}`;
+}
+
+export function parseUserSort(table: UserSortTable, row: { columnKey: string; dir: string } | null | undefined): SortSpec {
+  if (row && isUserSortColumn(table, row.columnKey) && (row.dir === "asc" || row.dir === "desc")) {
+    return { column: row.columnKey, dir: row.dir };
+  }
+  return { ...USER_DEFAULT_SORTS[table] };
 }

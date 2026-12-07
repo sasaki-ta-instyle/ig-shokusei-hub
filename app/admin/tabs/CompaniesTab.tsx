@@ -1,13 +1,12 @@
-import { ActionForm, Input, Select, Table, Td, Th } from "@/components/ui";
-import { SortTh } from "../_components/SortTh";
+import { ActionForm, Input, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import { loadCompaniesSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_OPTIONS } from "@/lib/master-labels";
-import { saveCompany } from "../actions";
+import { saveCompany, setAdminSort } from "../actions";
 
 /** 会社と売上予算（予算は選んでいる期のもの、円）。 */
 export async function CompaniesTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
   const { rows: companies, sort } = await loadCompaniesSorted(periodId);
-  const sp = { table: "companies", sort, periodId, readOnly } as const;
+  const sp = { action: setAdminSort, table: "companies", sort, periodId, readOnly } as const;
 
   return (
     <div className="flex flex-col gap-8">

@@ -39,3 +39,14 @@ describe("表の並び替え", () => {
     }
   });
 });
+
+describe("職制 DB の並び（人ごと）", () => {
+  it("キーは表とメンバーごと。壊れた保存値は既定に戻す", async () => {
+    const { parseUserSort, userSortKey, isUserSortTable, isUserSortColumn, USER_DEFAULT_SORTS } = await import("@/lib/table-sort");
+    expect(userSortKey("dbProjects", 12)).toBe("dbProjects@12");
+    expect(parseUserSort("dbProjects", { columnKey: "endDate", dir: "desc" })).toEqual({ column: "endDate", dir: "desc" });
+    expect(parseUserSort("dbProjects", { columnKey: "__proto__", dir: "asc" })).toEqual(USER_DEFAULT_SORTS.dbProjects);
+    expect(isUserSortTable("shokusei")).toBe(false); // 管理画面の表は人ごとの保存に使えない
+    expect(isUserSortColumn("dbOrders", "dueDate")).toBe(true);
+  });
+});

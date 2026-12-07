@@ -1,14 +1,13 @@
-import { ActionForm, Select, Table, Td, Th } from "@/components/ui";
-import { SortTh } from "../_components/SortTh";
+import { ActionForm, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import { loadAssignmentsSorted } from "../_lib/sorting";
-import { deleteAssignment, saveAssignment } from "../actions";
+import { deleteAssignment, saveAssignment, setAdminSort } from "../actions";
 
 const MONTH_OPTIONS = [1, 2, 3, 4, 5, 6].map((m) => ({ value: m, label: `${m} か月目` }));
 
 /** 担当表（職制がどの会社を、期の何か月目から何か月目まで担当するか）。 */
 export async function AssignmentsTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
   const { rows, shokusei, companies, sort } = await loadAssignmentsSorted(periodId);
-  const sp = { table: "assignments", sort, periodId, readOnly } as const;
+  const sp = { action: setAdminSort, table: "assignments", sort, periodId, readOnly } as const;
   const shokuseiOptions = shokusei.map((s) => ({ value: s.id, label: s.name }));
   const companyOptions = companies.map((c) => ({ value: c.id, label: c.name }));
 

@@ -2,11 +2,10 @@
 /** メンバー（役割・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。 */
 import { useState } from "react";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
-import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th } from "@/components/ui";
+import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import { ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
-import { saveMember } from "../actions";
-import { SortTh } from "../_components/SortTh";
+import { saveMember, setAdminSort } from "../actions";
 import type { SortSpec } from "@/lib/table-sort";
 
 export type MemberRow = {
@@ -48,12 +47,12 @@ export function MembersTab({
       <Table
         head={
           <tr>
-            <SortTh table="members" sort={sort} readOnly={readOnly} column="name">名前</SortTh>
-            <SortTh table="members" sort={sort} readOnly={readOnly} column="role">役割</SortTh>
-            <SortTh table="members" sort={sort} readOnly={readOnly} column="primaryShokusei">主な職制</SortTh>
-            <SortTh table="members" sort={sort} readOnly={readOnly} column="extraShokusei">兼務</SortTh>
-            <SortTh table="members" sort={sort} readOnly={readOnly} column="lead">上長</SortTh>
-            <SortTh table="members" sort={sort} readOnly={readOnly} column="status">状態</SortTh>
+            <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="name">名前</SortTh>
+            <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="role">役割</SortTh>
+            <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="primaryShokusei">主な職制</SortTh>
+            <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="extraShokusei">兼務</SortTh>
+            <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="lead">上長</SortTh>
+            <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="status">状態</SortTh>
             <Th />
           </tr>
         }

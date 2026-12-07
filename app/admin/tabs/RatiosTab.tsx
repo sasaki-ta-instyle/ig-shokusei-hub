@@ -1,8 +1,7 @@
-import { ActionForm, Table, Td } from "@/components/ui";
-import { SortTh } from "../_components/SortTh";
+import { ActionForm, Table, Td, SortTh } from "@/components/ui";
 import { loadRatiosSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_LABEL, BUSINESS_TYPES } from "@/lib/master-labels";
-import { saveRatios } from "../actions";
+import { saveRatios, setAdminSort } from "../actions";
 
 const FORM_ID = "ratios-form";
 
@@ -12,7 +11,7 @@ const FORM_ID = "ratios-form";
  */
 export async function RatiosTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
   const { rows: shokusei, ratios, sort } = await loadRatiosSorted(periodId);
-  const sp = { table: "ratios", sort, periodId, readOnly } as const;
+  const sp = { action: setAdminSort, table: "ratios", sort, periodId, readOnly } as const;
   const cell = (type: string, sid: number) => ratios.find((r) => r.businessType === type && r.shokuseiId === sid);
 
   return (

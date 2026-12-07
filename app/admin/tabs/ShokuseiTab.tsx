@@ -1,12 +1,11 @@
-import { ActionForm, Input, Table, Td, Th } from "@/components/ui";
-import { saveShokusei } from "../actions";
-import { SortTh } from "../_components/SortTh";
+import { ActionForm, Input, Table, Td, Th, SortTh } from "@/components/ui";
+import { saveShokusei, setAdminSort } from "../actions";
 import { loadShokuseiSorted } from "../_lib/sorting";
 
 /** 職制と社内時間単価（単価は選んでいる期のもの）。 */
 export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
   const { rows: list, sort } = await loadShokuseiSorted(periodId);
-  const sp = { table: "shokusei", sort, periodId, readOnly } as const;
+  const sp = { action: setAdminSort, table: "shokusei", sort, periodId, readOnly } as const;
 
   return (
     <div className="flex flex-col gap-8">
