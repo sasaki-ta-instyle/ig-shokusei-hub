@@ -75,8 +75,19 @@ describe("authz", () => {
     expect(can(dual, "project.create", { shokuseiId: CR })).toBe(true);
   });
 
+  it("chief/lead は他職制のプロジェクトを、アサインされていなければ公開でも見られない。アサインされれば見られて編集もできる", () => {
+    for (const a of [chief, lead]) {
+      expect(can(a, "project.view", otherPublic)).toBe(false);
+      const joined = { ...otherPrivate, memberIds: [a.id] };
+      expect(can(a, "project.view", joined)).toBe(true);
+      expect(can(a, "project.editContent", joined)).toBe(true);
+      const taskOnly = { ...otherPublic, taskAssigneeIds: [a.id] };
+      expect(can(a, "project.view", taskOnly)).toBe(true);
+      expect(can(a, "project.editContent", taskOnly)).toBe(false);
+    }
+  });
+
   it("閲覧：非公開は chief/lead=自職制か参加者、member=参加者だけ", () => {
-    for (const a of [chief, lead]) expect(can(a, "project.view", otherPublic)).toBe(true);
     expect(can(admin, "project.view", otherPrivate)).toBe(true);
     expect(can(chief, "project.view", ownPrivate)).toBe(true);
     expect(can(chief, "project.view", otherPrivate)).toBe(false);

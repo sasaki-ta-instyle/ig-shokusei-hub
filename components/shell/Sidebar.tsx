@@ -31,9 +31,9 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
       : Promise.resolve([]),
   ]);
 
-  // メンバーは「在籍する職制」と「見られるプロジェクトがある職制」の DB だけ出す（他は開いても空なので）
+  // 管理者以外は「在籍する職制」と「見られるプロジェクト（アサインされた他職制のもの）がある職制」の DB だけ出す（他は開いても空なので）
   const dbRows =
-    actor.role === "member"
+    actor.role !== "admin"
       ? await (async () => {
           const visible = new Set((await loadVisibleProjects(actor)).map((p) => p.shokuseiId));
           return shokuseiRows.filter((s) => actor.shokuseiIds.has(s.id) || visible.has(s.id));

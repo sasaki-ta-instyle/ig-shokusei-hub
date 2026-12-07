@@ -104,7 +104,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
         return true;
       case "chief":
       case "lead":
-        return inOwnShokusei(a, r.shokuseiId);
+        // 自職制は全部。他職制のプロジェクトもアサインされていれば編集できる（アサイン＝編集はどの役割でも同じ）
+        return inOwnShokusei(a, r.shokuseiId) || isParticipant(a, r);
       case "member":
         return isParticipant(a, r);
     }
@@ -116,8 +117,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
         return true;
       case "chief":
       case "lead":
-        // 自職制の本文を編集できる人は、非公開でも自職制のものは見られる（editContent と揃える）
-        return !r.isPrivate || inOwnShokusei(a, r.shokuseiId) || isParticipant(a, r);
+        // 自職制のプロジェクトは非公開も含めて全部。他職制はアサイン（参加・タスク担当）されたものだけ
+        return inOwnShokusei(a, r.shokuseiId) || isParticipant(a, r) || isTaskAssignee(a, r);
       case "member":
         // メンバーは「アサインされたプロジェクト（＝編集できる）」と「在籍する職制の公開プロジェクト（閲覧だけ）」だけ。
         // タスクの担当になっているプロジェクトも閲覧はできる（他職制から受けたオーダーにログを付けるため）
