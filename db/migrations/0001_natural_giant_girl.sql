@@ -1,0 +1,3 @@
+ALTER TABLE "work_logs" ADD COLUMN "no_deliverable_reason" text;--> statement-breakpoint
+UPDATE "work_logs" SET "no_deliverable_reason" = regexp_replace("deliverable_url", '^理由：', ''), "deliverable_url" = NULL WHERE "deliverable_url" IS NOT NULL AND "deliverable_url" !~ '^https?://';--> statement-breakpoint
+ALTER TABLE "work_logs" ADD CONSTRAINT "work_logs_deliverable_xor" CHECK ("work_logs"."deliverable_url" is null or "work_logs"."no_deliverable_reason" is null);

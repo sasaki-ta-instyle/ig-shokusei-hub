@@ -1,0 +1,321 @@
+"use server";
+/**
+ * /admin のマスタ保存（Server Actions）。
+ * すべての入口で requireActor → assertCan(actor, "master.edit") → 入力検証（lib/validate）の順に通す。
+ * 返り値は ActionResult（画面の ActionForm が表示する）。
+ */
+import { revalidatePath } from "next/cache";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import { businessTypeEnum, memberRoleEnum } from "@/db/schema";
+import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth";
+import { assertCan } from "@/lib/authz";
+import { requireActor } from "@/lib/session";
+import * as v from "@/lib/validate";
+
+export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
+
+const BUSINESS_TYPES = businessTypeEnum.enumValues;
+const ROLES = memberRoleEnum.enumValues;
+
+async function guard() {
+  const actor = await requireActor();
+  assertCan(actor, "master.edit", null);
+  return actor;
+}
+
+/** 検証エラー・一意制約違反を利用者向けの文言に。それ以外は投げ直す（握りつぶさない）。 */
+async function run(fn: () => Promise<string>): Promise<ActionResult> {
+  await guard();
+  try {
+    const message = await fn();
+    revalidatePath("/admin");
+    return { ok: true, message };
+  } catch (err) {
+    if (err instanceof v.ValidationError) return { ok: false, error: err.message };
+    const code = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
+    if (code === "23505") return { ok: false, error: "同じ値がすでにあります" };
+    if (code === "23503") return { ok: false, error: "参照先が見つかりません" };
+    if (code === "23514") return { ok: false, error: "値の範囲が正しくありません" };
+    throw err;
+  }
+}
+
+async function assertPeriod(periodId: number) {
+  const [p] = await db.select({ id: schema.periods.id }).from(schema.periods).where(eq(schema.periods.id, periodId));
+  if (!p) throw new v.ValidationError("期が見つかりません");
+}
+
+// ─── 期 ──────────────────────────────────────────────────────────────
+
+export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const periodId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const code = v.text(fd, "code", "コード", { max: 16 });
+    if (!/^\d{4}H[12]$/.test(code)) throw new v.ValidationError("コードは 2026H2 の形で入力してください");
+    const values = {
+      code,
+      label: v.text(fd, "label", "表示名", { max: 40 }),
+      startDate: v.isoDate(fd, "startDate", "開始日"),
+      endDate: v.isoDate(fd, "endDate", "終了日"),
+      isCurrent: v.bool(fd, "isCurrent"),
+    };
+    if (values.startDate >= values.endDate) throw new v.ValidationError("終了日は開始日より後にしてください");
+
+    await db.transaction(async (tx) => {
+      let savedId: number;
+      if (periodId) {
+        const r = await tx.update(schema.periods).set(values).where(eq(schema.periods.id, periodId)).returning();
+        if (r.length === 0) throw new v.ValidationError("期が見つかりません");
+        savedId = periodId;
+      } else {
+        // 新しい期は、今の期の単価と比率を引き継いで作る（未登録だと PL が出せないため）
+        const [from] = await tx.select().from(schema.periods).where(eq(schema.periods.isCurrent, true));
+        const [row] = await tx.insert(schema.periods).values(values).returning({ id: schema.periods.id });
+        savedId = row.id;
+        if (from) {
+          await tx.execute(sql`
+            insert into shokusei_rates (shokusei_id, period_id, hourly_rate)
+            select shokusei_id, ${savedId}, hourly_rate from shokusei_rates where period_id = ${from.id}
+            on conflict do nothing`);
+          await tx.execute(sql`
+            insert into ratios (business_type, shokusei_id, period_id, ratio_pct, media_pct)
+            select business_type, shokusei_id, ${savedId}, ratio_pct, media_pct from ratios where period_id = ${from.id}
+            on conflict do nothing`);
+        }
+      }
+      if (values.isCurrent) {
+        await tx.update(schema.periods).set({ isCurrent: false }).where(ne(schema.periods.id, savedId));
+      }
+      const [{ n }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(schema.periods)
+        .where(eq(schema.periods.isCurrent, true));
+      if (n !== 1) throw new v.ValidationError("「今の期」はちょうど 1 つにしてください");
+    });
+    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・比率を引き継ぎました）";
+  });
+}
+
+// ─── 職制と単価 ───────────────────────────────────────────────────────
+
+export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const shokuseiId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const periodId = v.id(fd, "periodId", "期");
+    await assertPeriod(periodId);
+    const code = v.text(fd, "code", "コード", { max: 16 });
+    if (!/^[a-z][a-z0-9]{0,15}$/.test(code)) throw new v.ValidationError("コードは英小文字と数字で入力してください（例: pr）");
+    const values = {
+      code,
+      name: v.text(fd, "name", "名前", { max: 40 }),
+      sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
+      archivedAt: v.bool(fd, "archived") ? new Date() : null,
+    };
+    const hourlyRate = v.int(fd, "hourlyRate", "社内時間単価", { min: 0, max: 1_000_000 });
+
+    await db.transaction(async (tx) => {
+      let sid: number;
+      if (shokuseiId) {
+        const [cur] = await tx.select().from(schema.shokusei).where(eq(schema.shokusei.id, shokuseiId));
+        if (!cur) throw new v.ValidationError("職制が見つかりません");
+        // アーカイブ日時は、すでにアーカイブ済みならそのまま
+        const archivedAt = values.archivedAt ? (cur.archivedAt ?? values.archivedAt) : null;
+        await tx.update(schema.shokusei).set({ ...values, archivedAt }).where(eq(schema.shokusei.id, shokuseiId));
+        sid = shokuseiId;
+      } else {
+        const [row] = await tx.insert(schema.shokusei).values(values).returning({ id: schema.shokusei.id });
+        sid = row.id;
+      }
+      await tx
+        .insert(schema.shokuseiRates)
+        .values({ shokuseiId: sid, periodId, hourlyRate })
+        .onConflictDoUpdate({
+          target: [schema.shokuseiRates.shokuseiId, schema.shokuseiRates.periodId],
+          set: { hourlyRate },
+        });
+    });
+    return shokuseiId ? "職制を保存しました" : "職制を追加しました";
+  });
+}
+
+// ─── 会社と売上予算 ───────────────────────────────────────────────────
+
+export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const companyId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const periodId = v.id(fd, "periodId", "期");
+    await assertPeriod(periodId);
+    const values = {
+      name: v.text(fd, "name", "会社名", { max: 60 }),
+      businessType: v.oneOf(fd, "businessType", "業態", BUSINESS_TYPES),
+      sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
+      archivedAt: v.bool(fd, "archived") ? new Date() : null,
+    };
+    const salesBudget = v.int(fd, "salesBudget", "売上予算", { min: 0, max: 2_000_000_000 });
+
+    await db.transaction(async (tx) => {
+      let cid: number;
+      if (companyId) {
+        const [cur] = await tx.select().from(schema.companies).where(eq(schema.companies.id, companyId));
+        if (!cur) throw new v.ValidationError("会社が見つかりません");
+        const archivedAt = values.archivedAt ? (cur.archivedAt ?? values.archivedAt) : null;
+        await tx.update(schema.companies).set({ ...values, archivedAt }).where(eq(schema.companies.id, companyId));
+        cid = companyId;
+      } else {
+        const [row] = await tx.insert(schema.companies).values(values).returning({ id: schema.companies.id });
+        cid = row.id;
+      }
+      await tx
+        .insert(schema.companyBudgets)
+        .values({ companyId: cid, periodId, salesBudget })
+        .onConflictDoUpdate({
+          target: [schema.companyBudgets.companyId, schema.companyBudgets.periodId],
+          set: { salesBudget },
+        });
+    });
+    return companyId ? "会社を保存しました" : "会社を追加しました";
+  });
+}
+
+// ─── 業態比率 ─────────────────────────────────────────────────────────
+
+/** 表全体（職制 × 業態）を一度に保存する。項目名は r_<業態>_<職制id> / m_<業態>_<職制id>。 */
+export async function saveRatios(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const periodId = v.id(fd, "periodId", "期");
+    await assertPeriod(periodId);
+    const shokuseiRows = await db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei);
+
+    // 知らない項目名が来たら拒否する
+    const known = new Set<string>(["periodId"]);
+    const rows: (typeof schema.ratios.$inferInsert)[] = [];
+    for (const s of shokuseiRows) {
+      for (const type of BUSINESS_TYPES) {
+        const rKey = `r_${type}_${s.id}`;
+        const mKey = `m_${type}_${s.id}`;
+        known.add(rKey);
+        known.add(mKey);
+        if (!fd.has(rKey) && !fd.has(mKey)) continue;
+        const ratioPct = v.decimal(fd, rKey, `${s.name}の比率`, { min: 0, max: 100, scale: 2 });
+        const mediaPct = v.decimal(fd, mKey, `${s.name}の媒体費`, { min: 0, max: 100, scale: 2 });
+        if (Number(mediaPct) > Number(ratioPct)) {
+          throw new v.ValidationError(`${s.name}の媒体費は比率の内数です（比率以下にしてください）`);
+        }
+        rows.push({ businessType: type, shokuseiId: s.id, periodId, ratioPct, mediaPct });
+      }
+    }
+    for (const key of fd.keys()) {
+      if (!key.startsWith("$") && !known.has(key)) throw new v.ValidationError(`知らない項目があります（${key}）`);
+    }
+    if (rows.length === 0) throw new v.ValidationError("保存する比率がありません");
+
+    await db.transaction(async (tx) => {
+      for (const r of rows) {
+        await tx
+          .insert(schema.ratios)
+          .values(r)
+          .onConflictDoUpdate({
+            target: [schema.ratios.businessType, schema.ratios.shokuseiId, schema.ratios.periodId],
+            set: { ratioPct: r.ratioPct, mediaPct: r.mediaPct },
+          });
+      }
+    });
+    return `業態比率を保存しました（${rows.length} 件）`;
+  });
+}
+
+// ─── 担当表 ───────────────────────────────────────────────────────────
+
+export async function saveAssignment(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const assignmentId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const periodId = v.id(fd, "periodId", "期");
+    await assertPeriod(periodId);
+    const values = {
+      periodId,
+      shokuseiId: v.id(fd, "shokuseiId", "職制"),
+      companyId: v.id(fd, "companyId", "会社"),
+      startMonth: v.int(fd, "startMonth", "開始月", { min: 1, max: 6 }),
+      endMonth: v.int(fd, "endMonth", "終了月", { min: 1, max: 6 }),
+    };
+    if (values.startMonth > values.endMonth) throw new v.ValidationError("終了月は開始月以降にしてください");
+    if (assignmentId) {
+      const r = await db.update(schema.assignments).set(values).where(eq(schema.assignments.id, assignmentId)).returning();
+      if (r.length === 0) throw new v.ValidationError("担当が見つかりません");
+      return "担当を保存しました";
+    }
+    await db.insert(schema.assignments).values(values);
+    return "担当を追加しました";
+  });
+}
+
+export async function deleteAssignment(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const assignmentId = v.id(fd, "id", "id");
+    const r = await db.delete(schema.assignments).where(eq(schema.assignments.id, assignmentId)).returning();
+    if (r.length === 0) throw new v.ValidationError("担当が見つかりません");
+    return "担当を外しました";
+  });
+}
+
+// ─── メンバー ─────────────────────────────────────────────────────────
+
+export async function saveMember(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const memberId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const role = v.oneOf(fd, "role", "役割", ROLES);
+    const primaryShokuseiId = v.optionalInt(fd, "primaryShokuseiId", "主な職制", { min: 1 });
+    const extraIds = v.idList(fd, "extraShokuseiIds", "兼務").filter((x) => x !== primaryShokuseiId);
+    const leadMemberId = v.optionalInt(fd, "leadMemberId", "上長", { min: 1 });
+    const archived = v.bool(fd, "archived");
+    const newPassword = v.optionalText(fd, "newPassword", "パスワード", { max: 200 });
+    const values = {
+      name: v.text(fd, "name", "名前", { max: 40 }),
+      email: v.optionalText(fd, "email", "メール", { max: 200 }),
+      role,
+      primaryShokuseiId,
+      leadMemberId,
+      sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
+    };
+    if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
+      throw new v.ValidationError("メールの形が正しくありません");
+    }
+    if (memberId && leadMemberId === memberId) throw new v.ValidationError("自分を上長にはできません");
+    if (newPassword !== null) {
+      const pwErr = validateNewPassword(newPassword);
+      if (pwErr) throw new v.ValidationError(pwErr);
+    } else if (!memberId) {
+      throw new v.ValidationError("新しいメンバーには初期パスワードを入れてください");
+    }
+
+    await db.transaction(async (tx) => {
+      let mid: number;
+      if (memberId) {
+        const [cur] = await tx.select().from(schema.members).where(eq(schema.members.id, memberId));
+        if (!cur) throw new v.ValidationError("メンバーが見つかりません");
+        const archivedAt = archived ? (cur.archivedAt ?? new Date()) : null;
+        await tx.update(schema.members).set({ ...values, archivedAt }).where(eq(schema.members.id, memberId));
+        mid = memberId;
+      } else {
+        const [row] = await tx
+          .insert(schema.members)
+          .values({ ...values, passwordHash: hashPassword(newPassword!), archivedAt: archived ? new Date() : null })
+          .returning({ id: schema.members.id });
+        mid = row.id;
+      }
+      await tx.delete(schema.memberShokusei).where(eq(schema.memberShokusei.memberId, mid));
+      if (extraIds.length > 0) {
+        await tx.insert(schema.memberShokusei).values(extraIds.map((shokuseiId) => ({ memberId: mid, shokuseiId })));
+      }
+      // 管理者が 0 人になると誰もマスタを直せなくなるので止める
+      const [{ n }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(schema.members)
+        .where(and(eq(schema.members.role, "admin"), isNull(schema.members.archivedAt)));
+      if (n === 0) throw new v.ValidationError("管理者が 1 人もいなくなるため保存できません");
+    });
+    if (memberId && newPassword !== null) await setMemberPassword(memberId, newPassword);
+    return memberId ? (newPassword ? "メンバーを保存し、パスワードを再設定しました" : "メンバーを保存しました") : "メンバーを追加しました";
+  });
+}

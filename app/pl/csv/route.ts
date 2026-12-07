@@ -1,0 +1,50 @@
+/**
+ * 職制 PL の CSV（UTF-8 BOM 付き。金額は円）。GET /pl/csv?shokusei=&period=
+ * 未ログイン 401 / 権限外（lead・member、他職制の chief）403 / 不正な指定 400。
+ */
+import { csvResponse, type CsvCell } from "@/lib/csv";
+import { NO_COMPANY } from "@/lib/pl";
+import { getShokuseiPl } from "@/lib/pl/queries";
+import { requireActor } from "@/lib/session";
+import { db, schema } from "@/db/client";
+import { BadParam, getPlanSnapshot, resolvePlContext } from "../_lib/context";
+import { plRows } from "../_lib/rows";
+
+export async function GET(req: Request) {
+  const actor = await requireActor();
+  const url = new URL(req.url);
+  let ctx;
+  try {
+    ctx = await resolvePlContext(actor, { shokusei: url.searchParams.get("shokusei"), period: url.searchParams.get("period") });
+  } catch (err) {
+    if (err instanceof BadParam) return Response.json({ error: err.message }, { status: 400 });
+    throw err;
+  }
+  if (!ctx) return Response.json({ error: "期がありません" }, { status: 404 });
+  const [result, plan, companies] = await Promise.all([
+    getShokuseiPl(ctx.shokusei.id, ctx.period.id),
+    getPlanSnapshot(ctx.shokusei.id, ctx.period.id),
+    db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies),
+  ]);
+  const yen = (v: number | "unset" | null): CsvCell => (v === "unset" ? "未設定" : v);
+
+  const rows: CsvCell[][] = [["項目", "中身", "期初（計画）（円）", "実績（円）", "差（円）"]];
+  for (const r of plRows(result.actual, plan?.snapshot ?? null, null)) {
+    if (r.kind === "section") rows.push([r.label]);
+    else rows.push([r.label, r.note, yen(r.plan), yen(r.actual), r.diff]);
+  }
+  rows.push(["未承認のログ", `${result.unapproved.hours}h（人件費に入っていない）`, null, result.unapproved.laborCost, null]);
+  rows.push(["媒体費（預かり分）", "予算 / 支払済み / 約束済み / 使い残し", result.media.budget, result.media.paid, null]);
+  rows.push(["", "約束済み・使い残し", null, result.media.committed, result.media.unused]);
+  rows.push([]);
+  rows.push(["財布", "予算", "使った", "約束済み（人件費は見込み）", "使える残り"]);
+  const w = result.wallet;
+  rows.push(["", w.budget, w.used, w.committed, w.remaining]);
+  rows.push([]);
+  rows.push(["会社", "予算", "社内売上", "人件費", "社内外注", "社外支出", "使い道の計", "残り"]);
+  for (const c of result.byCompany) {
+    const name = c.companyId === NO_COMPANY ? "会社なし" : (companies.find((x) => x.id === c.companyId)?.name ?? String(c.companyId));
+    rows.push([name, c.budget, c.internalSales, c.laborCost, c.internalOrders, c.externalSpend, c.expense, c.profit]);
+  }
+  return csvResponse(rows, `職制PL_${ctx.shokusei.name}_${ctx.period.code}.csv`);
+}

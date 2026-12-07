@@ -1,0 +1,394 @@
+/**
+ * 職制 PL（spec §5 `/pl`・design.md §4-5 / §4-6 / §16-1）。
+ * 項目・中身・期初（計画）・実績・差、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
+ * 見られるのは pl.view（admin 全職制・chief 自職制）。lead・member は 403。
+ * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
+ */
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { DownloadSimple, Wallet as WalletIcon } from "@phosphor-icons/react/dist/ssr";
+import { db, schema } from "@/db/client";
+import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
+import { can } from "@/lib/authz";
+import { withBasePath } from "@/lib/base-path";
+import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatYen } from "@/lib/format";
+import { diff, NO_COMPANY, planResult } from "@/lib/pl";
+import { getShokuseiPl } from "@/lib/pl/queries";
+import { requireActorPage } from "@/lib/session";
+import { WalletBar } from "@/components/stage3/WalletBar";
+import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
+import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
+import { plRows, type PlRowValue } from "./_lib/rows";
+import { confirmPlan, createExpense } from "./actions";
+
+export const metadata: Metadata = { title: "職制 PL | 職制ハブ" };
+
+const man = formatManAuto;
+const cell = (v: PlRowValue | null) => (v === null ? "" : v === "unset" ? "未設定" : man(v));
+
+export default async function PlPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shokusei?: string | string[]; period?: string | string[] }>;
+}) {
+  const actor = await requireActorPage();
+  const sp = await searchParams;
+  let ctx;
+  try {
+    ctx = await resolvePlContext(actor, sp);
+  } catch (err) {
+    if (err instanceof BadParam) return <EmptyState icon={<WalletIcon size={32} />} title={err.message} />;
+    throw err;
+  }
+  if (!ctx) return <EmptyState icon={<WalletIcon size={32} />} title="期がまだありません" />;
+  const { period, periods, shokuseiList, shokusei } = ctx;
+  const q = (over: { shokusei?: number; period?: number }) =>
+    `?shokusei=${over.shokusei ?? shokusei.id}&period=${over.period ?? period.id}`;
+
+  let result;
+  try {
+    result = await getShokuseiPl(shokusei.id, period.id);
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("社内時間単価が未登録")) {
+      return <EmptyState icon={<WalletIcon size={32} />} title={err.message} description="管理画面の「職制と単価」で、この期の社内時間単価を登録してください。" />;
+    }
+    throw err;
+  }
+  const [plan, companies, expenseRows, projects, members] = await Promise.all([
+    getPlanSnapshot(shokusei.id, period.id),
+    db.select({ id: schema.companies.id, name: schema.companies.name, archivedAt: schema.companies.archivedAt }).from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
+    db
+      .select()
+      .from(schema.expenses)
+      .where(and(eq(schema.expenses.shokuseiId, shokusei.id), eq(schema.expenses.periodId, period.id)))
+      .orderBy(desc(schema.expenses.spentOn), desc(schema.expenses.id)),
+    db
+      .select({ id: schema.projects.id, name: schema.projects.name, companyId: schema.projects.companyId })
+      .from(schema.projects)
+      .where(and(eq(schema.projects.shokuseiId, shokusei.id), isNull(schema.projects.archivedAt)))
+      .orderBy(asc(schema.projects.sortOrder)),
+    db.select({ id: schema.members.id, name: schema.members.name }).from(schema.members),
+  ]);
+  const companyName = (id: number | typeof NO_COMPANY | null) =>
+    id === null || id === NO_COMPANY ? "会社なし" : (companies.find((c) => c.id === id)?.name ?? `会社 ${id}`);
+
+  const snapshot = plan?.snapshot ?? null;
+  const rows = plRows(
+    result.actual,
+    snapshot,
+    result.unapproved.hours > 0 ? { hours: formatHours(result.unapproved.hours), cost: man(result.unapproved.laborCost) } : null,
+  );
+  const w = result.wallet;
+  const canConfirm = can(actor, "pl.confirmPlan", { shokuseiId: shokusei.id });
+  const canAddExpense = can(actor, "expense.create", { shokuseiId: shokusei.id });
+  const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, planResult({ version: 1, lines: c.lines, byCompany: [] })]));
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="PL"
+        title={`${shokusei.name} 職制 PL`}
+        description="予算と社内売上から、人件費・社内外注・社外支出を引いた職制の利益です。実績は承認済みのログだけで数えます。"
+        actions={
+          <>
+            <Badge tone="warning">数字は仮</Badge>
+            <a href={withBasePath(`/pl/csv${q({})}`)} className="btn btn-secondary btn-sm" download>
+              <DownloadSimple size={16} />
+              CSV
+            </a>
+          </>
+        }
+      />
+
+      <div className="mb-8 flex flex-wrap items-center gap-4">
+        {shokuseiList.length > 1 ? (
+          <nav className="tabs flex-wrap" aria-label="職制">
+            {shokuseiList.map((s) => (
+              <Link key={s.id} href={`/pl${q({ shokusei: s.id })}`} className="tab" role="tab" aria-selected={s.id === shokusei.id}>
+                {s.name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+        <nav className="tabs" aria-label="期">
+          {periods.map((p) => (
+            <Link key={p.id} href={`/pl${q({ period: p.id })}`} className="tab" role="tab" aria-selected={p.id === period.id}>
+              {p.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {/* ── 財布 ── */}
+      <section className="mb-12">
+        <div className="mb-4 flex items-baseline gap-3">
+          <h3>財布</h3>
+          <span className="text-sm text-muted">使える残り = 予算 − 使った − 約束済み</span>
+        </div>
+        <div className="grid grid-cols-4 gap-3">
+          <WalletTile label="予算" value={w.budget} lines={[["期初に固定した額", null]]} />
+          <WalletTile
+            label="使った"
+            value={w.used}
+            lines={[
+              ["人件費（承認済み）", w.usedBreakdown.labor],
+              ["社内外注（検収済み）", w.usedBreakdown.orders],
+              ["社外支出（支払済み）", w.usedBreakdown.external],
+            ]}
+          />
+          <WalletTile
+            label="約束済み"
+            value={w.committed}
+            lines={[
+              ["人件費（見込み：直近 4 週の平均 × 残り週）", w.committedBreakdown.labor],
+              ["社内外注（発注済み・未検収）", w.committedBreakdown.orders],
+              ["社外支出（予定・発注済み）", w.committedBreakdown.external],
+            ]}
+          />
+          <WalletTile label="使える残り" value={w.remaining} emphasis lines={[["この中なら新しい使い道を足しても赤字にならない", null]]} />
+        </div>
+        <div className="mt-4">
+          <WalletBar wallet={w} />
+        </div>
+        {result.unapproved.hours > 0 ? (
+          <p className="mt-3 text-xs text-warning">
+            未承認のログ {formatHours(result.unapproved.hours)}（{man(result.unapproved.laborCost)}）は、承認されるまで「使った」に入っていません。
+          </p>
+        ) : null}
+      </section>
+
+      {/* ── PL ── */}
+      <section className="mb-12">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-baseline gap-3">
+            <h3>PL</h3>
+            <span className="text-sm text-muted">
+              {plan
+                ? `期初（計画）は ${formatDateTime(plan.createdAt)} に ${members.find((m) => m.id === plan.createdBy)?.name ?? "—"} が確定`
+                : "期初（計画）はまだ確定していません"}
+            </span>
+          </div>
+          {canConfirm ? (
+            <ActionForm
+              action={confirmPlan}
+              submitLabel={plan ? "計画を確定し直す" : "計画を確定"}
+              submitVariant={plan ? "secondary" : "primary"}
+              confirmMessage={plan ? "確定済みの計画を、今の見込みで上書きします。よろしいですか？" : undefined}
+            >
+              <input type="hidden" name="shokuseiId" value={shokusei.id} />
+              <input type="hidden" name="periodId" value={period.id} />
+              {plan ? <input type="hidden" name="overwrite" value="1" /> : null}
+            </ActionForm>
+          ) : null}
+        </div>
+        {plan && !snapshot ? <p className="notice notice-error mb-3">確定済みの計画の形が読めません。確定し直してください。</p> : null}
+        <Table
+          head={
+            <tr>
+              <Th className="w-40">項目</Th>
+              <Th>中身</Th>
+              <Th num className="w-32">期初（計画）</Th>
+              <Th num className="w-32">実績</Th>
+              <Th num className="w-32">差</Th>
+            </tr>
+          }
+        >
+          {rows.map((r) =>
+            r.kind === "section" ? (
+              <tr key={r.label}>
+                <Td colSpan={5} className="!bg-surface-2 font-semibold">{r.label}</Td>
+              </tr>
+            ) : (
+              <tr key={r.key}>
+                <Td className={r.kind === "line" ? "pl-6" : "font-semibold"}>{r.label}</Td>
+                <Td className="text-xs text-muted">{r.note}</Td>
+                <Td num className={r.kind !== "line" ? "font-semibold" : r.plan === "unset" ? "text-muted" : ""}>{cell(r.plan)}</Td>
+                <Td num className={r.kind !== "line" ? "font-semibold" : r.actual === "unset" ? "text-muted" : ""}>{cell(r.actual)}</Td>
+                <Td num className={r.diff !== null && r.diff < 0 && r.kind === "profit" ? "text-error" : ""}>
+                  {r.diff === null ? (r.plan === null && snapshot === null ? "" : "—") : formatDiffMan(r.diff)}
+                </Td>
+              </tr>
+            ),
+          )}
+          <tr>
+            <Td colSpan={5} className="!bg-surface-2 font-semibold">別枠</Td>
+          </tr>
+          <tr>
+            <Td className="pl-6">媒体費（預かり分）</Td>
+            <Td className="text-xs text-muted">利益に入れない。使い残しは会社に戻す</Td>
+            <Td num>{man(result.media.budget)}</Td>
+            <Td num>{man(result.media.paid)}</Td>
+            <Td num className="text-xs text-muted">
+              約束済み {man(result.media.committed)}・使い残し {man(result.media.unused)}
+            </Td>
+          </tr>
+        </Table>
+      </section>
+
+      {/* ── 会社別内訳 ── */}
+      <section className="mb-12">
+        <div className="mb-4 flex items-baseline gap-3">
+          <h3>会社別の内訳</h3>
+          <span className="text-sm text-muted">予算・使い道・残り（会社ごとに同じ式）</span>
+        </div>
+        {result.byCompany.length === 0 ? (
+          <EmptyState title="担当会社・実績がまだありません" description="管理画面の担当表と会社の売上予算を入れると、ここに会社ごとの内訳が出ます。" />
+        ) : (
+          <Table
+            head={
+              <tr>
+                <Th>会社</Th>
+                <Th num>予算</Th>
+                <Th num>社内売上</Th>
+                <Th num>人件費</Th>
+                <Th num>社内外注</Th>
+                <Th num>社外支出</Th>
+                <Th num>使い道の計</Th>
+                <Th num>残り</Th>
+                <Th num>計画の残り</Th>
+                <Th num>差</Th>
+              </tr>
+            }
+          >
+            {result.byCompany.map((c) => {
+              const p = planByCompany.get(c.companyId) ?? null;
+              const d = diff(c.profit, p?.profit ?? null);
+              return (
+                <tr key={String(c.companyId)}>
+                  <Td>{companyName(c.companyId)}</Td>
+                  <Td num>{man(c.budget)}</Td>
+                  <Td num>{man(c.internalSales)}</Td>
+                  <Td num>{man(c.laborCost)}</Td>
+                  <Td num>{man(c.internalOrders)}</Td>
+                  <Td num>{man(c.externalSpend)}</Td>
+                  <Td num>{man(c.expense)}</Td>
+                  <Td num className="font-semibold">{man(c.profit)}</Td>
+                  <Td num>{p ? man(p.profit) : ""}</Td>
+                  <Td num>{d === null ? "" : formatDiffMan(d)}</Td>
+                </tr>
+              );
+            })}
+          </Table>
+        )}
+      </section>
+
+      {/* ── 社外支出 ── */}
+      <section>
+        <div className="mb-4 flex items-baseline gap-3">
+          <h3>社外支出</h3>
+          <span className="text-sm text-muted">支払済み = 使った、予定・発注済み = 約束済み。媒体費は別枠</span>
+        </div>
+        {expenseRows.length === 0 ? (
+          <EmptyState title="この期の社外支出はまだありません" />
+        ) : (
+          <Table
+            head={
+              <tr>
+                <Th>日付</Th>
+                <Th>種類</Th>
+                <Th>会社</Th>
+                <Th>仕事</Th>
+                <Th>状態</Th>
+                <Th num>金額</Th>
+                <Th>メモ</Th>
+              </tr>
+            }
+          >
+            {expenseRows.map((e) => (
+              <tr key={e.id}>
+                <Td className="tabular-nums whitespace-nowrap">{formatDate(e.spentOn, { withYear: true })}</Td>
+                <Td>{EXPENSE_KIND_LABEL[e.kind]}</Td>
+                <Td>{companyName(e.companyId)}</Td>
+                <Td>{e.projectId ? (projects.find((p) => p.id === e.projectId)?.name ?? "—") : "—"}</Td>
+                <Td>
+                  <Badge tone={e.status === "paid" ? "default" : "info"}>{EXPENSE_STATUS_LABEL[e.status]}</Badge>
+                </Td>
+                <Td num>{formatYen(e.amount)}</Td>
+                <Td className="text-xs text-muted">{e.note ?? ""}</Td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        {canAddExpense ? (
+          <Card title="社外支出を登録" className="mt-4">
+            <ActionForm action={createExpense} submitLabel="登録" className="flex-wrap items-end">
+              <input type="hidden" name="shokuseiId" value={shokusei.id} />
+              <input type="hidden" name="periodId" value={period.id} />
+              <Labeled label="日付">
+                <input name="spentOn" type="date" required min={period.startDate} max={period.endDate} className="input w-40" />
+              </Labeled>
+              <Labeled label="種類">
+                <select name="kind" required className="select w-44" defaultValue="">
+                  <option value="" disabled>選ぶ</option>
+                  {EXPENSE_KINDS.map((k) => <option key={k} value={k}>{EXPENSE_KIND_LABEL[k]}</option>)}
+                </select>
+              </Labeled>
+              <Labeled label="状態">
+                <select name="status" required className="select w-48" defaultValue="">
+                  <option value="" disabled>選ぶ</option>
+                  {EXPENSE_STATUSES.map((s) => <option key={s} value={s}>{EXPENSE_STATUS_LABEL[s]}</option>)}
+                </select>
+              </Labeled>
+              <Labeled label="金額（円）">
+                <input name="amount" type="number" min={1} step={1} required className="input num w-36 text-right" />
+              </Labeled>
+              <Labeled label="会社">
+                <select name="companyId" className="select w-36" defaultValue="">
+                  <option value="">会社なし</option>
+                  {companies.filter((c) => c.archivedAt === null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Labeled>
+              <Labeled label="仕事（任意）">
+                <select name="projectId" className="select w-48" defaultValue="">
+                  <option value="">なし</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Labeled>
+              <Labeled label="メモ">
+                <input name="note" maxLength={200} className="input w-56" />
+              </Labeled>
+            </ActionForm>
+          </Card>
+        ) : null}
+      </section>
+    </>
+  );
+}
+
+function WalletTile({
+  label,
+  value,
+  lines,
+  emphasis,
+}: {
+  label: string;
+  value: number;
+  lines: [string, number | null][];
+  emphasis?: boolean;
+}) {
+  return (
+    <div className={`rounded-[var(--r)] px-4 py-3 ${emphasis ? "bg-text text-inverse" : "bg-surface"}`}>
+      <div className={`text-xs ${emphasis ? "" : "text-muted"}`}>{label}</div>
+      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value < 0 ? "text-error" : ""}`}>{man(value)}</div>
+      <ul className={`mt-2 flex flex-col gap-0.5 text-xs ${emphasis ? "" : "text-muted"}`}>
+        {lines.map(([l, v]) => (
+          <li key={l} className="flex justify-between gap-2">
+            <span>{l}</span>
+            {v !== null ? <span className="num whitespace-nowrap">{man(v)}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Labeled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="field-label">{label}</span>
+      {children}
+    </label>
+  );
+}

@@ -1,0 +1,416 @@
+@import "tailwindcss";
+
+/*
+ * instyle.group フラットデザイン（../design-system/design-system_flat/design.md）
+ * - 色は必ず var(--color-*)。部品の中で hex を書かない（ここだけが色の正本）
+ * - 区切りは背景の段差（bg → surface → surface-2 → surface-3 → text）。構造の区切りに border を使わない
+ */
+:root {
+  /* Backgrounds */
+  --color-bg: #ffffff;
+  --color-surface: #f3f1ee;
+  --color-surface-2: #e6e2d7;
+  --color-surface-3: #e1dcd0;
+
+  /* Borders（フォーカスリング・チャートのゼロ線など、構造以外の用途だけ） */
+  --color-border: #c4c1b0;
+  --color-border-dark: #82837a;
+
+  /* Text */
+  --color-text: #35362d;
+  --color-text-muted: #82837a;
+  --color-text-light: #c4c1b0;
+  --color-text-inverse: #f3f1ee;
+
+  /* Accent */
+  --color-accent: #c4c1b0;
+  --color-accent-light: #82837a;
+  --color-accent-dark: #e6e2d7;
+
+  /* Status */
+  --color-success: #7bb785;
+  --color-warning: #d4772c;
+  --color-error: #c6292c;
+  --color-info: #38537b;
+
+  /* Highlight — 本文内ポイントマーキング専用 */
+  --color-highlight: #e2dd2a;
+
+  /* Badge（不透明ベタ。design.md §6 バッジ） */
+  --color-badge-default-bg: var(--color-surface-2);
+  --color-badge-default-fg: var(--color-text-muted);
+  --color-badge-muted-bg: var(--color-surface);
+  --color-badge-muted-fg: var(--color-text-light);
+  --color-badge-success-bg: #dcfce7;
+  --color-badge-success-fg: #15803d;
+  --color-badge-warning-bg: #fef3c7;
+  --color-badge-warning-fg: #b45309;
+  --color-badge-error-bg: #fee2e2;
+  --color-badge-error-fg: #b91c1c;
+  --color-badge-info-bg: #dbeafe;
+  --color-badge-info-fg: #1d4ed8;
+
+  /* フォーカスリング */
+  --color-focus-ring: rgba(53, 54, 45, 0.12);
+  /* モーダルの背面 */
+  --color-overlay: rgba(53, 54, 45, 0.32);
+
+  /* Radius（クロソイド前提） */
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  --corner-shape: superellipse(2.5);
+  --corner-shape-soft: superellipse(2);
+  --corner-shape-hard: superellipse(3.5);
+
+  --font-sans: "Gen Interface JP", sans-serif;
+  --font-display: "Gen Interface JP Display", "Gen Interface JP", sans-serif;
+  --font-mono: "JetBrains Mono", "Menlo", monospace;
+
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  --sidebar-width: 232px;
+}
+
+/* Tailwind のユーティリティからもトークンを使えるようにする（bg-surface・text-muted など） */
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-2: var(--color-surface-2);
+  --color-surface-3: var(--color-surface-3);
+  --color-text: var(--color-text);
+  --color-muted: var(--color-text-muted);
+  --color-light: var(--color-text-light);
+  --color-inverse: var(--color-text-inverse);
+  --color-success: var(--color-success);
+  --color-warning: var(--color-warning);
+  --color-error: var(--color-error);
+  --color-info: var(--color-info);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+}
+
+* {
+  corner-shape: var(--corner-shape);
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  font-feature-settings: "palt";
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+h1 { font-size: 2.125rem; font-weight: 400; line-height: 1.1; }
+h2 { font-size: 1.6875rem; font-weight: 500; line-height: 1.2; }
+h3 { font-size: 1.375rem; font-weight: 600; line-height: 1.3; }
+h4 { font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
+
+/* BudouX：説明文にだけ（表・数字には当てない）。components/ui/Budoux.tsx が <wbr> を入れる */
+.budoux {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+mark,
+.mark {
+  background: linear-gradient(180deg, transparent 60%, var(--color-highlight) 60%);
+  padding: 0 2px;
+  color: inherit;
+}
+
+:where(p, li, td) a:not(.btn):not(.card) {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--color-text-muted);
+}
+:where(p, li, td) a:not(.btn):not(.card):hover {
+  text-decoration-color: var(--color-text);
+  text-decoration-thickness: 1.5px;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.eyebrow {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-text-muted);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ─── シェル ─────────────────────────────────────────── */
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  min-height: 100vh;
+}
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--color-surface);
+  padding: 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+/* メニューだけスクロールし、下の「今だれとして見ているか」は常に見せる */
+.app-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.app-main {
+  background: var(--color-bg);
+  padding: 32px 48px 64px;
+  min-width: 0;
+}
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: var(--r-sm);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  transition: background var(--transition-fast);
+}
+.nav-link:hover {
+  background: var(--color-surface-2);
+}
+.nav-link[aria-current="page"] {
+  background: var(--color-text);
+  color: var(--color-text-inverse);
+}
+.nav-section-label {
+  padding: 0 12px 4px;
+}
+
+/* ─── 部品（components/ui） ──────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: var(--r-sm);
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-fast), opacity var(--transition-fast);
+}
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.btn-sm { padding: 4px 12px; font-size: 0.75rem; }
+.btn-primary { background: var(--color-text); color: var(--color-text-inverse); }
+.btn-primary:hover:not(:disabled) { opacity: 0.82; }
+.btn-secondary { background: var(--color-surface); color: var(--color-text); }
+.btn-secondary:hover:not(:disabled) { background: var(--color-surface-2); }
+.btn-accent { background: var(--color-surface-2); color: var(--color-text); }
+.btn-accent:hover:not(:disabled) { background: var(--color-surface-3); }
+.btn-ghost { background: transparent; color: var(--color-text-muted); }
+.btn-ghost:hover:not(:disabled) { background: var(--color-surface); color: var(--color-text); }
+.btn-danger { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }
+.btn-danger:hover:not(:disabled) { opacity: 0.82; }
+
+.input,
+.select {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border: none;
+  border-radius: var(--r-sm);
+  font-size: 0.875rem;
+  color: var(--color-text);
+  transition: background var(--transition-fast), box-shadow var(--transition-fast);
+}
+.input:focus,
+.select:focus {
+  outline: none;
+  background: var(--color-bg);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+.input::placeholder { color: var(--color-text-light); }
+.input:disabled,
+.select:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+/* 入力欄は常に下地と 1 段違う色にする（段差で見せる）。
+   白の上 → surface（既定）／ surface の上（カード・表の奇数行）→ 白 */
+.card .input,
+.card .select,
+.table tbody tr:nth-child(odd) .input,
+.table tbody tr:nth-child(odd) .select {
+  background: var(--color-bg);
+}
+.field-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  margin-bottom: 4px;
+}
+.field-error {
+  font-size: 0.75rem;
+  color: var(--color-error);
+  margin-top: 4px;
+}
+
+.card {
+  background: var(--color-surface);
+  border-radius: var(--r);
+  padding: 24px;
+}
+.card-accent { background: var(--color-surface-2); }
+.card-dark { background: var(--color-text); color: var(--color-text-inverse); }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-default { background: var(--color-badge-default-bg); color: var(--color-badge-default-fg); }
+.badge-muted { background: var(--color-badge-muted-bg); color: var(--color-badge-muted-fg); }
+.badge-success { background: var(--color-badge-success-bg); color: var(--color-badge-success-fg); }
+.badge-warning { background: var(--color-badge-warning-bg); color: var(--color-badge-warning-fg); }
+.badge-error { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }
+.badge-info { background: var(--color-badge-info-bg); color: var(--color-badge-info-fg); }
+
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--color-surface);
+  border-radius: var(--r);
+}
+.tab {
+  padding: 6px 16px;
+  border-radius: var(--r-sm);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.tab:hover { color: var(--color-text); }
+.tab[aria-selected="true"] {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.table-wrap {
+  border-radius: var(--r);
+  overflow: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.table th {
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 8px 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+/* Th num（数字の列の見出し）は数字と同じく右揃え。.table th の left より強くする */
+.table th.num { text-align: right; }
+.table td {
+  padding: 8px 16px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  vertical-align: middle;
+}
+.table tbody tr:nth-child(even) td {
+  background: var(--color-bg);
+}
+.table.table-dense td { padding: 4px 8px; }
+.table.table-dense th { padding: 8px; }
+
+.modal::backdrop {
+  background: var(--color-overlay);
+}
+.modal {
+  border: none;
+  padding: 0;
+  margin: auto;
+  border-radius: var(--r-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  width: min(640px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 24px 0;
+}
+.modal-body {
+  padding: 24px;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 64px 24px;
+  background: var(--color-surface);
+  border-radius: var(--r);
+  color: var(--color-text-muted);
+}
+
+.notice {
+  padding: 8px 16px;
+  border-radius: var(--r-sm);
+  font-size: 0.875rem;
+  background: var(--color-surface);
+}
+.notice-success { background: var(--color-badge-success-bg); color: var(--color-badge-success-fg); }
+.notice-error { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }

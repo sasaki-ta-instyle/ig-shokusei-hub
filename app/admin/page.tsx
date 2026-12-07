@@ -1,0 +1,122 @@
+/**
+ * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー
+ * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
+ * タブ・期は URL（?tab= / ?period=）に持つ。
+ */
+import { asc } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import { Badge, PageHeader, Tabs } from "@/components/ui";
+import { assertCan, can } from "@/lib/authz";
+import { requireActorPage } from "@/lib/session";
+import { AssignmentsTab } from "./tabs/AssignmentsTab";
+import { CompaniesTab } from "./tabs/CompaniesTab";
+import { MembersTab } from "./tabs/MembersTab";
+import { PeriodsTab } from "./tabs/PeriodsTab";
+import { RatiosTab } from "./tabs/RatiosTab";
+import { ShokuseiTab } from "./tabs/ShokuseiTab";
+
+const TABS = [
+  { key: "periods", label: "期" },
+  { key: "shokusei", label: "職制と単価" },
+  { key: "companies", label: "会社と売上予算" },
+  { key: "ratios", label: "業態比率" },
+  { key: "assignments", label: "担当表" },
+  { key: "members", label: "メンバー" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+const PERIOD_TABS: ReadonlySet<TabKey> = new Set(["shokusei", "companies", "ratios", "assignments"]);
+
+function hrefOf(tab: TabKey, periodId: number | null) {
+  const q = new URLSearchParams({ tab });
+  if (periodId !== null && PERIOD_TABS.has(tab)) q.set("period", String(periodId));
+  return `/admin?${q.toString()}`;
+}
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[]; period?: string | string[] }>;
+}) {
+  const actor = await requireActorPage();
+  assertCan(actor, "master.view", null);
+  const readOnly = !can(actor, "master.edit", null);
+
+  const sp = await searchParams;
+  const tabParam = typeof sp.tab === "string" ? sp.tab : "periods";
+  const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : "periods";
+
+  const periods = await db.select().from(schema.periods).orderBy(asc(schema.periods.startDate));
+  const periodParam = typeof sp.period === "string" && /^\d{1,9}$/.test(sp.period) ? Number(sp.period) : null;
+  const period =
+    periods.find((p) => p.id === periodParam) ?? periods.find((p) => p.isCurrent) ?? periods[periods.length - 1] ?? null;
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="ADMIN"
+        title="管理"
+        description="期・職制・会社・比率・担当表・メンバーのマスタです。比率・単価・予算は仮の数字から始めています。"
+        actions={
+          <>
+            <Badge tone="warning">数字は仮</Badge>
+            {readOnly ? <Badge>閲覧のみ</Badge> : null}
+          </>
+        }
+      />
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <Tabs
+          ariaLabel="マスタの種類"
+          active={tab}
+          items={TABS.map((t) => ({ key: t.key, label: t.label, href: hrefOf(t.key, period?.id ?? null) }))}
+        />
+        {PERIOD_TABS.has(tab) && periods.length > 0 ? (
+          <Tabs
+            ariaLabel="期"
+            active={String(period?.id ?? "")}
+            items={periods.map((p) => ({ key: String(p.id), label: p.label, href: `/admin?tab=${tab}&period=${p.id}` }))}
+          />
+        ) : null}
+      </div>
+
+      {tab === "periods" ? <PeriodsTab periods={periods} readOnly={readOnly} /> : null}
+      {tab !== "periods" && tab !== "members" && !period ? (
+        <p className="text-muted">先に「期」タブで期を作ってください。</p>
+      ) : null}
+      {tab === "shokusei" && period ? <ShokuseiTab periodId={period.id} readOnly={readOnly} /> : null}
+      {tab === "companies" && period ? <CompaniesTab periodId={period.id} readOnly={readOnly} /> : null}
+      {tab === "ratios" && period ? <RatiosTab periodId={period.id} readOnly={readOnly} /> : null}
+      {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
+      {tab === "members" ? <MembersTabLoader readOnly={readOnly} /> : null}
+    </>
+  );
+}
+
+async function MembersTabLoader({ readOnly }: { readOnly: boolean }) {
+  const [members, extra, shokusei] = await Promise.all([
+    db.select().from(schema.members).orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
+    db.select().from(schema.memberShokusei),
+    db
+      .select({ id: schema.shokusei.id, name: schema.shokusei.name })
+      .from(schema.shokusei)
+      .orderBy(asc(schema.shokusei.sortOrder)),
+  ]);
+  return (
+    <MembersTab
+      readOnly={readOnly}
+      shokusei={shokusei}
+      members={members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        email: m.email,
+        role: m.role,
+        primaryShokuseiId: m.primaryShokuseiId,
+        leadMemberId: m.leadMemberId,
+        sortOrder: m.sortOrder,
+        archived: m.archivedAt !== null,
+        extraShokuseiIds: extra.filter((e) => e.memberId === m.id).map((e) => e.shokuseiId),
+      }))}
+    />
+  );
+}
+

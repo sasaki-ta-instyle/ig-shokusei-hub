@@ -1,0 +1,141 @@
+# ig-shokusei-hub 仕様（正本）
+
+職制 PL（`../ig-shokusei-pl/design.md`）を動かす社内アプリ。Notion の「cr/pr/ec/hr/pdt」DB の代わりに、職制ごとのプロジェクト DB → プロジェクトページ（本文・タスク・議事録）→ ガント → ダッシュボードを持ち、やったことログ → 業務台帳（工数・コスト）→ 職制 PL まで同じデータでつながる。
+
+キーワード：**ページで書く / ログで数える / PL で見る**
+
+## 0. 前提
+
+- 公開：`https://app.instyle.group/ig-shokusei-hub/`（ConoHa、PM2 `app-ig-shokusei-hub`、PORT **3017**）
+- ログインは env `AUTH_MODE` で切り替える（値なし・不明な値は起動エラー）
+  - `password`：ログイン必須（全ページ・全 API。例外は `/login`・`/api/auth/login`・`/api/health`）
+  - `open`：パスワードなし。「表示する人」を選ぶと、そのメンバーの権限で動く（cookie `igsh_viewas`、無ければ admin）。試験公開はこちら
+- DB：ConoHa Postgres（`pg` + Drizzle）。開発はローカル Postgres 16（`postgres://localhost:5432/ig_shokusei_hub`）
+- デザイン：フラット（`../design-system/design-system_flat/design.md`）。設計ビューポート 1366×900
+- 残業は扱わない（勤怠データが無いため）
+- 数字（比率・単価・予算）は初期値がすべて仮。画面のマスタ表示に「（数字は仮）」を出す
+
+## 1. 用語
+
+| 画面の言葉 | 中身 | design.md |
+|---|---|---|
+| 職制 | 機能別組織（CR / PR / EC・FC / 人事 / プロダクト …） | §3 |
+| プロジェクト（仕事） | クライアントにとっての結果。KGI を持つ | §6-1 |
+| タスク | 仕事のための手段。KPI・締め切りを持つ。他職制に頼むと社内外注（オーダー） | §5-1・§6-1 |
+| ログ | 週 1 回書く「やったこと」と時間 | §6 |
+| 台帳 | クライアント → 仕事 → タスクの工数・コスト一覧 | §6-2 |
+| 職制 PL / 財布 | 予算・社内売上・人件費・社内外注・社外支出 → 利益 / 使える残り | §4-5・§4-6 |
+
+## 2. データモデル
+
+すべて `db/schema.ts`（Drizzle）。id は serial。日時は timestamptz、日付は date、金額は integer（円）、時間は numeric(6,1)。
+
+```
+periods            id, code text unique ('2026H2'), label ('2026 下期'), start_date, end_date, is_current bool
+shokusei           id, code text unique, name, color text, sort_order, archived_at
+shokusei_rates     id, shokusei_id→, period_id→, hourly_rate int  (unique shokusei×period)
+companies          id, name unique, business_type enum('cosme','food','apparel','invest','other'), sort_order, archived_at
+company_budgets    id, company_id→, period_id→, sales_budget int  (unique company×period)
+ratios             id, business_type, shokusei_id→, period_id→, ratio_pct numeric(5,2), media_pct numeric(5,2) default 0  (unique)
+assignments        id, shokusei_id→, company_id→, period_id→, start_month int(1-6), end_month int(1-6)  (担当表。月は期の何か月目)
+members            id, name, email unique null, role enum('admin','chief','lead','member'), primary_shokusei_id→ null,
+                   lead_member_id→members null (三人組の長), password_hash, color, sort_order, archived_at
+member_shokusei    member_id→, shokusei_id→  (pk 両方。兼務)
+sessions           id text pk, member_id→, created_at, last_seen_at, expires_at
+projects           id, shokusei_id→, company_id→ null, name, status enum(下記), kgi text, kgi_measure_at date null, kgi_result text,
+                   start_date date null, end_date date null, url text, progress_note text, body jsonb (BlockNote),
+                   is_private bool, owner_member_id→ null, sort_order, created_by→, created_at, updated_at, archived_at
+project_members    project_id→, member_id→ (pk)
+tasks              id, project_id→ cascade, parent_task_id→ null, title, assignee_member_id→ null,
+                   start_date, due_date, completed_at date null,
+                   status enum('todo','doing','review','done','returned'),
+                   kpi text, estimated_hours numeric, 
+                   judgement enum('above','meet','below') null, judgement_reason text,
+                   receiver_shokusei_id→shokusei null  (社内外注のときの受け手職制。null は自職制内のタスク。
+                                                        依頼元＝プロジェクトの職制。例：PR の LP プロジェクトの中に
+                                                        「アートディレクション」タスクを立て、受け手=CR にする)
+                   order_amount int null (合意金額), accepted_at date null (検収日。検収済みで支払い確定),
+                   sort_order, created_at, updated_at
+meetings           id, project_id→ null, title, held_at timestamptz, attendee_ids jsonb number[], body jsonb (BlockNote), created_by→, created_at, updated_at
+work_logs          id, week_start date (月曜), member_id→, shokusei_id→, company_id→ null, project_id→ null, task_id→ null,
+                   hours numeric(6,1) (0.5 刻み, >0), description text not null, deliverable_url text, result_note text,
+                   approved_by→ null, approved_at null, created_at, updated_at
+expenses           id, shokusei_id→, company_id→ null, project_id→ null, period_id→, kind enum('outsource','tool','equipment','media','other'),
+                   amount int, spent_on date, status enum('planned','committed','paid'), note
+plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行), created_by→, created_at  (unique shokusei×period)
+```
+
+プロジェクトのステータス（Notion と同じ 7 値・同じ色の意味）：`未着手`(todo,gray) / `待機中`(waiting,gray) / `進捗あり`(progress,blue) / `問題なし`(ok,green) / `要注意`(caution,yellow) / `要対策`(danger,red) / `アーカイブ`(archived)。DB 値は英字キー、表示は日本語。
+
+### seed（`db/seed.ts`、冪等）
+
+- 期：`2026H2`（2026-10-01〜2027-03-31、is_current）
+- 職制（design.md §3 ＋ Notion のチーム）：cr クリエイティブ / pr PR / ec EC・FC / hr 人事 / pdt プロダクト / mk マーケティング / cs CS / acc 経理・秘書 / sys システム / con コンサルティング / sales セールス
+- 社内時間単価：全職制 5,000 円（仮）
+- 会社（Notion の選択肢）：グループ(other) / メビウス(cosme) / バンプ(other) / Provision(other) / 焼鶏S(food) / マルゴット(food) / きぬ川(food) / カヌレ虓(food) / カミーユ(food) / テクベン(other) / Less(other)。※業態は仮
+- 比率：design.md §4-2 の表を業態ごとに投入（other は 0%）
+- メンバー：佐々木(admin) / 山田 / 町田 / 柏木 / 中野 / 田邉 / 堀内 / 近岡（member）。初期パスワードは env `SEED_INITIAL_PASSWORD` 必須（未設定なら seed を止める）
+- 予算・担当表・プロジェクトはサンプルを入れない（本番データと混ざるため）。テスト用 fixture は `db/fixtures.ts` に分け、開発 DB にだけ入れる（`pnpm fixtures`）。fixture は design.md §11・§16 の PR 職制の例を再現する
+
+## 3. 権限（`lib/authz.ts` が唯一の判定場所）
+
+role：`admin`（佐々木・西村さん）/ `chief`（職制長）/ `lead`（上長＝三人組の長）/ `member`
+
+| 操作 | admin | chief | lead | member |
+|---|---|---|---|---|
+| マスタ編集（期・職制・単価・会社・予算・比率・担当表・メンバー） | ◯ | ✕（閲覧） | ✕ | ✕ |
+| プロジェクト作成・プロパティ編集・アーカイブ | 全職制 | 自職制 | 自職制 | ✕ |
+| プロジェクト本文・タスク・議事録の編集 | ◯ | 自職制 | 自職制 | 参加プロジェクト |
+| プロジェクト閲覧 | 全部 | 非公開以外＋自職制＋参加 | 非公開以外＋自職制＋参加 | 非公開以外＋参加 |
+| ログ入力 | 自分 | 自分 | 自分 | 自分 |
+| ログ承認 | 全員 | 自職制 | lead_member_id が自分のメンバー | ✕ |
+| 台帳（工数・コスト）閲覧 | 全員 | 自職制のメンバー | 三人組のメンバー＋自分 | 自分だけ |
+| 職制 PL・財布 | 全職制 | 自職制 | ✕ | ✕ |
+| 社外支出の登録 | ◯ | 自職制 | ✕ | ✕ |
+| タスクの検収（accepted_at） | ◯ | 依頼元職制 | 依頼元職制 | ✕ |
+
+「自職制」= primary_shokusei_id ＋ member_shokusei。判定は `can(actor, action, resource)` 形式で `Record<Action, (…) => boolean>` に網羅。拒否は 403 を返す（画面の非表示は見た目だけ）。
+
+## 4. 計算（`lib/pl/*.ts`、純関数・DB 非依存、vitest で固定）
+
+- `cost(hours, rate)` = hours × 社内時間単価（職制×期）
+- `shokuseiBudget` = Σ 担当会社(売上予算 × 業態比率(職制) × 担当月数 / 6)。媒体費分（media_pct）は別枠「預かり分」として内訳に出し、利益に入れない
+- `internalSales`（社内売上）= receiver_shokusei_id がその職制で検収済みのタスクの order_amount 合計。`internalOrders`（社内外注）= プロジェクトの職制がその職制（依頼元）で、受け手が他職制の検収済みタスクの合計。未検収の発注は依頼元の「約束済み」。会社はプロジェクトの会社を引き継ぐ
+- 受け手職制のメンバーが社内外注タスクに書いたログは、受け手職制の人件費（work_logs.shokusei_id＝受け手）
+- `laborCost`（人件費）= その職制として書かれたログ時間 × その職制の単価
+- **PL・台帳・財布の「実績」は承認済みのログだけで数える**（design.md §6）。未承認の時間は「未承認」として別に並べて見せる（数字が抜けて見えないように）
+- 共通費の配賦：配り方（人数比）と額はまだ決めていない（design.md §14 の論点）。PL には行を出し、値は「未設定」とする
+- 社外支出 = expenses（paid=使った、planned/committed=約束済み）。kind='media' は預かり分の実績として別枠
+- PL = 収入(予算＋社内売上) − 支出(人件費＋社内外注＋社外支出) = 利益。会社別内訳も同じ式
+- 財布 = 予算 / 使った / 約束済み / 使える残り = 予算 − 使った − 約束済み。人件費の約束済み = 直近 4 週の平均週時間 × 期末までの残り週 × 単価（見込み、と明記）
+- 個人の担った金額 = 職制のその会社での収入 × 本人のログ時間 / 職制のその会社のログ時間合計（§6）
+- テスト：design.md §11 の PR メビウス分（予算 1,200 万、人件費 640 万、社内外注 320 万、社外 40 万 → 利益 200 万）、§16-1 の PR 職制（期初計画 利益 1,080 万）、§11-5 の担った金額 150 万 を再現
+
+## 5. 画面とルート
+
+全画面共通：左サイドバー（ホーム／ガント／カレンダー／ログ／台帳／PL／職制 DB 一覧／管理）。権限で見えない項目は出さない。
+
+| ルート | 中身 |
+|---|---|
+| `/login` | 名前を選んでパスワード |
+| `/` | ダッシュボード：今週の自分のタスク（締め切り順）・遅れ、今週のログ入力済み時間、自分の今期の時間とコスト、参加プロジェクトのステータス。chief/admin は職制ごとの財布（予算・使った・約束済み・使える残り）と承認待ちログ数 |
+| `/db/[code]` | 職制 DB。表／ボード（ステータス列）／ガント／カレンダーのタブ。会社・ステータス・メンバーで絞り込み。新規作成（権限者のみ） |
+| `/p/[id]` | プロジェクトページ：プロパティ（ステータス・会社・職制・メンバー・期間・KGI・測る時期・結果・URL・進捗）→ 本文（BlockNote、自動保存）→ タスク表（担当・期間・KPI・見込み・実績時間・コスト・状態・判定）→ このプロジェクトのガント → 議事録 → 工数・コスト合計 |
+| `/p/[id]/m/[mid]` | 議事録ページ（本文 BlockNote、参加者、「決定事項をタスクにする」） |
+| `/gantt` | 全体ガント：職制 → プロジェクト → タスクの階層、日／週／月の拡大、今日線、祝日の色、絞り込み。バーのドラッグで期間変更（権限者のみ、サーバで再判定） |
+| `/calendar` | 月表示：タスクの締め切り・議事録・プロジェクトの終了日 |
+| `/log` | 週を選び、行で入力（仕事・タスクは選択肢、時間 0.5 刻み、やったこと 1 行、成果物リンク、結果の数字）。自分の担当タスクから行を作るボタン。週合計を表示。承認者には承認待ち一覧 |
+| `/ledger` | 業務台帳（design.md §16-2 の形）：クライアント → 仕事（KGI → 結果）→ タスク（KPI）、締め切り → 完了、時間（見込み）、コスト、判定。小計・半期合計。対象メンバーは権限内で選べる。CSV 出力 |
+| `/pl` | 職制 PL（§16-1 の形：項目・中身・計画・実績・差）、会社別内訳、財布 4 項目。職制と期を選ぶ。CSV 出力 |
+| `/admin` | マスタ：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー（role・職制・兼務・上長・パスワード再設定） |
+
+PL の「期初（計画）」列は、期初に保存したスナップショット（`/pl` の「計画を確定」→ `plan_snapshots` テーブルに JSON 保存。押せるのは admin と自職制の chief。上書きは確認あり）。無ければ空欄。
+
+## 6. 非機能
+
+- フラットデザインの必須ルール（`--color-*`、背景の段差で区切る、border で構造を区切らない、Gen Interface JP、8px グリッド、superellipse）
+- アイコンは Phosphor（`@phosphor-icons/react`、regular）
+- `<title>` と `og:*`、`noindex,nofollow`
+- BudouX は本文エディタ以外の説明文に適用（表・数字には適用しない）
+- 金額は `toLocaleString('ja-JP')` で「1,200 万」形式も選べる共通フォーマッタ（`lib/format.ts`）
+- 入力の検証はサーバ側で行い、未知の値は拒否（fail-closed）。外部文字列で Record を引くときは `Object.hasOwn`

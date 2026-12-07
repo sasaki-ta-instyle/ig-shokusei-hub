@@ -1,0 +1,282 @@
+"use client";
+/**
+ * プロジェクトのプロパティ欄（Notion のプロパティ相当）。項目ごとに変更したら即保存（PATCH /api/projects/[id]）。
+ * canEdit = project.editProps（サーバでも assertCan で再判定）。false なら表示だけ。
+ */
+import { useState } from "react";
+import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
+import { Badge } from "@/components/ui";
+import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
+import { formatDate } from "@/lib/format";
+import { SaverMessage, useSaver } from "./useSaver";
+
+export type ProjectPropsData = {
+  id: number;
+  name: string;
+  status: ProjectStatus;
+  companyId: number | null;
+  shokuseiId: number;
+  memberIds: number[];
+  startDate: string | null;
+  endDate: string | null;
+  kgi: string | null;
+  kgiMeasureAt: string | null;
+  kgiResult: string | null;
+  url: string | null;
+  progressNote: string | null;
+  isPrivate: boolean;
+};
+
+type Opt = { id: number; name: string };
+
+export function ProjectTitle({ id, name, canEdit }: { id: number; name: string; canEdit: boolean }) {
+  const { status, run } = useSaver();
+  const [value, setValue] = useState(name);
+  if (!canEdit) return <h2 className="min-w-0 break-words">{name}</h2>;
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <input
+        aria-label="プロジェクト名"
+        className="hub-title-input"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => {
+          if (value.trim() && value !== name) void run("PATCH", `/api/projects/${id}`, { name: value }, "名前を保存しました");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+      />
+      <SaverMessage status={status} />
+    </div>
+  );
+}
+
+export function ProjectProps({
+  p,
+  canEdit,
+  companies,
+  shokusei,
+  members,
+}: {
+  p: ProjectPropsData;
+  canEdit: boolean;
+  companies: Opt[];
+  shokusei: Opt[];
+  members: Opt[];
+}) {
+  const { status, run } = useSaver();
+  const save = (patch: Record<string, unknown>) => run("PATCH", `/api/projects/${p.id}`, patch);
+  const nameOf = (list: Opt[], id: number | null) => list.find((x) => x.id === id)?.name ?? "—";
+
+  const textField = (key: "kgi" | "kgiResult" | "url" | "progressNote", label: string, multiline = false) => {
+    const current = p[key] ?? "";
+    if (!canEdit) {
+      return key === "url" && current ? (
+        <a href={current} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">
+          {current} <ArrowSquareOut size={16} />
+        </a>
+      ) : (
+        <span className="whitespace-pre-wrap break-words">{current || "—"}</span>
+      );
+    }
+    const onBlur = (v: string) => {
+      if (v !== current) void save({ [key]: v.trim() === "" ? null : v });
+    };
+    return (
+      <div className="flex items-start gap-2">
+        {multiline ? (
+          <textarea
+            key={`${key}:${current}`}
+            aria-label={label}
+            className="input"
+            rows={2}
+            defaultValue={current}
+            onBlur={(e) => onBlur(e.target.value)}
+          />
+        ) : (
+          <input
+            key={`${key}:${current}`}
+            aria-label={label}
+            className="input"
+            type={key === "url" ? "url" : "text"}
+            defaultValue={current}
+            placeholder={key === "url" ? "https://" : ""}
+            onBlur={(e) => onBlur(e.target.value)}
+          />
+        )}
+        {key === "url" && current ? (
+          <a href={current} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" aria-label="URL を開く">
+            <ArrowSquareOut size={16} />
+          </a>
+        ) : null}
+      </div>
+    );
+  };
+
+  const dateField = (key: "startDate" | "endDate" | "kgiMeasureAt", label: string) =>
+    canEdit ? (
+      <input
+        key={`${key}:${p[key] ?? ""}`}
+        aria-label={label}
+        type="date"
+        className="input"
+        defaultValue={p[key] ?? ""}
+        onChange={(e) => void save({ [key]: e.target.value || null })}
+      />
+    ) : (
+      <span className="num text-left">{formatDate(p[key], { withYear: true })}</span>
+    );
+
+  const rows: { label: string; node: React.ReactNode }[] = [
+    {
+      label: "ステータス",
+      node: canEdit ? (
+        <select
+          aria-label="ステータス"
+          className="select"
+          value={p.status}
+          onChange={(e) => void save({ status: e.target.value })}
+        >
+          {PROJECT_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {PROJECT_STATUS[s].label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Badge status={p.status} />
+      ),
+    },
+    {
+      label: "会社",
+      node: canEdit ? (
+        <select
+          aria-label="会社"
+          className="select"
+          value={p.companyId ?? ""}
+          onChange={(e) => void save({ companyId: e.target.value ? Number(e.target.value) : null })}
+        >
+          <option value="">未設定</option>
+          {companies.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        nameOf(companies, p.companyId)
+      ),
+    },
+    {
+      label: "職制",
+      node: canEdit ? (
+        <select
+          aria-label="職制"
+          className="select"
+          value={p.shokuseiId}
+          onChange={(e) => {
+            if (window.confirm("このプロジェクトを別の職制の DB に移します。よろしいですか？")) {
+              void save({ shokuseiId: Number(e.target.value) });
+            }
+          }}
+        >
+          {shokusei.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        nameOf(shokusei, p.shokuseiId)
+      ),
+    },
+    {
+      label: "メンバー",
+      node: <MemberPicker value={p.memberIds} members={members} canEdit={canEdit} onSave={(ids) => void save({ memberIds: ids })} />,
+    },
+    {
+      label: "期間",
+      node: (
+        <div className="flex flex-wrap items-center gap-2">
+          {dateField("startDate", "開始日")}
+          <span className="text-muted">〜</span>
+          {dateField("endDate", "終了日")}
+        </div>
+      ),
+    },
+    { label: "KGI", node: textField("kgi", "KGI", true) },
+    { label: "測る時期", node: dateField("kgiMeasureAt", "測る時期") },
+    { label: "KGI の結果", node: textField("kgiResult", "KGI の結果") },
+    { label: "URL", node: textField("url", "URL") },
+    { label: "進捗", node: textField("progressNote", "進捗", true) },
+    {
+      label: "非公開",
+      node: canEdit ? (
+        <label className="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={p.isPrivate} onChange={(e) => void save({ isPrivate: e.target.checked })} />
+          参加メンバーと職制の人だけが見られる
+        </label>
+      ) : p.isPrivate ? (
+        <span className="inline-flex items-center gap-1">
+          <LockSimple size={16} /> 非公開
+        </span>
+      ) : (
+        "公開"
+      ),
+    },
+  ];
+
+  return (
+    <section className="card hub-props" aria-label="プロパティ">
+      <dl className="hub-props-grid">
+        {rows.map((r) => (
+          <div key={r.label} className="hub-prop">
+            <dt className="field-label">{r.label}</dt>
+            <dd className="min-w-0 text-sm">{r.node}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-2 flex min-h-5 justify-end">
+        {canEdit ? <SaverMessage status={status} /> : <span className="text-xs text-muted">プロパティは職制長・上長が編集できます</span>}
+      </div>
+    </section>
+  );
+}
+
+function MemberPicker({
+  value,
+  members,
+  canEdit,
+  onSave,
+}: {
+  value: number[];
+  members: Opt[];
+  canEdit: boolean;
+  onSave: (ids: number[]) => void;
+}) {
+  const chosen = members.filter((m) => value.includes(m.id));
+  const chips = (
+    <span className="flex flex-wrap gap-1">
+      {chosen.length === 0 ? <span className="text-muted">—</span> : chosen.map((m) => <Badge key={m.id}>{m.name}</Badge>)}
+    </span>
+  );
+  if (!canEdit) return chips;
+  return (
+    <details className="hub-picker">
+      <summary className="cursor-pointer list-none">{chips}</summary>
+      <div className="hub-picker-pop">
+        {members.map((m) => (
+          <label key={m.id} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={value.includes(m.id)}
+              onChange={(e) => onSave(e.target.checked ? [...value, m.id] : value.filter((x) => x !== m.id))}
+            />
+            {m.name}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}

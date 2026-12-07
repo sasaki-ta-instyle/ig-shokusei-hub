@@ -1,0 +1,130 @@
+/* 段階 2（職制 DB・プロジェクト・ガント・カレンダー）の見た目。色は var(--color-*) だけ、区切りは背景の段差。 */
+
+/* 狭い画面（390 幅など）：段階 2 のページだけ、サイドバーを上に積む。
+   シェル（components/shell・globals.css）は共通部品のため、ここでは .hub-page を含むページに限って上書きする */
+@media (max-width: 767px) {
+  .app-shell:has(.hub-page) { display: block; }
+  .app-shell:has(.hub-page) .app-sidebar { position: static; height: auto; max-height: 50vh; }
+  .app-shell:has(.hub-page) .app-main { padding: 16px 16px 48px; }
+  .hub-page header { flex-wrap: wrap; align-items: flex-start; }
+}
+
+.hub-page { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.hub-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.hub-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+
+.hub-title-input {
+  width: 100%;
+  font-family: var(--font-display);
+  font-size: 1.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--color-text);
+}
+.hub-title-input:hover { background: var(--color-surface); }
+.hub-title-input:focus { outline: none; background: var(--color-surface); box-shadow: 0 0 0 3px var(--color-focus-ring); }
+
+.hub-props-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; }
+@media (max-width: 767px) { .hub-props-grid { grid-template-columns: minmax(0, 1fr); } }
+.hub-prop { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.hub-prop dt { margin: 0; }
+
+.hub-picker { position: relative; }
+.hub-picker > summary::-webkit-details-marker { display: none; }
+.hub-picker > summary { padding: 6px 8px; border-radius: var(--r-sm); background: var(--color-bg); min-height: 36px; display: flex; align-items: center; }
+.hub-picker-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  max-height: 280px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: var(--r);
+  background: var(--color-surface-3);
+}
+
+.hub-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--color-bg);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.hub-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+@media (max-width: 767px) { .hub-candidate { grid-template-columns: auto minmax(0, 1fr); } }
+
+.hub-task-table td { vertical-align: top; }
+.hub-drag-handle {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: grab;
+  padding: 8px 2px;
+  border-radius: var(--r-sm);
+  touch-action: none;
+}
+.hub-drag-handle:hover { background: var(--color-surface-2); color: var(--color-text); }
+.hub-overdue .input { color: var(--color-error); font-weight: 600; }
+.hub-overdue .num { color: var(--color-error); font-weight: 600; }
+.table tbody tr.hub-total-row td { background: var(--color-surface-2); font-weight: 600; }
+
+/* 絞り込み */
+.hub-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.hub-filters .select { min-width: 140px; }
+
+/* ボード */
+.hub-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.hub-board-col { background: var(--color-surface); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 240px; transition: background var(--transition-fast); }
+.hub-board-col.is-over { background: var(--color-surface-2); }
+.hub-card { background: var(--color-bg); border-radius: var(--r-sm); padding: 12px; display: flex; flex-direction: column; gap: 4px; touch-action: none; }
+.hub-card.is-draggable { cursor: grab; }
+.hub-card.is-dragging { opacity: 0.4; }
+
+/* カレンダー */
+.hub-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.hub-cal-head { font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); padding: 4px 8px; }
+.hub-cal-cell { background: var(--color-surface); border-radius: var(--r-sm); min-height: 112px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hub-cal-cell.is-out { background: var(--color-bg); color: var(--color-text-light); }
+.hub-cal-cell.is-off .hub-cal-date { color: var(--color-error); }
+.hub-cal-cell.is-today { background: var(--color-surface-2); }
+.hub-cal-date { font-size: 0.75rem; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 4px; }
+.hub-cal-ev {
+  display: block;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hub-cal-ev:hover { opacity: 0.8; }
+.hub-cal-ev-task { background: var(--color-badge-info-bg); color: var(--color-badge-info-fg); }
+.hub-cal-ev-overdue { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }
+.hub-cal-ev-done { background: var(--color-badge-success-bg); color: var(--color-badge-success-fg); }
+.hub-cal-ev-meeting { background: var(--color-badge-warning-bg); color: var(--color-badge-warning-fg); }
+.hub-cal-ev-project { background: var(--color-text); color: var(--color-text-inverse); }
+@media (max-width: 767px) {
+  .hub-cal-cell { min-height: 64px; padding: 4px; }
+  .hub-cal-ev { font-size: 0.6875rem; padding: 0 4px; }
+}
+.hub-prop .input[type="date"] { width: auto; min-width: 0; max-width: 100%; }
+.hub-task-table .input[type="number"] { min-width: 72px; }
+.hub-task-table .input[type="date"] { min-width: 136px; }
+.hub-task-table td.hub-dates { display: table-cell; }
+.hub-task-table td.hub-dates .input + .input { margin-top: 4px; }
+.hub-task-table td:nth-child(2) .input { min-width: 176px; }

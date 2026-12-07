@@ -1,0 +1,268 @@
+/**
+ * やったことログ（spec §5 `/log`・design.md §6）。
+ * 週（月曜）を選び、行で入力する。週合計と稼働可能時間（lib/capacity）を並べる。
+ * 自分の未承認の行だけ編集・削除できる。承認者（log.approve）には承認待ち一覧と一括承認を出す。
+ */
+import type { Metadata } from "next";
+import Link from "next/link";
+import { asc, inArray, isNull } from "drizzle-orm";
+import { CaretLeft, CaretRight, NotePencil } from "@phosphor-icons/react/dist/ssr";
+import { db, schema } from "@/db/client";
+import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
+import { weekCapacity } from "@/lib/capacity";
+import { addDays, isIsoDate, mondayOf, todayIso } from "@/lib/dates";
+import { formatDate, formatHours } from "@/lib/format";
+import { sumHours } from "@/lib/pl";
+import { requireActorPage } from "@/lib/session";
+import { parseDeliverable } from "./_lib/deliverable";
+import { getMyWeekLogs, getPendingForApprover, getVisibleProjects, loadNames } from "./_lib/queries";
+import { ApproveList, type PendingRow } from "./ApproveList";
+import { LogEditor, type LogRowData, type Suggestion } from "./LogEditor";
+
+export const metadata: Metadata = { title: "やったことログ | 職制ハブ" };
+
+/** ?week= を月曜に。日付でなければ今週。 */
+function weekOf(param: string | string[] | undefined): string {
+  if (typeof param === "string" && isIsoDate(param)) return mondayOf(param);
+  return mondayOf(todayIso());
+}
+
+const weekLabel = (w: string) => `${formatDate(w, { withYear: true })} – ${formatDate(addDays(w, 6))}`;
+
+export default async function LogPage({ searchParams }: { searchParams: Promise<{ week?: string | string[] }> }) {
+  const actor = await requireActorPage();
+  const sp = await searchParams;
+  const week = weekOf(sp.week);
+  const sunday = addDays(week, 6);
+  const thisWeek = mondayOf(todayIso());
+
+  const [shokuseiRows, companies, projects, myLogs, pending] = await Promise.all([
+    db.select({ id: schema.shokusei.id, name: schema.shokusei.name, sortOrder: schema.shokusei.sortOrder }).from(schema.shokusei),
+    db
+      .select({ id: schema.companies.id, name: schema.companies.name })
+      .from(schema.companies)
+      .where(isNull(schema.companies.archivedAt))
+      .orderBy(asc(schema.companies.sortOrder)),
+    getVisibleProjects(actor),
+    getMyWeekLogs(actor.id, week),
+    getPendingForApprover(actor),
+  ]);
+  const projectIds = projects.map((p) => p.id);
+  const taskRows = projectIds.length
+    ? await db
+        .select({
+          id: schema.tasks.id,
+          title: schema.tasks.title,
+          projectId: schema.tasks.projectId,
+          assigneeMemberId: schema.tasks.assigneeMemberId,
+          startDate: schema.tasks.startDate,
+          completedAt: schema.tasks.completedAt,
+          status: schema.tasks.status,
+        })
+        .from(schema.tasks)
+        .where(inArray(schema.tasks.projectId, projectIds))
+        .orderBy(asc(schema.tasks.projectId), asc(schema.tasks.sortOrder), asc(schema.tasks.id))
+    : [];
+  const visibleTasks = taskRows;
+
+  // 自分の職制（primary を先頭に）
+  const myShokusei = shokuseiRows
+    .filter((s) => actor.shokuseiIds.has(s.id))
+    .sort((a, b) => (a.id === actor.primaryShokuseiId ? -1 : b.id === actor.primaryShokuseiId ? 1 : a.sortOrder - b.sortOrder));
+
+  // 今週の担当タスク：未完了で、開始が今週の日曜までのもの（遅れているものも含む）
+  const suggestions: Suggestion[] = visibleTasks
+    .filter(
+      (t) =>
+        t.assigneeMemberId === actor.id &&
+        t.completedAt === null &&
+        t.status !== "done" &&
+        (t.startDate === null || t.startDate <= sunday),
+    )
+    .map((t) => {
+      const p = projects.find((x) => x.id === t.projectId)!;
+      return { taskId: t.id, projectId: t.projectId, companyId: p.companyId, title: t.title };
+    });
+
+  const rows: LogRowData[] = myLogs.map((l) => {
+    const d = parseDeliverable(l);
+    return {
+      id: l.id,
+      shokuseiId: l.shokuseiId,
+      companyId: l.companyId,
+      projectId: l.projectId,
+      taskId: l.taskId,
+      hours: String(l.hours),
+      description: l.description,
+      deliverableUrl: d.kind === "url" ? d.url : "",
+      noDeliverable: d.kind === "reason",
+      deliverableReason: d.kind === "reason" ? d.reason : "",
+      resultNote: l.resultNote ?? "",
+    };
+  });
+  const editable = rows.filter((r) => myLogs.find((l) => l.id === r.id)!.approvedAt === null);
+  const approvedLogs = myLogs.filter((l) => l.approvedAt !== null);
+
+  const total = sumHours(myLogs.map((l) => l.hours));
+  const totalApproved = sumHours(approvedLogs.map((l) => l.hours));
+  const cap = weekCapacity(week);
+  const names = await loadNames({
+    projectIds: [...new Set([...myLogs, ...pending].map((l) => l.projectId).filter((v): v is number => v !== null))],
+    taskIds: [...new Set([...myLogs, ...pending].map((l) => l.taskId).filter((v): v is number => v !== null))],
+  });
+  const whereOf = (l: { companyId: number | null; projectId: number | null; taskId: number | null }) =>
+    [
+      l.companyId !== null ? names.company.get(l.companyId) : "会社なし",
+      l.projectId !== null ? names.project.get(l.projectId) : "仕事なし",
+      l.taskId !== null ? names.task.get(l.taskId) : null,
+    ]
+      .filter(Boolean)
+      .join(" / ");
+
+  const pendingRows: PendingRow[] = pending.map((l) => ({
+    id: l.id,
+    weekLabel: formatDate(l.weekStart),
+    memberName: l.memberName,
+    shokuseiName: names.shokusei.get(l.shokuseiId) ?? "—",
+    where: whereOf(l),
+    hoursLabel: formatHours(l.hours),
+    description: l.description,
+    deliverable: parseDeliverable(l),
+    resultNote: l.resultNote,
+  }));
+
+  const canWrite = myShokusei.length > 0;
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="LOG"
+        title="やったことログ"
+        description="週に 1 回、その週にやったことと時間を書きます。上長が承認した行だけが台帳と職制 PL の実績に入ります。"
+      />
+
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <Link href={`/log?week=${addDays(week, -7)}`} className="btn btn-secondary btn-sm" aria-label="前の週">
+            <CaretLeft size={16} />
+          </Link>
+          <div className="min-w-48 text-center font-display text-lg font-semibold tabular-nums">{weekLabel(week)}</div>
+          <Link href={`/log?week=${addDays(week, 7)}`} className="btn btn-secondary btn-sm" aria-label="次の週">
+            <CaretRight size={16} />
+          </Link>
+          {week !== thisWeek ? (
+            <Link href="/log" className="btn btn-ghost btn-sm">
+              今週へ
+            </Link>
+          ) : (
+            <Badge tone="info">今週</Badge>
+          )}
+          <form action="/log" method="get" className="ml-2 flex items-center gap-2">
+            <input type="date" name="week" defaultValue={week} className="input w-40" aria-label="週を日付で選ぶ" />
+            <button type="submit" className="btn btn-ghost btn-sm">
+              移動
+            </button>
+          </form>
+        </div>
+        <WeekTotal total={total} approved={totalApproved} capacity={cap.hours} holidays={cap.holidays} />
+      </div>
+
+      <section className="mb-12 flex flex-col gap-3">
+        {approvedLogs.length > 0 ? (
+          <Card tone="accent" title="承認済みの行（編集できません）" className="!p-4">
+            <ul className="flex flex-col gap-1 text-sm">
+              {approvedLogs.map((l) => {
+                const d = parseDeliverable(l);
+                return (
+                  <li key={l.id} className="grid grid-cols-[72px_minmax(0,1fr)_minmax(0,1.4fr)_auto] items-baseline gap-3">
+                    <span className="num text-right font-medium">{formatHours(l.hours)}</span>
+                    <span className="truncate text-muted">{whereOf(l)}</span>
+                    <span className="truncate">{l.description}</span>
+                    <span className="text-xs text-muted">
+                      {d.kind === "url" ? (
+                        <a href={d.url} target="_blank" rel="noopener noreferrer">成果物</a>
+                      ) : d.kind === "reason" ? (
+                        `なし：${d.reason}`
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        ) : null}
+
+        {canWrite ? (
+          <LogEditor
+            key={`${week}-${editable.map((r) => r.id).join(",")}`}
+            weekStart={week}
+            rows={editable}
+            options={{
+              shokusei: myShokusei.map((s) => ({ id: s.id, name: s.name })),
+              companies,
+              projects: projects.map((p) => ({ id: p.id, name: p.name, companyId: p.companyId })),
+              tasks: visibleTasks.map((t) => ({ id: t.id, name: t.title, projectId: t.projectId })),
+            }}
+            defaultShokuseiId={myShokusei[0].id}
+            suggestions={suggestions}
+          />
+        ) : (
+          <EmptyState
+            icon={<NotePencil size={32} />}
+            title="職制が設定されていないため、ログを書けません"
+            description="ログは「どの職制として働いた時間か」で人件費に入ります。管理画面のメンバーで職制を設定してください。"
+          />
+        )}
+      </section>
+
+      {pending.length > 0 ? (
+        <section>
+          <div className="mb-4 flex items-baseline gap-3">
+            <h3>承認待ち</h3>
+            <span className="text-sm text-muted">あなたが承認できる、まだ承認していない行（全部の週）</span>
+          </div>
+          <ApproveList
+            key={pending.map((p) => p.id).join(",")}
+            rows={pendingRows}
+            totalLabel={formatHours(sumHours(pending.map((p) => p.hours)))}
+          />
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** 週合計と稼働可能時間の比較。 */
+function WeekTotal({
+  total,
+  approved,
+  capacity,
+  holidays,
+}: {
+  total: number;
+  approved: number;
+  capacity: number;
+  holidays: { date: string; name: string }[];
+}) {
+  const ratio = capacity > 0 ? Math.min(1, total / capacity) : 0;
+  const over = total > capacity;
+  return (
+    <div className="min-w-80 rounded-[var(--r)] bg-surface px-4 py-3">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-xs text-muted">週合計 / 働ける時間</span>
+        <span className="num">
+          <span className="font-display text-xl font-semibold">{formatHours(total)}</span>
+          <span className="text-muted"> / {formatHours(capacity)}</span>
+        </span>
+      </div>
+      <div className="mt-2 h-2 overflow-hidden rounded-[var(--r-pill)] bg-surface-3" aria-hidden>
+        <div className="h-full rounded-[var(--r-pill)] bg-text" style={{ width: `${ratio * 100}%` }} />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted">
+        <span>うち承認済み {formatHours(approved)}</span>
+        {holidays.length > 0 ? <span>祝日 {holidays.map((h) => `${formatDate(h.date)} ${h.name}`).join("・")}</span> : null}
+        {over ? <span className="text-warning">働ける時間を超えています</span> : null}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,464 @@
+/**
+ * 段階 2 の保存処理（サーバ専用）。Route Handler / Server Action から呼ぶ。
+ * どの関数も、先頭で対象を読み → assertCan（拒否 403）→ 入力検証（lib/validate、未知の値は拒否）→ 保存、の順。
+ */
+import "server-only";
+import { and, asc, eq, isNull, max, ne, sql } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import { db, schema } from "@/db/client";
+import { assertCan, can, type Actor } from "@/lib/authz";
+import { todayIso } from "@/lib/dates";
+import { PROJECT_STATUSES } from "@/lib/status";
+import { taskStatusEnum, judgementEnum } from "@/db/schema";
+import * as v from "@/lib/validate";
+import { assertActiveMembers, assertKnownKeys, blockNoteBody, idArray, optionalDate, optionalUrl } from "./api";
+import { loadProject, refOf, type ProjectWithMembers } from "./data";
+
+const TASK_STATUSES = taskStatusEnum.enumValues;
+const JUDGEMENTS = judgementEnum.enumValues;
+
+async function projectOr404(id: number): Promise<ProjectWithMembers> {
+  const p = await loadProject(id);
+  if (!p) notFound();
+  return p;
+}
+
+async function taskOr404(id: number) {
+  const [row] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, id)).limit(1);
+  if (!row) notFound();
+  const project = await projectOr404(row.projectId);
+  return { task: row, project };
+}
+
+async function assertActiveShokusei(id: number) {
+  const [s] = await db
+    .select({ id: schema.shokusei.id })
+    .from(schema.shokusei)
+    .where(and(eq(schema.shokusei.id, id), isNull(schema.shokusei.archivedAt)));
+  if (!s) throw new v.ValidationError("職制が見つかりません");
+}
+
+async function assertActiveCompany(id: number) {
+  const [c] = await db
+    .select({ id: schema.companies.id })
+    .from(schema.companies)
+    .where(and(eq(schema.companies.id, id), isNull(schema.companies.archivedAt)));
+  if (!c) throw new v.ValidationError("会社が見つかりません");
+}
+
+function assertRange(start: string | null, end: string | null, label = "終了日") {
+  if (start && end && start > end) throw new v.ValidationError(`${label}は開始日以降にしてください`);
+}
+
+// ─── プロジェクト ─────────────────────────────────────────────────────
+
+export async function createProject(
+  actor: Actor,
+  input: { shokuseiId: number; name: string; companyId: number | null; status: string },
+): Promise<number> {
+  assertCan(actor, "project.create", { shokuseiId: input.shokuseiId });
+  await assertActiveShokusei(input.shokuseiId);
+  if (input.companyId !== null) await assertActiveCompany(input.companyId);
+  const status = v.oneOf(input, "status", "ステータス", PROJECT_STATUSES.filter((s) => s !== "archived"));
+  return db.transaction(async (tx) => {
+    const [{ m }] = await tx
+      .select({ m: max(schema.projects.sortOrder) })
+      .from(schema.projects)
+      .where(eq(schema.projects.shokuseiId, input.shokuseiId));
+    const [row] = await tx
+      .insert(schema.projects)
+      .values({
+        shokuseiId: input.shokuseiId,
+        companyId: input.companyId,
+        name: input.name,
+        status,
+        createdBy: actor.id,
+        ownerMemberId: actor.id,
+        sortOrder: (m ?? 0) + 10,
+      })
+      .returning({ id: schema.projects.id });
+    await tx.insert(schema.projectMembers).values({ projectId: row.id, memberId: actor.id });
+    return row.id;
+  });
+}
+
+const PROJECT_KEYS = new Set([
+  "name",
+  "status",
+  "companyId",
+  "shokuseiId",
+  "memberIds",
+  "startDate",
+  "endDate",
+  "kgi",
+  "kgiMeasureAt",
+  "kgiResult",
+  "url",
+  "progressNote",
+  "isPrivate",
+]);
+
+/** プロパティの部分更新（来た項目だけ）。 */
+export async function patchProject(actor: Actor, projectId: number, src: Record<string, unknown>) {
+  const p = await projectOr404(projectId);
+  assertCan(actor, "project.editProps", refOf(p));
+  assertKnownKeys(src, PROJECT_KEYS);
+  const has = (k: string) => Object.hasOwn(src, k);
+
+  const set: Partial<typeof schema.projects.$inferInsert> = {};
+  if (has("name")) set.name = v.text(src, "name", "プロジェクト名", { max: 200 });
+  if (has("status")) {
+    const status = v.oneOf(src, "status", "ステータス", PROJECT_STATUSES);
+    if (status === "archived" || p.status === "archived") assertCan(actor, "project.archive", refOf(p));
+    set.status = status;
+    set.archivedAt = status === "archived" ? (p.archivedAt ?? new Date()) : null;
+  }
+  if (has("companyId")) {
+    const companyId = v.optionalInt(src, "companyId", "会社", { min: 1 });
+    if (companyId !== null) await assertActiveCompany(companyId);
+    set.companyId = companyId;
+  }
+  if (has("shokuseiId")) {
+    const shokuseiId = v.id(src, "shokuseiId", "職制");
+    if (shokuseiId !== p.shokuseiId) {
+      await assertActiveShokusei(shokuseiId);
+      assertCan(actor, "project.create", { shokuseiId }); // 移す先の職制にも作れる人だけ
+      const [clash] = await db
+        .select({ id: schema.tasks.id })
+        .from(schema.tasks)
+        .where(and(eq(schema.tasks.projectId, projectId), eq(schema.tasks.receiverShokuseiId, shokuseiId)))
+        .limit(1);
+      if (clash) throw new v.ValidationError("移す先の職制に頼んでいるタスクがあります。先に依頼を取り消してください");
+    }
+    set.shokuseiId = shokuseiId;
+  }
+  if (has("startDate")) set.startDate = optionalDate(src, "startDate", "開始日");
+  if (has("endDate")) set.endDate = optionalDate(src, "endDate", "終了日");
+  assertRange(set.startDate !== undefined ? set.startDate : p.startDate, set.endDate !== undefined ? set.endDate : p.endDate);
+  if (has("kgi")) set.kgi = v.optionalText(src, "kgi", "KGI", { max: 1000 });
+  if (has("kgiMeasureAt")) set.kgiMeasureAt = optionalDate(src, "kgiMeasureAt", "測る時期");
+  if (has("kgiResult")) set.kgiResult = v.optionalText(src, "kgiResult", "KGI の結果", { max: 1000 });
+  if (has("url")) set.url = optionalUrl(src, "url", "URL");
+  if (has("progressNote")) set.progressNote = v.optionalText(src, "progressNote", "進捗", { max: 2000 });
+  if (has("isPrivate")) {
+    if (typeof src.isPrivate !== "boolean") throw new v.ValidationError("非公開の値が正しくありません");
+    set.isPrivate = src.isPrivate;
+  }
+  const memberIds = has("memberIds") ? idArray(src, "memberIds", "メンバー", { max: 100 }) : null;
+  if (memberIds) await assertActiveMembers(memberIds);
+
+  await db.transaction(async (tx) => {
+    if (Object.keys(set).length > 0) {
+      await tx.update(schema.projects).set({ ...set, updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
+    }
+    if (memberIds) {
+      await tx.delete(schema.projectMembers).where(eq(schema.projectMembers.projectId, projectId));
+      if (memberIds.length > 0) {
+        await tx.insert(schema.projectMembers).values(memberIds.map((memberId) => ({ projectId, memberId })));
+      }
+    }
+  });
+  return { ok: true };
+}
+
+export async function saveProjectBody(actor: Actor, projectId: number, src: Record<string, unknown>) {
+  const p = await projectOr404(projectId);
+  assertCan(actor, "project.editContent", refOf(p));
+  assertKnownKeys(src, new Set(["body"]));
+  const body = blockNoteBody(src);
+  const now = new Date();
+  await db.update(schema.projects).set({ body, updatedAt: now }).where(eq(schema.projects.id, projectId));
+  return { ok: true, savedAt: now.toISOString() };
+}
+
+// ─── タスク ───────────────────────────────────────────────────────────
+
+const TASK_CREATE_KEYS = new Set(["title", "assigneeMemberId", "startDate", "dueDate", "estimatedHours"]);
+
+type NewTask = {
+  title: string;
+  assigneeMemberId: number | null;
+  startDate: string | null;
+  dueDate: string | null;
+  estimatedHours: string | null;
+};
+
+function parseNewTask(src: Record<string, unknown>): NewTask {
+  assertKnownKeys(src, TASK_CREATE_KEYS);
+  const t: NewTask = {
+    title: v.text(src, "title", "タイトル", { max: 200 }),
+    assigneeMemberId: v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 }),
+    startDate: optionalDate(src, "startDate", "開始日"),
+    dueDate: optionalDate(src, "dueDate", "締め切り"),
+    estimatedHours:
+      src.estimatedHours === null || src.estimatedHours === undefined || src.estimatedHours === ""
+        ? null
+        : v.decimal(src, "estimatedHours", "見込み時間", { min: 0, max: 9999, scale: 1 }),
+  };
+  assertRange(t.startDate, t.dueDate, "締め切り");
+  return t;
+}
+
+async function insertTasks(projectId: number, items: NewTask[]): Promise<number[]> {
+  await assertActiveMembers(items.map((i) => i.assigneeMemberId).filter((x): x is number => x !== null));
+  return db.transaction(async (tx) => {
+    const [{ m }] = await tx
+      .select({ m: max(schema.tasks.sortOrder) })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.projectId, projectId));
+    let order = m ?? 0;
+    const ids: number[] = [];
+    for (const it of items) {
+      order += 10;
+      const [row] = await tx
+        .insert(schema.tasks)
+        .values({ projectId, ...it, sortOrder: order })
+        .returning({ id: schema.tasks.id });
+      ids.push(row.id);
+    }
+    await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
+    return ids;
+  });
+}
+
+export async function createTask(actor: Actor, projectId: number, src: Record<string, unknown>) {
+  const p = await projectOr404(projectId);
+  assertCan(actor, "project.editContent", refOf(p));
+  const [id] = await insertTasks(projectId, [parseNewTask(src)]);
+  return { ok: true, id };
+}
+
+export async function reorderTasks(actor: Actor, projectId: number, src: Record<string, unknown>) {
+  const p = await projectOr404(projectId);
+  assertCan(actor, "project.editContent", refOf(p));
+  assertKnownKeys(src, new Set(["ids"]));
+  const ids = idArray(src, "ids", "並び順", { max: 1000 });
+  const existing = await db
+    .select({ id: schema.tasks.id })
+    .from(schema.tasks)
+    .where(eq(schema.tasks.projectId, projectId))
+    .orderBy(asc(schema.tasks.sortOrder));
+  const known = new Set(existing.map((t) => t.id));
+  if (ids.length !== known.size || ids.some((id) => !known.has(id))) {
+    throw new v.ValidationError("並べ替えの対象がこのプロジェクトのタスクと一致しません。再読込してください");
+  }
+  await db.transaction(async (tx) => {
+    for (const [i, id] of ids.entries()) {
+      await tx.update(schema.tasks).set({ sortOrder: (i + 1) * 10 }).where(eq(schema.tasks.id, id));
+    }
+  });
+  return { ok: true };
+}
+
+const TASK_KEYS = new Set([
+  "title",
+  "assigneeMemberId",
+  "startDate",
+  "dueDate",
+  "status",
+  "kpi",
+  "estimatedHours",
+  "judgement",
+  "judgementReason",
+]);
+
+/** 受けたオーダーの受け手が変えられる項目（中身・判定・金額・検収は依頼元が持つ）。 */
+const RECEIVED_TASK_KEYS = new Set(["assigneeMemberId", "startDate", "dueDate", "status", "estimatedHours"]);
+
+export async function patchTask(actor: Actor, taskId: number, src: Record<string, unknown>) {
+  const { task, project } = await taskOr404(taskId);
+  if (can(actor, "project.editContent", refOf(project))) {
+    assertKnownKeys(src, TASK_KEYS);
+  } else {
+    // 受けたオーダーの受け手は、進行（担当・期間・状態・見込み時間）だけ更新できる
+    if (task.receiverShokuseiId === null) assertCan(actor, "project.editContent", refOf(project));
+    assertCan(actor, "task.workReceived", {
+      receiverShokuseiId: task.receiverShokuseiId!,
+      assigneeMemberId: task.assigneeMemberId,
+    });
+    assertKnownKeys(src, RECEIVED_TASK_KEYS);
+  }
+  const has = (k: string) => Object.hasOwn(src, k);
+  const set: Partial<typeof schema.tasks.$inferInsert> = {};
+  if (has("title")) set.title = v.text(src, "title", "タイトル", { max: 200 });
+  if (has("assigneeMemberId")) {
+    const a = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
+    if (a !== null) {
+      await assertActiveMembers([a]);
+      if (task.receiverShokuseiId !== null) await assertMemberInShokusei(a, task.receiverShokuseiId);
+    }
+    set.assigneeMemberId = a;
+  }
+  if (has("startDate")) set.startDate = optionalDate(src, "startDate", "開始日");
+  if (has("dueDate")) set.dueDate = optionalDate(src, "dueDate", "締め切り");
+  assertRange(
+    set.startDate !== undefined ? set.startDate : task.startDate,
+    set.dueDate !== undefined ? set.dueDate : task.dueDate,
+    "締め切り",
+  );
+  if (has("status")) {
+    const status = v.oneOf(src, "status", "状態", TASK_STATUSES);
+    set.status = status;
+    // 完了にしたら完了日を今日に。完了から戻したら消す
+    if (status === "done") set.completedAt = task.completedAt ?? todayIso();
+    else set.completedAt = null;
+  }
+  if (has("kpi")) set.kpi = v.optionalText(src, "kpi", "KPI", { max: 1000 });
+  if (has("estimatedHours")) {
+    set.estimatedHours =
+      src.estimatedHours === null || src.estimatedHours === ""
+        ? null
+        : v.decimal(src, "estimatedHours", "見込み時間", { min: 0, max: 9999, scale: 1 });
+  }
+  if (has("judgement")) {
+    set.judgement = src.judgement === null || src.judgement === "" ? null : v.oneOf(src, "judgement", "判定", JUDGEMENTS);
+  }
+  if (has("judgementReason")) set.judgementReason = v.optionalText(src, "judgementReason", "判定の理由", { max: 1000 });
+  if (Object.keys(set).length === 0) return { ok: true };
+  await db.update(schema.tasks).set({ ...set, updatedAt: new Date() }).where(eq(schema.tasks.id, taskId));
+  return { ok: true };
+}
+
+export async function deleteTask(actor: Actor, taskId: number) {
+  const { task, project } = await taskOr404(taskId);
+  assertCan(actor, "project.editContent", refOf(project));
+  if (task.acceptedAt) throw new v.ValidationError("検収済みのタスクは消せません");
+  const [log] = await db.select({ id: schema.workLogs.id }).from(schema.workLogs).where(eq(schema.workLogs.taskId, taskId)).limit(1);
+  if (log) throw new v.ValidationError("このタスクにはログがあるため消せません（状態を変えてください）");
+  await db.delete(schema.tasks).where(eq(schema.tasks.id, taskId));
+  return { ok: true };
+}
+
+async function assertMemberInShokusei(memberId: number, shokuseiId: number) {
+  const [m] = await db
+    .select({ id: schema.members.id })
+    .from(schema.members)
+    .where(
+      and(
+        eq(schema.members.id, memberId),
+        sql`(${schema.members.primaryShokuseiId} = ${shokuseiId} or exists (select 1 from member_shokusei ms where ms.member_id = ${schema.members.id} and ms.shokusei_id = ${shokuseiId}))`,
+      ),
+    )
+    .limit(1);
+  if (!m) throw new v.ValidationError("担当は受け手の職制のメンバーから選んでください");
+}
+
+/** 他の職制に頼む（受け手職制・担当・合意金額）。検収済みは変えられない。 */
+export async function setTaskOrder(actor: Actor, taskId: number, src: Record<string, unknown>) {
+  const { task, project } = await taskOr404(taskId);
+  assertCan(actor, "project.editContent", refOf(project));
+  assertKnownKeys(src, new Set(["receiverShokuseiId", "assigneeMemberId", "orderAmount"]));
+  if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は変えられません");
+  const receiverShokuseiId = v.id(src, "receiverShokuseiId", "受け手の職制");
+  if (receiverShokuseiId === project.shokuseiId) throw new v.ValidationError("受け手は依頼元（このプロジェクトの職制）と別の職制にしてください");
+  await assertActiveShokusei(receiverShokuseiId);
+  const assigneeMemberId = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
+  if (assigneeMemberId !== null) {
+    await assertActiveMembers([assigneeMemberId]);
+    await assertMemberInShokusei(assigneeMemberId, receiverShokuseiId);
+  }
+  const orderAmount = v.int(src, "orderAmount", "合意金額", { min: 0, max: 2_000_000_000 });
+  await db
+    .update(schema.tasks)
+    .set({ receiverShokuseiId, assigneeMemberId, orderAmount, updatedAt: new Date() })
+    .where(eq(schema.tasks.id, taskId));
+  return { ok: true };
+}
+
+/** 依頼を取り消す（自職制内のタスクに戻す）。担当は依頼元のメンバーでなくなるので外す。 */
+export async function cancelTaskOrder(actor: Actor, taskId: number) {
+  const { task, project } = await taskOr404(taskId);
+  assertCan(actor, "project.editContent", refOf(project));
+  if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は取り消せません");
+  await db
+    .update(schema.tasks)
+    .set({ receiverShokuseiId: null, orderAmount: null, assigneeMemberId: null, updatedAt: new Date() })
+    .where(eq(schema.tasks.id, taskId));
+  return { ok: true };
+}
+
+/** 検収（依頼元職制の権限者）。accepted = false で取り消し。 */
+export async function acceptTask(actor: Actor, taskId: number, accepted: boolean) {
+  const { task, project } = await taskOr404(taskId);
+  assertCan(actor, "task.accept", { requesterShokuseiId: project.shokuseiId });
+  assertCan(actor, "project.view", refOf(project));
+  if (task.receiverShokuseiId === null) throw new v.ValidationError("他の職制に頼んだタスクだけ検収できます");
+  if (accepted && task.orderAmount === null) throw new v.ValidationError("合意金額を入れてから検収してください");
+  await db
+    .update(schema.tasks)
+    .set({ acceptedAt: accepted ? todayIso() : null, updatedAt: new Date() })
+    .where(eq(schema.tasks.id, taskId));
+  return { ok: true };
+}
+
+// ─── 議事録 ───────────────────────────────────────────────────────────
+
+async function meetingOr404(id: number) {
+  const [m] = await db.select().from(schema.meetings).where(eq(schema.meetings.id, id)).limit(1);
+  if (!m || m.projectId === null) notFound();
+  const project = await projectOr404(m.projectId);
+  return { meeting: m, project };
+}
+
+export async function createMeeting(actor: Actor, projectId: number, input: { title: string; heldAt: Date }) {
+  const p = await projectOr404(projectId);
+  assertCan(actor, "project.editContent", refOf(p));
+  const [row] = await db
+    .insert(schema.meetings)
+    .values({ projectId, title: input.title, heldAt: input.heldAt, attendeeIds: [actor.id], createdBy: actor.id })
+    .returning({ id: schema.meetings.id });
+  return row.id;
+}
+
+/** 'YYYY-MM-DDTHH:mm'（日本時間）→ Date。 */
+export function parseJstDateTime(raw: unknown, label: string): Date {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) {
+    throw new v.ValidationError(`${label}を正しく入力してください`);
+  }
+  const d = new Date(`${raw}:00+09:00`);
+  if (Number.isNaN(d.getTime())) throw new v.ValidationError(`${label}を正しく入力してください`);
+  return d;
+}
+
+export async function patchMeeting(actor: Actor, meetingId: number, src: Record<string, unknown>) {
+  const { project } = await meetingOr404(meetingId);
+  assertCan(actor, "project.editContent", refOf(project));
+  assertKnownKeys(src, new Set(["title", "heldAt", "attendeeIds", "body"]));
+  const set: Partial<typeof schema.meetings.$inferInsert> = {};
+  if (Object.hasOwn(src, "title")) set.title = v.text(src, "title", "タイトル", { max: 200 });
+  if (Object.hasOwn(src, "heldAt")) set.heldAt = parseJstDateTime(src.heldAt, "日時");
+  if (Object.hasOwn(src, "attendeeIds")) {
+    const ids = idArray(src, "attendeeIds", "参加者", { max: 100 });
+    await assertActiveMembers(ids);
+    set.attendeeIds = ids;
+  }
+  if (Object.hasOwn(src, "body")) set.body = blockNoteBody(src);
+  const now = new Date();
+  await db.update(schema.meetings).set({ ...set, updatedAt: now }).where(eq(schema.meetings.id, meetingId));
+  return { ok: true, savedAt: now.toISOString() };
+}
+
+/** 決定事項をタスクにする（議事録のプロジェクトにまとめて追加）。 */
+export async function createTasksFromMeeting(actor: Actor, meetingId: number, src: Record<string, unknown>) {
+  const { project } = await meetingOr404(meetingId);
+  assertCan(actor, "project.editContent", refOf(project));
+  assertKnownKeys(src, new Set(["tasks"]));
+  const raw = src.tasks;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 50) throw new v.ValidationError("タスクにする行を選んでください");
+  const items = raw.map((r) => {
+    if (typeof r !== "object" || r === null || Array.isArray(r)) throw new v.ValidationError("タスクの形が正しくありません");
+    return parseNewTask(r as Record<string, unknown>);
+  });
+  const ids = await insertTasks(project.id, items);
+  return { ok: true, ids, projectId: project.id };
+}
+
+/** 依頼元の職制以外で、タスクの受け手になれる職制（アーカイブ除く）。画面の選択肢用。 */
+export async function receiverOptions(projectShokuseiId: number) {
+  return db
+    .select({ id: schema.shokusei.id, name: schema.shokusei.name })
+    .from(schema.shokusei)
+    .where(and(isNull(schema.shokusei.archivedAt), ne(schema.shokusei.id, projectShokuseiId)))
+    .orderBy(asc(schema.shokusei.sortOrder));
+}
+

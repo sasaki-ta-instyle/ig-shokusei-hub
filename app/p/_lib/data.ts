@@ -1,0 +1,206 @@
+/**
+ * 段階 2（職制 DB・プロジェクト・ガント・カレンダー）の読み込み（サーバ専用）。
+ * 閲覧の可否は必ず can(actor, "project.view", …) で絞ってから返す（非公開を一覧・ガント・カレンダーに漏らさない）。
+ */
+import "server-only";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import { can, type Actor, type ProjectRef } from "@/lib/authz";
+import type { ProjectStatus } from "@/lib/status";
+import type { RateLookup } from "@/lib/pl";
+
+export type ProjectRow = typeof schema.projects.$inferSelect;
+export type TaskRow = typeof schema.tasks.$inferSelect;
+export type ProjectWithMembers = ProjectRow & { memberIds: number[] };
+
+export type MemberLite = { id: number; name: string; role: (typeof schema.members.$inferSelect)["role"]; shokuseiIds: number[]; leadMemberId: number | null };
+export type ShokuseiLite = { id: number; code: string; name: string };
+export type CompanyLite = { id: number; name: string };
+
+export function refOf(p: { shokuseiId: number; isPrivate: boolean; memberIds: readonly number[] }): ProjectRef {
+  return { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds: p.memberIds };
+}
+
+/** アーカイブしていない職制・会社・メンバー（メンバーは職制＝主＋兼務つき）。 */
+export async function loadMasters(): Promise<{
+  shokusei: ShokuseiLite[];
+  companies: CompanyLite[];
+  members: MemberLite[];
+}> {
+  const [shokusei, companies, members, extra] = await Promise.all([
+    db
+      .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
+      .from(schema.shokusei)
+      .where(isNull(schema.shokusei.archivedAt))
+      .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
+    db
+      .select({ id: schema.companies.id, name: schema.companies.name })
+      .from(schema.companies)
+      .where(isNull(schema.companies.archivedAt))
+      .orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id)),
+    db
+      .select({
+        id: schema.members.id,
+        name: schema.members.name,
+        role: schema.members.role,
+        primaryShokuseiId: schema.members.primaryShokuseiId,
+        leadMemberId: schema.members.leadMemberId,
+      })
+      .from(schema.members)
+      .where(isNull(schema.members.archivedAt))
+      .orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
+    db.select().from(schema.memberShokusei),
+  ]);
+  return {
+    shokusei,
+    companies,
+    members: members.map((m) => {
+      const ids = new Set<number>(extra.filter((e) => e.memberId === m.id).map((e) => e.shokuseiId));
+      if (m.primaryShokuseiId !== null) ids.add(m.primaryShokuseiId);
+      return { id: m.id, name: m.name, role: m.role, shokuseiIds: [...ids], leadMemberId: m.leadMemberId };
+    }),
+  };
+}
+
+async function attachMembers(rows: ProjectRow[]): Promise<ProjectWithMembers[]> {
+  if (rows.length === 0) return [];
+  const pm = await db
+    .select()
+    .from(schema.projectMembers)
+    .where(
+      inArray(
+        schema.projectMembers.projectId,
+        rows.map((r) => r.id),
+      ),
+    );
+  return rows.map((r) => ({ ...r, memberIds: pm.filter((x) => x.projectId === r.id).map((x) => x.memberId) }));
+}
+
+/** 1 件（見られるかは呼ぶ側で can を通す）。無ければ null。 */
+export async function loadProject(id: number): Promise<ProjectWithMembers | null> {
+  const [row] = await db.select().from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
+  if (!row) return null;
+  const [p] = await attachMembers([row]);
+  return p;
+}
+
+export type ProjectFilter = {
+  shokuseiId?: number | null;
+  companyId?: number | null;
+  memberId?: number | null;
+  /** null = アーカイブ以外（既定）、"all" = すべて、配列 = その状態だけ。 */
+  statuses?: readonly ProjectStatus[] | "all" | null;
+};
+
+/** 見られるプロジェクトだけ（絞り込みつき）。並びは職制 → 並び順 → 終了日。 */
+export async function loadVisibleProjects(actor: Actor, filter: ProjectFilter = {}): Promise<ProjectWithMembers[]> {
+  const conds = [];
+  if (filter.shokuseiId) conds.push(eq(schema.projects.shokuseiId, filter.shokuseiId));
+  if (filter.companyId) conds.push(eq(schema.projects.companyId, filter.companyId));
+  const rows = await db
+    .select()
+    .from(schema.projects)
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(asc(schema.projects.shokuseiId), asc(schema.projects.sortOrder), asc(schema.projects.endDate), asc(schema.projects.id));
+  const statuses = filter.statuses ?? null;
+  const withMembers = await attachMembers(
+    rows.filter((r) =>
+      statuses === "all" ? true : statuses === null ? r.status !== "archived" : statuses.includes(r.status),
+    ),
+  );
+  return withMembers.filter(
+    (p) => can(actor, "project.view", refOf(p)) && (filter.memberId ? p.memberIds.includes(filter.memberId) : true),
+  );
+}
+
+export async function loadTasks(projectIds: readonly number[]): Promise<TaskRow[]> {
+  if (projectIds.length === 0) return [];
+  return db
+    .select()
+    .from(schema.tasks)
+    .where(inArray(schema.tasks.projectId, [...projectIds]))
+    .orderBy(asc(schema.tasks.projectId), asc(schema.tasks.sortOrder), asc(schema.tasks.id));
+}
+
+/**
+ * 社内時間単価の引き方（職制 × ログの週が入る期）。期に入らない週・未登録は null（コストは「単価未登録」）。
+ * 合意金額の初期値などで「今の期の単価」が欲しいときは currentRates を使う。
+ */
+export async function loadRateLookup(): Promise<{ rateOf: RateLookup; currentRates: Record<number, number> }> {
+  const [periods, rates] = await Promise.all([
+    db.select().from(schema.periods).orderBy(asc(schema.periods.startDate)),
+    db.select().from(schema.shokuseiRates),
+  ]);
+  const current = periods.find((p) => p.isCurrent) ?? periods[periods.length - 1] ?? null;
+  const key = (s: number, p: number) => `${s}:${p}`;
+  const map = new Map<string, number>(rates.map((r) => [key(r.shokuseiId, r.periodId), r.hourlyRate]));
+  const currentRates: Record<number, number> = {};
+  if (current) {
+    for (const r of rates) if (r.periodId === current.id) currentRates[r.shokuseiId] = r.hourlyRate;
+  }
+  const rateOf: RateLookup = (shokuseiId, weekStart) => {
+    const p = periods.find((x) => x.startDate <= weekStart && weekStart <= x.endDate);
+    if (!p) return null;
+    return map.get(key(shokuseiId, p.id)) ?? null;
+  };
+  return { rateOf, currentRates };
+}
+
+/** プロジェクトのログ（タスクに付いたもの・付いていないもの両方）。 */
+export async function loadProjectLogs(projectId: number) {
+  const rows = await db
+    .select({
+      taskId: schema.workLogs.taskId,
+      memberId: schema.workLogs.memberId,
+      shokuseiId: schema.workLogs.shokuseiId,
+      weekStart: schema.workLogs.weekStart,
+      hours: schema.workLogs.hours,
+      approvedAt: schema.workLogs.approvedAt,
+    })
+    .from(schema.workLogs)
+    .where(eq(schema.workLogs.projectId, projectId));
+  return rows.map((r) => ({
+    taskId: r.taskId,
+    memberId: r.memberId,
+    shokuseiId: r.shokuseiId,
+    weekStart: r.weekStart,
+    hours: Number(r.hours),
+    approved: r.approvedAt !== null,
+  }));
+}
+
+export async function loadMeetings(projectIds: readonly number[]) {
+  if (projectIds.length === 0) return [];
+  return db
+    .select()
+    .from(schema.meetings)
+    .where(inArray(schema.meetings.projectId, [...projectIds]))
+    .orderBy(asc(schema.meetings.heldAt));
+}
+
+/** 受けたオーダー：受け手がこの職制で、依頼元（プロジェクトの職制）が別の職制のタスク。見られるプロジェクトのものだけ。 */
+export async function loadReceivedOrders(actor: Actor, shokuseiId: number) {
+  const rows = await db
+    .select({ task: schema.tasks, project: schema.projects })
+    .from(schema.tasks)
+    .innerJoin(schema.projects, eq(schema.projects.id, schema.tasks.projectId))
+    .where(eq(schema.tasks.receiverShokuseiId, shokuseiId))
+    .orderBy(asc(schema.tasks.dueDate), asc(schema.tasks.id));
+  const others = rows.filter((r) => r.project.shokuseiId !== shokuseiId);
+  const projects = await attachMembers([...new Map(others.map((r) => [r.project.id, r.project])).values()]);
+  const visible = new Set(projects.filter((p) => can(actor, "project.view", refOf(p))).map((p) => p.id));
+  return others.filter((r) => visible.has(r.project.id));
+}
+
+/** 検索パラメータの 1 値（配列なら先頭）。 */
+export function param(sp: Record<string, string | string[] | undefined>, key: string): string | null {
+  const v = sp[key];
+  if (typeof v === "string") return v;
+  if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+  return null;
+}
+
+/** 正の整数の id。それ以外は null。 */
+export function idParam(v: string | null): number | null {
+  return v && /^\d{1,9}$/.test(v) && Number(v) > 0 ? Number(v) : null;
+}

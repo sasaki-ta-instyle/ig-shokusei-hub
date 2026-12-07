@@ -1,0 +1,63 @@
+/**
+ * 全画面共通の左サイドバー（spec §5）。
+ * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
+ * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。
+ */
+import { asc, isNull } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import { can, type Actor } from "@/lib/authz";
+import type { AuthMode } from "@/lib/auth-mode";
+import { SidebarNav, type NavItem } from "./SidebarNav";
+import { AccountBox } from "./AccountBox";
+import { ROLE_LABEL } from "@/lib/master-labels";
+
+
+export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
+  const [shokuseiRows, memberRows] = await Promise.all([
+    db
+      .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
+      .from(schema.shokusei)
+      .where(isNull(schema.shokusei.archivedAt))
+      .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
+    authMode === "open"
+      ? db
+          .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role })
+          .from(schema.members)
+          .where(isNull(schema.members.archivedAt))
+          .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
+      : Promise.resolve([]),
+  ]);
+
+  const canSeePl =
+    actor.role === "admin" || shokuseiRows.some((s) => can(actor, "pl.view", { shokuseiId: s.id }));
+
+  const main: NavItem[] = [
+    { href: "/", label: "ホーム", icon: "home" },
+    { href: "/gantt", label: "ガント", icon: "gantt" },
+    { href: "/calendar", label: "カレンダー", icon: "calendar" },
+    { href: "/log", label: "ログ", icon: "log" },
+    { href: "/ledger", label: "台帳", icon: "ledger" },
+    ...(canSeePl ? [{ href: "/pl", label: "PL", icon: "pl" } as const] : []),
+  ];
+  const dbs: NavItem[] = shokuseiRows.map((s) => ({ href: `/db/${s.code}`, label: s.name, icon: "db" }));
+  const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
+
+  return (
+    <aside className="app-sidebar" aria-label="メニュー">
+      <div className="px-3">
+        <div className="eyebrow">INSTYLE GROUP</div>
+        <div className="mt-1 font-display text-lg font-semibold">職制ハブ</div>
+      </div>
+      <div className="app-sidebar-scroll">
+        <SidebarNav sections={[{ items: main }, { label: "職制 DB", items: dbs }, { items: admin }]} />
+      </div>
+      <div>
+        <AccountBox
+          authMode={authMode}
+          actor={{ id: actor.id, name: actor.name, roleLabel: ROLE_LABEL[actor.role] }}
+          members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${ROLE_LABEL[m.role]}）` }))}
+        />
+      </div>
+    </aside>
+  );
+}

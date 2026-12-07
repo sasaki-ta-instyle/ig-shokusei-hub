@@ -1,0 +1,181 @@
+"use server";
+/**
+ * やったことログの保存・削除・承認（Server Actions）。
+ * どの入口も requireActor → assertCan → 入力検証（lib/validate）の順に通す。
+ * - 書けるのは自分の行だけ（log.write）。承認済みの行は編集・削除できない（WHERE approved_at is null）
+ * - 承認は log.approve を 1 行ずつ判定し、1 行でも拒否なら全体を拒否する（fail-closed）。自分の行は承認できない
+ */
+import { revalidatePath } from "next/cache";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import type { ActionFormResult } from "@/components/ui";
+import { assertCan, can, type Actor } from "@/lib/authz";
+import { mondayOf } from "@/lib/dates";
+import { requireActor } from "@/lib/session";
+import * as v from "@/lib/validate";
+import { isHttpUrl } from "./_lib/deliverable";
+import { loadMemberRefs } from "./_lib/member-ref";
+
+function revalidate() {
+  revalidatePath("/log");
+  revalidatePath("/ledger");
+  revalidatePath("/pl");
+  revalidatePath("/");
+}
+
+async function run(fn: () => Promise<string>): Promise<ActionFormResult> {
+  try {
+    const message = await fn();
+    revalidate();
+    return { ok: true, message };
+  } catch (err) {
+    if (err instanceof v.ValidationError) return { ok: false, error: err.message };
+    const code = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
+    if (code === "23503") return { ok: false, error: "選んだ会社・仕事・タスクが見つかりません" };
+    if (code === "23514") return { ok: false, error: "値の範囲が正しくありません" };
+    throw err;
+  }
+}
+
+/** フォームの値を検証して work_logs の列に。選択肢は DB と権限で確かめる。 */
+async function parseLog(actor: Actor, fd: FormData) {
+  const weekStart = v.isoDate(fd, "weekStart", "週");
+  if (mondayOf(weekStart) !== weekStart) throw new v.ValidationError("週は月曜日の日付で指定してください");
+
+  const shokuseiId = v.id(fd, "shokuseiId", "職制");
+  if (!actor.shokuseiIds.has(shokuseiId)) throw new v.ValidationError("自分の職制（兼務を含む）から選んでください");
+
+  let companyId = v.optionalInt(fd, "companyId", "会社", { min: 1 });
+  const projectId = v.optionalInt(fd, "projectId", "仕事", { min: 1 });
+  const taskId = v.optionalInt(fd, "taskId", "タスク", { min: 1 });
+
+  if (companyId !== null) {
+    const [c] = await db
+      .select({ id: schema.companies.id })
+      .from(schema.companies)
+      .where(and(eq(schema.companies.id, companyId), isNull(schema.companies.archivedAt)));
+    if (!c) throw new v.ValidationError("会社が見つかりません");
+  }
+  if (projectId !== null) {
+    const [p] = await db
+      .select({
+        id: schema.projects.id,
+        shokuseiId: schema.projects.shokuseiId,
+        companyId: schema.projects.companyId,
+        isPrivate: schema.projects.isPrivate,
+        archivedAt: schema.projects.archivedAt,
+      })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, projectId));
+    if (!p || p.archivedAt !== null) throw new v.ValidationError("仕事が見つかりません");
+    const memberIds = (
+      await db.select({ id: schema.projectMembers.memberId }).from(schema.projectMembers).where(eq(schema.projectMembers.projectId, p.id))
+    ).map((m) => m.id);
+    if (!can(actor, "project.view", { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds })) {
+      throw new v.ValidationError("この仕事にはログを付けられません");
+    }
+    if (companyId !== null && p.companyId !== null && companyId !== p.companyId) {
+      throw new v.ValidationError("会社と仕事の組み合わせが違います");
+    }
+    companyId = p.companyId ?? companyId; // 会社は仕事の会社を引き継ぐ
+  }
+  if (taskId !== null) {
+    if (projectId === null) throw new v.ValidationError("タスクを選ぶときは仕事も選んでください");
+    const [t] = await db
+      .select({ projectId: schema.tasks.projectId })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, taskId));
+    if (!t || t.projectId !== projectId) throw new v.ValidationError("タスクが選んだ仕事のものではありません");
+  }
+
+  const hours = v.decimal(fd, "hours", "時間", { min: 0.5, max: 80, scale: 1 });
+  if ((Number(hours) * 2) % 1 !== 0) throw new v.ValidationError("時間は 0.5 刻みで入力してください");
+
+  const description = v.text(fd, "description", "やったこと", { max: 200 });
+  if (/[\r\n]/.test(description)) throw new v.ValidationError("やったことは 1 行で書いてください");
+
+  let deliverableUrl: string | null = null;
+  let noDeliverableReason: string | null = null;
+  if (v.bool(fd, "noDeliverable")) {
+    noDeliverableReason = v.text(fd, "deliverableReason", "成果物が無い理由", { max: 200 });
+  } else {
+    const url = v.optionalText(fd, "deliverableUrl", "成果物リンク", { max: 500 });
+    if (url === null) throw new v.ValidationError("成果物リンクを入れるか、「リンクなし」にして理由を書いてください");
+    if (!isHttpUrl(url)) throw new v.ValidationError("成果物リンクは http:// か https:// で始まる URL にしてください");
+    deliverableUrl = url;
+  }
+  const resultNote = v.optionalText(fd, "resultNote", "結果の数字", { max: 200 });
+
+  return { weekStart, shokuseiId, companyId, projectId, taskId, hours, description, deliverableUrl, noDeliverableReason, resultNote };
+}
+
+export async function saveLog(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {
+  const actor = await requireActor();
+  assertCan(actor, "log.write", { memberId: actor.id });
+  return run(async () => {
+    const logId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const values = await parseLog(actor, fd);
+    if (logId !== null) {
+      const r = await db
+        .update(schema.workLogs)
+        .set({ ...values, updatedAt: new Date() })
+        .where(and(eq(schema.workLogs.id, logId), eq(schema.workLogs.memberId, actor.id), isNull(schema.workLogs.approvedAt)))
+        .returning({ id: schema.workLogs.id });
+      if (r.length === 0) throw new v.ValidationError("この行は編集できません（承認済みか、自分の行ではありません）");
+      return "保存しました";
+    }
+    await db.insert(schema.workLogs).values({ ...values, memberId: actor.id });
+    return "追加しました";
+  });
+}
+
+export async function deleteLog(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {
+  const actor = await requireActor();
+  assertCan(actor, "log.write", { memberId: actor.id });
+  return run(async () => {
+    const logId = v.id(fd, "id", "id");
+    const r = await db
+      .delete(schema.workLogs)
+      .where(and(eq(schema.workLogs.id, logId), eq(schema.workLogs.memberId, actor.id), isNull(schema.workLogs.approvedAt)))
+      .returning({ id: schema.workLogs.id });
+    if (r.length === 0) throw new v.ValidationError("この行は削除できません（承認済みか、自分の行ではありません）");
+    return "削除しました";
+  });
+}
+
+/** 選んだ行をまとめて承認する。 */
+export async function approveLogs(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {
+  const actor = await requireActor();
+  return run(async () => {
+    const ids = v.idList(fd, "ids", "承認する行");
+    if (ids.length === 0) throw new v.ValidationError("承認する行を選んでください");
+    if (ids.length > 500) throw new v.ValidationError("一度に承認できるのは 500 行までです");
+
+    const logs = await db
+      .select({
+        id: schema.workLogs.id,
+        memberId: schema.workLogs.memberId,
+        shokuseiId: schema.workLogs.shokuseiId,
+        approvedAt: schema.workLogs.approvedAt,
+      })
+      .from(schema.workLogs)
+      .where(inArray(schema.workLogs.id, ids));
+    if (logs.length !== ids.length) throw new v.ValidationError("見つからない行があります。画面を更新してください");
+    if (logs.some((l) => l.approvedAt !== null)) throw new v.ValidationError("すでに承認済みの行が含まれています。画面を更新してください");
+    if (logs.some((l) => l.memberId === actor.id)) throw new v.ValidationError("自分のログは承認できません");
+
+    const refs = new Map((await loadMemberRefs([...new Set(logs.map((l) => l.memberId))])).map((m) => [m.id, m.ref]));
+    for (const l of logs) {
+      const author = refs.get(l.memberId);
+      if (!author) throw new v.ValidationError("ログを書いたメンバーが見つかりません");
+      assertCan(actor, "log.approve", { logShokuseiId: l.shokuseiId, author }); // 1 行でも権限外なら 403
+    }
+
+    const r = await db
+      .update(schema.workLogs)
+      .set({ approvedBy: actor.id, approvedAt: new Date(), updatedAt: new Date() })
+      .where(and(inArray(schema.workLogs.id, ids), isNull(schema.workLogs.approvedAt)))
+      .returning({ id: schema.workLogs.id });
+    return `${r.length} 行を承認しました`;
+  });
+}

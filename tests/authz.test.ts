@@ -1,0 +1,150 @@
+/**
+ * spec §3 の権限表を固定するテスト。表を変えるときはこのテストも一緒に変える。
+ */
+import { describe, expect, it } from "vitest";
+import { can, RULES, type Actor, type Action, type ProjectRef } from "@/lib/authz";
+
+const PR = 2;
+const CR = 1;
+
+function actor(role: Actor["role"], over: Partial<Actor> = {}): Actor {
+  return {
+    id: 10,
+    name: "x",
+    role,
+    primaryShokuseiId: PR,
+    shokuseiIds: new Set([PR]),
+    subordinateIds: new Set(),
+    ...over,
+  };
+}
+const admin = actor("admin", { primaryShokuseiId: null, shokuseiIds: new Set() });
+const chief = actor("chief");
+const lead = actor("lead");
+const member = actor("member");
+
+const ownPublic: ProjectRef = { shokuseiId: PR, isPrivate: false, memberIds: [] };
+const otherPublic: ProjectRef = { shokuseiId: CR, isPrivate: false, memberIds: [] };
+const otherPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [] };
+const ownPrivate: ProjectRef = { shokuseiId: PR, isPrivate: true, memberIds: [] };
+const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [10] };
+
+describe("authz", () => {
+  it("RULES は Action を網羅している", () => {
+    const actions: Action[] = [
+      "master.view", "master.edit", "project.create", "project.editProps", "project.archive",
+      "project.editContent", "project.view", "log.write", "log.approve", "ledger.view",
+      "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived",
+    ];
+    expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
+  });
+
+  it("未ログイン（null）はすべて拒否", () => {
+    expect(can(null, "master.view", null)).toBe(false);
+    expect(can(null, "project.view", ownPublic)).toBe(false);
+  });
+
+  it("未知の操作は拒否（fail-closed）", () => {
+    expect(can(admin, "__proto__" as Action, null as never)).toBe(false);
+    expect(can(admin, "toString" as Action, null as never)).toBe(false);
+  });
+
+  it("マスタ：admin は編集、chief は閲覧のみ、lead・member は不可", () => {
+    expect([admin, chief, lead, member].map((a) => can(a, "master.edit", null))).toEqual([true, false, false, false]);
+    expect([admin, chief, lead, member].map((a) => can(a, "master.view", null))).toEqual([true, true, false, false]);
+  });
+
+  it("プロジェクト作成・プロパティ編集：admin 全職制、chief/lead 自職制、member 不可", () => {
+    expect(can(admin, "project.create", { shokuseiId: CR })).toBe(true);
+    expect(can(chief, "project.create", { shokuseiId: PR })).toBe(true);
+    expect(can(chief, "project.create", { shokuseiId: CR })).toBe(false);
+    expect(can(lead, "project.editProps", ownPublic)).toBe(true);
+    expect(can(lead, "project.archive", otherPublic)).toBe(false);
+    expect(can(member, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
+  });
+
+  it("本文・タスク・議事録の編集：member は参加プロジェクトだけ", () => {
+    expect(can(member, "project.editContent", ownPublic)).toBe(false);
+    expect(can(member, "project.editContent", joinedPrivate)).toBe(true);
+    expect(can(chief, "project.editContent", ownPrivate)).toBe(true);
+    expect(can(lead, "project.editContent", otherPublic)).toBe(false);
+  });
+
+  it("兼務の職制も自職制に入る", () => {
+    const dual = actor("chief", { shokuseiIds: new Set([PR, CR]) });
+    expect(can(dual, "project.create", { shokuseiId: CR })).toBe(true);
+  });
+
+  it("閲覧：非公開は chief/lead=自職制か参加者、member=参加者だけ", () => {
+    for (const a of [chief, lead, member]) expect(can(a, "project.view", otherPublic)).toBe(true);
+    expect(can(admin, "project.view", otherPrivate)).toBe(true);
+    expect(can(chief, "project.view", ownPrivate)).toBe(true);
+    expect(can(chief, "project.view", otherPrivate)).toBe(false);
+    // lead は自職制の本文を編集できるので、非公開でも自職制のものは見える（editContent と揃える）
+    expect(can(lead, "project.view", ownPrivate)).toBe(true);
+    expect(can(lead, "project.view", otherPrivate)).toBe(false);
+    expect(can(member, "project.view", ownPrivate)).toBe(false);
+    expect(can(member, "project.view", joinedPrivate)).toBe(true);
+    expect(can(member, "project.view", otherPrivate)).toBe(false);
+  });
+
+  it("ログ入力は自分の分だけ（admin も他人の分は不可）", () => {
+    expect(can(admin, "log.write", { memberId: 10 })).toBe(true);
+    expect(can(admin, "log.write", { memberId: 11 })).toBe(false);
+  });
+
+  it("ログ承認：admin 全員、chief 自職制、lead は自分が上長のメンバー、member 不可", () => {
+    const sub = { memberId: 20, shokuseiIds: [CR], leadMemberId: 10 };
+    const other = { memberId: 21, shokuseiIds: [PR], leadMemberId: 99 };
+    expect(can(admin, "log.approve", { logShokuseiId: CR, author: sub })).toBe(true);
+    expect(can(chief, "log.approve", { logShokuseiId: PR, author: other })).toBe(true);
+    expect(can(chief, "log.approve", { logShokuseiId: CR, author: sub })).toBe(false);
+    expect(can(lead, "log.approve", { logShokuseiId: CR, author: sub })).toBe(true);
+    expect(can(lead, "log.approve", { logShokuseiId: PR, author: other })).toBe(false);
+    expect(can(member, "log.approve", { logShokuseiId: PR, author: other })).toBe(false);
+  });
+
+  it("台帳：admin 全員、chief 自職制のメンバー、lead 三人組＋自分、member 自分だけ", () => {
+    const prMember = { memberId: 20, shokuseiIds: [PR], leadMemberId: 99 };
+    const crSub = { memberId: 21, shokuseiIds: [CR], leadMemberId: 10 };
+    const self = { memberId: 10, shokuseiIds: [PR], leadMemberId: null };
+    expect(can(admin, "ledger.view", crSub)).toBe(true);
+    expect(can(chief, "ledger.view", prMember)).toBe(true);
+    expect(can(chief, "ledger.view", crSub)).toBe(false);
+    expect(can(lead, "ledger.view", crSub)).toBe(true);
+    expect(can(lead, "ledger.view", prMember)).toBe(false);
+    expect(can(member, "ledger.view", self)).toBe(true);
+    expect(can(member, "ledger.view", prMember)).toBe(false);
+  });
+
+  it("PL・財布と社外支出：admin 全職制、chief 自職制、lead・member 不可", () => {
+    expect(can(admin, "pl.view", { shokuseiId: CR })).toBe(true);
+    expect(can(chief, "pl.view", { shokuseiId: PR })).toBe(true);
+    expect(can(chief, "pl.view", { shokuseiId: CR })).toBe(false);
+    expect(can(lead, "pl.view", { shokuseiId: PR })).toBe(false);
+    expect(can(chief, "expense.create", { shokuseiId: PR })).toBe(true);
+    expect(can(lead, "expense.create", { shokuseiId: PR })).toBe(false);
+    expect(can(admin, "pl.confirmPlan", { shokuseiId: CR })).toBe(true);
+    expect(can(chief, "pl.confirmPlan", { shokuseiId: PR })).toBe(true);
+    expect(can(chief, "pl.confirmPlan", { shokuseiId: CR })).toBe(false);
+    expect(can(lead, "pl.confirmPlan", { shokuseiId: PR })).toBe(false);
+    expect(can(member, "pl.confirmPlan", { shokuseiId: PR })).toBe(false);
+  });
+
+  it("検収：依頼元職制（プロジェクトの職制）の chief/lead と admin", () => {
+    expect(can(admin, "task.accept", { requesterShokuseiId: CR })).toBe(true);
+    expect(can(chief, "task.accept", { requesterShokuseiId: PR })).toBe(true);
+    expect(can(lead, "task.accept", { requesterShokuseiId: PR })).toBe(true);
+    expect(can(lead, "task.accept", { requesterShokuseiId: CR })).toBe(false);
+    expect(can(member, "task.accept", { requesterShokuseiId: PR })).toBe(false);
+  });
+
+  it("受けたオーダーの進行更新：受け手職制の chief/lead・担当者本人・admin", () => {
+    expect(can(admin, "task.workReceived", { receiverShokuseiId: CR, assigneeMemberId: null })).toBe(true);
+    expect(can(chief, "task.workReceived", { receiverShokuseiId: PR, assigneeMemberId: null })).toBe(true);
+    expect(can(lead, "task.workReceived", { receiverShokuseiId: PR, assigneeMemberId: null })).toBe(true);
+    expect(can(chief, "task.workReceived", { receiverShokuseiId: CR, assigneeMemberId: null })).toBe(false);
+    expect(can(member, "task.workReceived", { receiverShokuseiId: PR, assigneeMemberId: member.id })).toBe(true);
+    expect(can(member, "task.workReceived", { receiverShokuseiId: PR, assigneeMemberId: member.id + 1 })).toBe(false);
+  });
+});

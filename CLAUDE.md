@@ -1,0 +1,166 @@
+# ig-shokusei-hub（職制ハブ）
+
+## プロジェクト概要
+
+**目的**: 職制 PL を動かす社内用「オリジナル Notion」。職制ごとのプロジェクト・タスク・工数ログ・経費を 1 か所に集め、職制の予算（財布）と PL をその場で出す
+**対象ユーザー**: INSTYLE GROUP の職制メンバー（管理者 / 職制長 / 上長 / メンバー）
+**制作物タイプ**: Web アプリ（Next.js + ConoHa Postgres）
+**仕様の正本**: [`docs/spec.md`](./docs/spec.md)（画面・権限・計算式）。PL の考え方は職制 PL の design.md。**spec.md はこのリポジトリでは勝手に書き換えない**（矛盾を見つけたら報告する）
+
+---
+
+## デプロイ設定（Claude Code 用）
+
+本番反映は「本番にあげて」の指示で起動する（ワークスペース CLAUDE.md の「ConoHa 本番デプロイ」節）。
+
+| キー | 値 |
+|---|---|
+| CATEGORY | `app` |
+| APP_NAME | `ig-shokusei-hub` |
+| PORT | `3017` |
+| 公開URL | `https://app.instyle.group/ig-shokusei-hub/` |
+| HEALTHCHECK_PATH | `/ig-shokusei-hub/api/health` |
+| USE_DB | `true` |
+| MIGRATE_CMD | `pnpm migrate`（workflow の既定値） |
+| PM2名 | `app-ig-shokusei-hub` |
+| サーバ側パス | `/var/www/app/ig-shokusei-hub/` |
+| アプリ固有 env | `/var/www/_shared/apps/app-ig-shokusei-hub.env` |
+
+> ポート台帳（`~/Workspace/docs/conoha-port-registry.md`）への登録は本番前に行う（未登録）。
+
+## 環境変数
+
+| キー | 用途 | 必須 |
+|---|---|---|
+| `DATABASE_URL` | Postgres 接続。ローカルは `postgres://localhost:5432/ig_shokusei_hub`、本番は ConoHa Postgres（bootstrap が書く） | ✓ |
+| `AUTH_MODE` | `password` または `open`。**無い・不正な値だと起動時に止まる**（勝手に open にしない）。本番の試験公開は `open` | ✓ |
+| `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
+
+### AUTH_MODE
+
+| | `password` | `open`（試験公開） |
+|---|---|---|
+| ログイン | メンバー + パスワード。DB セッション、cookie `igsh_session`（30 日 / httpOnly / sameSite=lax / 本番 secure） | 不要 |
+| middleware | 全ページ・全 API を保護（GET 含む）。例外は `/login` `/api/auth/login` `/api/health` と静的ファイル。未ログインはページ → `/login`、API → 401 | 素通し |
+| 誰として動くか | セッションのメンバー | サイドバー下の「表示する人」で選んだメンバー（cookie `igsh_viewas`）。cookie が無い・不正なら管理者（佐々木） |
+| `/login` | ログインフォーム | 「表示する人」を選ぶ画面 |
+| 権限（authz） | 同じ | 同じ（表示する人の役割で判定） |
+
+起動時チェックは `instrumentation.ts` → `instrumentation-node.ts`（`lib/auth-mode.ts` の `parseAuthMode`）。
+
+---
+
+## ローカル開発
+
+```bash
+export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"
+createdb ig_shokusei_hub        # 初回のみ
+pnpm install
+pnpm migrate                     # db/migrations を適用
+pnpm seed                        # 職制 11 / 会社 11 / メンバー 8 / 期 1（何回流しても同じ）
+pnpm fixtures                    # 開発用の例（design.md §11/§16 の PR 例）。本番では止まる
+pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
+```
+
+検証コマンド: `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build`。スキーマを変えたら `pnpm db:generate` → `pnpm migrate`。
+
+> Dropbox 配下のため、`pnpm install` / `pnpm build` の後は `bash ../scripts/dropbox-exclude-caches.sh` で `node_modules` `.next` を同期対象から外す。
+
+---
+
+## コードの持ち場（段階 2・3 を並行で作るためのファイル分担）
+
+**土台（段階 1・共有）— 変更は持ち場をまたぐので、変えるときは全員に知らせる**
+
+| 場所 | 中身 |
+|---|---|
+| `db/schema.ts` `db/migrations/` | 全テーブル（spec §2）。列を足すときは migration を 1 本ずつ、他の段階と衝突しないよう相談 |
+| `db/seed.ts` `db/fixtures.ts` | マスタ投入 / 開発用の例 |
+| `lib/authz.ts` | 権限表（spec §3）。`RULES` / `can()` / `assertCan()` |
+| `lib/session.ts` `lib/auth.ts` `lib/auth-mode.ts` `middleware.ts` | 誰として動くか / ログイン |
+| `lib/pl/` | 金額・時間の計算（純関数）と `queries.ts`（DB → 計算） |
+| `lib/format.ts` `lib/status.ts` `lib/validate.ts` `lib/dates.ts` `lib/week.ts` `lib/holidays*.ts` `lib/master-labels.ts` `lib/base-path.ts` | 表示・検証の共通部品 |
+| `components/ui/` `components/shell/` `app/globals.css` `app/layout.tsx` | 共通 UI とレイアウト |
+| `app/admin/` `app/login/` `app/api/auth/` `app/api/health/` | 管理画面・ログイン |
+
+**段階 2**: `app/db/`（職制 DB）・`app/p/`（プロジェクト）・`app/gantt/`・`app/calendar/`
+**段階 3**: `app/log/`・`app/ledger/`・`app/pl/`・`app/page.tsx`（ホーム）
+
+各段階の専用部品は自分の持ち場の中（例: `app/p/_components/`）か、`components/<段階名>/` に置く。
+
+## 守るルール
+
+1. **権限は必ず `lib/authz.ts` を通す**。画面でも Server Action / API でも `can()` で出し分け、保存処理の先頭で `assertCan()`（403）。役割の文字列を画面側で直接比べない。新しい操作は `Action` と `RULES` に 1 行足す（`Record` 型なので書き漏れは型エラーになる）
+2. **金額・時間の計算は `lib/pl/` にだけ書く**。画面は `lib/pl` の結果を `lib/format.ts` で表示するだけ。新しい集計は `lib/pl` に純関数 + `tests/` にテストを足す
+3. 誰として動くかは `lib/session.ts` の `getActor()` / `requireActorPage()`（ページ）/ `requireActor()`（Action・API）で取る。cookie を直接読まない
+4. 外から来た文字列で `Record` を引くときは `Object.hasOwn` / `Set.has` を使う（prototype キー対策）。入力の検証は `lib/validate.ts`
+5. リンクは Next の `<Link>`（basePath 自動）。`fetch` や素の URL は `withBasePath()` を通す
+6. middleware の matcher は `_next/static` `_next/image` `favicon.ico` だけを除外している。拡張子付きの API（CSV 等）も保護対象なので、公開したいパスは `PUBLIC_PATHS` に明示して足す
+
+---
+
+## デザインルール
+
+このプロジェクトは **instyle.group デザインシステム（フラット）** に準拠する。
+詳細仕様: `~/Workspace/design-system/design-system_flat/design.md`。トークンとクラスは `app/globals.css` に定義済み。
+
+### 必須ルール
+
+**カラー**
+- CSS 変数 `--color-*` を使う（ハードコード禁止）。状態色は `--color-badge-*` / `--color-success|warning|error|info`
+- プロジェクト状態の色とラベルは `lib/status.ts` の `PROJECT_STATUS` から取る（`<Badge status=...>`）
+
+**タイポグラフィ**
+- `Gen Interface JP`（本文・UI）+ `Gen Interface JP Display`（見出し）。数値は `.num`（tabular-nums）
+- Major Third 1.25 / base 14px。最小 11px。見出しは最大 3 階層
+- eyebrow は `.eyebrow`（tracked sans）。明朝は使わない
+
+**コントラスト原則（最重要）**
+- 区切りは背景色の段差（`--color-bg` → `surface` → `surface-2` → `surface-3`）。構造の区切りに `border` を使わない。`box-shadow` も使わない
+- 表は `components/ui/Table`（見出し行 surface-2、偶数行の段差）。表の中の入力欄は行の色に応じて自動で段差が付く
+
+**角丸**: superellipse（`--corner-shape`）と radius トークン（`--r-sm` 〜 `--r-pill`）
+**スペーシング**: 8px グリッド（4, 8, 12, 16, 24, 32, 48, 64, 96）
+**アニメーション**: `150ms` / `250ms`、`cubic-bezier(0.4, 0, 0.2, 1)`
+**ハイライト `--color-highlight`**: 本文中のマーキング（`mark`）専用
+
+### 共通 UI 部品（`components/ui`）
+
+`Button` / `ButtonLink` / `Input` / `Textarea` / `Field` / `Select` / `Card` / `Badge` / `Tabs` / `Table`（`Th` `Td`）/ `Modal` / `EmptyState` / `PageHeader` / `Budoux` / `ActionForm`
+
+- 保存フォームは `ActionForm`（Server Action + `useActionState`、送信後も入力を保持、結果を横に表示）
+- 表の 1 行を 1 フォームにするときは、行の外に `<ActionForm id=...>` を置き、入力に `form={id}` を付ける（`app/admin/tabs/ShokuseiTab.tsx` が例）
+
+## 技術スタック
+
+- Next.js 16.2.4（App Router、`output: standalone`、basePath `/ig-shokusei-hub`、Vercel では空）/ React 19.2.4 / TypeScript
+- Tailwind CSS v4 + CSS 変数（`app/globals.css`）
+- Drizzle ORM 0.36 + `pg`（ConoHa Postgres）
+- `swr`（クライアントの再取得）/ `@dnd-kit/core`（ガント等のドラッグ）/ vitest
+- アイコン: **Phosphor Icons**（`@phosphor-icons/react`。サーバコンポーネントでは `@phosphor-icons/react/dist/ssr`）。lucide は使わない
+- リッチテキスト（BlockNote）は未導入。必要になった段階で入れる
+
+## 日本語改行 — BudouX
+
+説明文・長めの本文は `components/ui/Budoux`（サーバ側で `budoux` が `<wbr>` を入れ、`.budoux` が `word-break: keep-all`）。ボタン・ラベル・数値・表の短いセルには使わない。
+
+## ページタイトルと OGP
+
+`app/layout.tsx` の metadata に `職制ハブ | INSTYLE GROUP` と OGP（`https://app.instyle.group/_shared/static/ogp.jpg`）を設定済み。社内用なので `robots: noindex, nofollow`。各ページは `title` を `<内容> | 職制ハブ` の形で上書きしてよい。
+
+---
+
+## 初回 ConoHa セットアップ（本番前）
+
+`bash ~/Workspace/scripts/bootstrap-conoha-app.sh`（USE_DB=true で DB とユーザーも作る）。その後 `/var/www/_shared/apps/app-ig-shokusei-hub.env` に **`AUTH_MODE=open`** を追記する（無いと PM2 で起動直後に止まり、health check が失敗する）。手順の詳細は [`docs/RESUMING.md`](./docs/RESUMING.md)。
+
+## ロールバック
+
+GitHub Actions 側のヘルスチェック失敗時は自動で前 release に戻る。手動:
+
+```bash
+ssh conoha-deploy
+cd /var/www/app/ig-shokusei-hub/releases && ls -lt
+ln -sfn <previous-sha> ../current.new && mv -T ../current.new ../current
+pm2 reload app-ig-shokusei-hub --update-env
+```

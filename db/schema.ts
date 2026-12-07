@@ -1,0 +1,394 @@
+/**
+ * ig-shokusei-hub のデータモデル（正本: docs/spec.md §2）。
+ * 段階 2（プロジェクト・タスク・議事録）・段階 3（ログ・台帳・PL）の分も含めて全テーブルをここに置く。
+ * 金額 = integer（円）、時間 = numeric(6,1)（Drizzle では string で返る。数値化は lib/pl/queries.ts で行う）。
+ */
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  unique,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+
+// ─── enum ────────────────────────────────────────────────────────────
+
+export const businessTypeEnum = pgEnum("business_type", [
+  "cosme",
+  "food",
+  "apparel",
+  "invest",
+  "other",
+]);
+export const memberRoleEnum = pgEnum("member_role", ["admin", "chief", "lead", "member"]);
+/** プロジェクトのステータス。表示名・色は lib/status.ts が唯一の定義。 */
+export const projectStatusEnum = pgEnum("project_status", [
+  "todo",
+  "waiting",
+  "progress",
+  "ok",
+  "caution",
+  "danger",
+  "archived",
+]);
+export const taskStatusEnum = pgEnum("task_status", ["todo", "doing", "review", "done", "returned"]);
+export const judgementEnum = pgEnum("judgement", ["above", "meet", "below"]);
+export const expenseKindEnum = pgEnum("expense_kind", [
+  "outsource",
+  "tool",
+  "equipment",
+  "media",
+  "other",
+]);
+export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
+
+export type BusinessType = (typeof businessTypeEnum.enumValues)[number];
+export type MemberRole = (typeof memberRoleEnum.enumValues)[number];
+export type ProjectStatus = (typeof projectStatusEnum.enumValues)[number];
+export type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
+export type Judgement = (typeof judgementEnum.enumValues)[number];
+export type ExpenseKind = (typeof expenseKindEnum.enumValues)[number];
+export type ExpenseStatus = (typeof expenseStatusEnum.enumValues)[number];
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+const archivedAt = () => timestamp("archived_at", { withTimezone: true });
+
+// ─── マスタ ──────────────────────────────────────────────────────────
+
+export const periods = pgTable("periods", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(), // '2026H2'
+  label: text("label").notNull(), // '2026 下期'
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  isCurrent: boolean("is_current").notNull().default(false),
+});
+
+export const shokusei = pgTable("shokusei", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("default"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: archivedAt(),
+});
+
+export const shokuseiRates = pgTable(
+  "shokusei_rates",
+  {
+    id: serial("id").primaryKey(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    hourlyRate: integer("hourly_rate").notNull(),
+  },
+  (t) => [
+    unique("shokusei_rates_shokusei_period_uq").on(t.shokuseiId, t.periodId),
+    check("shokusei_rates_rate_nonneg", sql`${t.hourlyRate} >= 0`),
+  ],
+);
+
+export const companies = pgTable("companies", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  businessType: businessTypeEnum("business_type").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: archivedAt(),
+});
+
+export const companyBudgets = pgTable(
+  "company_budgets",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    salesBudget: integer("sales_budget").notNull(),
+  },
+  (t) => [
+    unique("company_budgets_company_period_uq").on(t.companyId, t.periodId),
+    check("company_budgets_nonneg", sql`${t.salesBudget} >= 0`),
+  ],
+);
+
+export const ratios = pgTable(
+  "ratios",
+  {
+    id: serial("id").primaryKey(),
+    businessType: businessTypeEnum("business_type").notNull(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    ratioPct: numeric("ratio_pct", { precision: 5, scale: 2 }).notNull(),
+    mediaPct: numeric("media_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+  },
+  (t) => [
+    unique("ratios_type_shokusei_period_uq").on(t.businessType, t.shokuseiId, t.periodId),
+    check("ratios_range", sql`${t.ratioPct} >= 0 and ${t.ratioPct} <= 100`),
+    check("ratios_media_le_ratio", sql`${t.mediaPct} >= 0 and ${t.mediaPct} <= ${t.ratioPct}`),
+  ],
+);
+
+/** 担当表。月は期の何か月目（1〜6）。 */
+export const assignments = pgTable(
+  "assignments",
+  {
+    id: serial("id").primaryKey(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    startMonth: integer("start_month").notNull().default(1),
+    endMonth: integer("end_month").notNull().default(6),
+  },
+  (t) => [
+    check(
+      "assignments_month_range",
+      sql`${t.startMonth} between 1 and 6 and ${t.endMonth} between 1 and 6 and ${t.startMonth} <= ${t.endMonth}`,
+    ),
+  ],
+);
+
+// ─── メンバー・認証 ───────────────────────────────────────────────────
+
+export const members = pgTable("members", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  email: text("email").unique(),
+  role: memberRoleEnum("role").notNull().default("member"),
+  primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
+  /** 三人組の長（上長）。 */
+  leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),
+  passwordHash: text("password_hash").notNull(),
+  color: text("color").notNull().default("default"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: archivedAt(),
+});
+
+/** 兼務。 */
+export const memberShokusei = pgTable(
+  "member_shokusei",
+  {
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.shokuseiId] })],
+);
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(),
+  memberId: integer("member_id")
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+// ─── プロジェクト・タスク・議事録（段階 2） ───────────────────────────
+
+export const projects = pgTable("projects", {
+  id: serial("id").primaryKey(),
+  shokuseiId: integer("shokusei_id")
+    .notNull()
+    .references(() => shokusei.id),
+  companyId: integer("company_id").references(() => companies.id),
+  name: text("name").notNull(),
+  status: projectStatusEnum("status").notNull().default("todo"),
+  kgi: text("kgi"),
+  kgiMeasureAt: date("kgi_measure_at"),
+  kgiResult: text("kgi_result"),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  url: text("url"),
+  progressNote: text("progress_note"),
+  /** BlockNote のドキュメント（段階 2 で入れる）。 */
+  body: jsonb("body"),
+  isPrivate: boolean("is_private").notNull().default(false),
+  ownerMemberId: integer("owner_member_id").references(() => members.id),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => members.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  archivedAt: archivedAt(),
+}, (t) => [index("projects_shokusei_idx").on(t.shokuseiId)]);
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.memberId] })],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    parentTaskId: integer("parent_task_id").references((): AnyPgColumn => tasks.id, {
+      onDelete: "cascade",
+    }),
+    title: text("title").notNull(),
+    assigneeMemberId: integer("assignee_member_id").references(() => members.id),
+    startDate: date("start_date"),
+    dueDate: date("due_date"),
+    completedAt: date("completed_at"),
+    status: taskStatusEnum("status").notNull().default("todo"),
+    kpi: text("kpi"),
+    estimatedHours: numeric("estimated_hours", { precision: 6, scale: 1 }),
+    judgement: judgementEnum("judgement"),
+    judgementReason: text("judgement_reason"),
+    /** 社内外注の受け手職制。null = 自職制内のタスク。依頼元 = projects.shokusei_id。 */
+    receiverShokuseiId: integer("receiver_shokusei_id").references(() => shokusei.id),
+    /** 合意金額（円）。 */
+    orderAmount: integer("order_amount"),
+    /** 検収日。検収済みで支払い確定。 */
+    acceptedAt: date("accepted_at"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("tasks_project_idx").on(t.projectId),
+    index("tasks_receiver_idx").on(t.receiverShokuseiId),
+    index("tasks_assignee_idx").on(t.assigneeMemberId),
+    check("tasks_order_amount_nonneg", sql`${t.orderAmount} is null or ${t.orderAmount} >= 0`),
+    check("tasks_estimated_nonneg", sql`${t.estimatedHours} is null or ${t.estimatedHours} >= 0`),
+  ],
+);
+
+export const meetings = pgTable("meetings", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").references(() => projects.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  heldAt: timestamp("held_at", { withTimezone: true }).notNull(),
+  attendeeIds: jsonb("attendee_ids").$type<number[]>().notNull().default([]),
+  body: jsonb("body"),
+  createdBy: integer("created_by")
+    .notNull()
+    .references(() => members.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// ─── ログ・支出・計画（段階 3） ───────────────────────────────────────
+
+export const workLogs = pgTable(
+  "work_logs",
+  {
+    id: serial("id").primaryKey(),
+    /** 週の月曜日。 */
+    weekStart: date("week_start").notNull(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id),
+    /** どの職制として書いた時間か（兼務者は行ごとに選ぶ）。人件費はこの職制の単価で数える。 */
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    companyId: integer("company_id").references(() => companies.id),
+    projectId: integer("project_id").references(() => projects.id),
+    taskId: integer("task_id").references(() => tasks.id),
+    hours: numeric("hours", { precision: 6, scale: 1 }).notNull(),
+    description: text("description").notNull(),
+    deliverableUrl: text("deliverable_url"),
+    /** 成果物リンクが無いときの理由（design.md §6：リンク必須、無いときは理由）。URL と同時には入らない。 */
+    noDeliverableReason: text("no_deliverable_reason"),
+    resultNote: text("result_note"),
+    approvedBy: integer("approved_by").references(() => members.id),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("work_logs_member_week_idx").on(t.memberId, t.weekStart),
+    index("work_logs_shokusei_week_idx").on(t.shokuseiId, t.weekStart),
+    check("work_logs_hours_step", sql`${t.hours} > 0 and mod(${t.hours} * 2, 1) = 0`),
+    check("work_logs_week_monday", sql`extract(isodow from ${t.weekStart}) = 1`),
+    check("work_logs_deliverable_xor", sql`${t.deliverableUrl} is null or ${t.noDeliverableReason} is null`),
+  ],
+);
+
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: serial("id").primaryKey(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    companyId: integer("company_id").references(() => companies.id),
+    projectId: integer("project_id").references(() => projects.id),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    kind: expenseKindEnum("kind").notNull(),
+    amount: integer("amount").notNull(),
+    spentOn: date("spent_on").notNull(),
+    status: expenseStatusEnum("status").notNull(),
+    note: text("note"),
+  },
+  (t) => [
+    index("expenses_shokusei_period_idx").on(t.shokuseiId, t.periodId),
+    check("expenses_amount_nonneg", sql`${t.amount} >= 0`),
+  ],
+);
+
+/** 期初に確定した PL 計画（/admin の「計画を確定」）。data の形は lib/pl/pl.ts の PlPlanSnapshot。 */
+export const planSnapshots = pgTable(
+  "plan_snapshots",
+  {
+    id: serial("id").primaryKey(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    data: jsonb("data").notNull(),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("plan_snapshots_shokusei_period_uq").on(t.shokuseiId, t.periodId)],
+);

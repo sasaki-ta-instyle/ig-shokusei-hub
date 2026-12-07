@@ -1,0 +1,52 @@
+/* BlockNote をフラットのトークンに合わせる（色は var(--color-*) だけ。区切りは段差、border・shadow なし）。 */
+.hub-editor {
+  background: var(--color-surface);
+  border-radius: var(--r);
+  padding: 16px 0 24px;
+  min-height: 160px;
+}
+.hub-editor-loading { padding: 24px; }
+.hub-editor-status { padding: 0 24px 8px 54px; min-height: 20px; }
+.hub-editor .bn-container {
+  --bn-font-family: var(--font-sans);
+  --bn-border-radius: var(--r-sm);
+  --bn-border-radius-small: var(--r-sm);
+  --bn-border-radius-medium: var(--r-sm);
+  --bn-border-radius-large: var(--r);
+  --bn-shadow-light: none;
+  --bn-shadow-medium: none;
+  --bn-border: none;
+}
+.hub-editor .bn-container[data-color-scheme] {
+  --bn-colors-editor-text: var(--color-text);
+  --bn-colors-editor-background: var(--color-surface);
+  --bn-colors-menu-text: var(--color-text);
+  --bn-colors-menu-background: var(--color-surface-2);
+  --bn-colors-tooltip-text: var(--color-text-inverse);
+  --bn-colors-tooltip-background: var(--color-text);
+  --bn-colors-hovered-text: var(--color-text);
+  --bn-colors-hovered-background: var(--color-surface-3);
+  --bn-colors-selected-text: var(--color-text-inverse);
+  --bn-colors-selected-background: var(--color-text);
+  --bn-colors-disabled-text: var(--color-text-light);
+  --bn-colors-disabled-background: var(--color-surface);
+  --bn-colors-shadow: transparent;
+  --bn-colors-border: transparent;
+  --bn-colors-side-menu: var(--color-text-light);
+}
+.hub-editor .bn-editor {
+  background: var(--color-surface);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+/* メニュー（スラッシュメニュー・ツールバー）は 1 段明るい面で浮かせる */
+.bn-container .bn-suggestion-menu,
+.bn-container .bn-toolbar,
+.bn-container .bn-side-menu .mantine-Menu-dropdown,
+.mantine-Menu-dropdown,
+.mantine-Popover-dropdown {
+  box-shadow: none !important;
+  border: none !important;
+  background: var(--color-surface-2) !important;
+}
+.hub-editor .bn-inline-content { word-break: normal; overflow-wrap: anywhere; }

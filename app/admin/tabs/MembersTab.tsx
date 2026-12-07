@@ -1,0 +1,149 @@
+"use client";
+/** メンバー（役割・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。 */
+import { useState } from "react";
+import { PencilSimple, UserPlus } from "@phosphor-icons/react";
+import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th } from "@/components/ui";
+import { ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
+import type { MemberRole } from "@/db/schema";
+import { saveMember } from "../actions";
+
+export type MemberRow = {
+  id: number;
+  name: string;
+  email: string | null;
+  role: MemberRole;
+  primaryShokuseiId: number | null;
+  leadMemberId: number | null;
+  sortOrder: number;
+  archived: boolean;
+  extraShokuseiIds: number[];
+};
+
+export function MembersTab({
+  members,
+  shokusei,
+  readOnly,
+}: {
+  members: MemberRow[];
+  shokusei: { id: number; name: string }[];
+  readOnly: boolean;
+}) {
+  const [editing, setEditing] = useState<MemberRow | "new" | null>(null);
+  const nameOfShokusei = (id: number | null) => (id === null ? "—" : (shokusei.find((s) => s.id === id)?.name ?? "—"));
+  const nameOfMember = (id: number | null) => (id === null ? "—" : (members.find((m) => m.id === id)?.name ?? "—"));
+
+  return (
+    <div className="flex flex-col gap-4">
+      {readOnly ? null : (
+        <div>
+          <Button variant="primary" icon={<UserPlus size={16} />} onClick={() => setEditing("new")}>
+            メンバーを追加
+          </Button>
+        </div>
+      )}
+      <Table
+        head={
+          <tr>
+            <Th>名前</Th>
+            <Th>役割</Th>
+            <Th>主な職制</Th>
+            <Th>兼務</Th>
+            <Th>上長</Th>
+            <Th>状態</Th>
+            <Th />
+          </tr>
+        }
+      >
+        {members.map((m) => (
+          <tr key={m.id}>
+            <Td className="font-medium">{m.name}</Td>
+            <Td>{ROLE_LABEL[m.role]}</Td>
+            <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
+            <Td>{m.extraShokuseiIds.length ? m.extraShokuseiIds.map(nameOfShokusei).join("・") : "—"}</Td>
+            <Td>{nameOfMember(m.leadMemberId)}</Td>
+            <Td>{m.archived ? <Badge tone="muted">アーカイブ</Badge> : <Badge tone="success">在籍</Badge>}</Td>
+            <Td>
+              {readOnly ? null : (
+                <Button size="sm" variant="ghost" icon={<PencilSimple size={16} />} onClick={() => setEditing(m)}>
+                  編集
+                </Button>
+              )}
+            </Td>
+          </tr>
+        ))}
+      </Table>
+
+      <Modal
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing === "new" ? "メンバーを追加" : `${editing?.name ?? ""} を編集`}
+      >
+        {editing !== null ? (
+          <MemberForm
+            key={editing === "new" ? "new" : editing.id}
+            member={editing === "new" ? null : editing}
+            members={members}
+            shokusei={shokusei}
+          />
+        ) : null}
+      </Modal>
+    </div>
+  );
+}
+
+function MemberForm({
+  member,
+  members,
+  shokusei,
+}: {
+  member: MemberRow | null;
+  members: MemberRow[];
+  shokusei: { id: number; name: string }[];
+}) {
+  const shokuseiOptions = shokusei.map((s) => ({ value: s.id, label: s.name }));
+  const leadOptions = members.filter((m) => m.id !== member?.id && !m.archived).map((m) => ({ value: m.id, label: m.name }));
+  return (
+    <ActionForm action={saveMember} submitLabel={member ? "保存" : "追加"} className="flex-col !items-stretch">
+      {member ? <input type="hidden" name="id" value={member.id} /> : null}
+      <div className="grid grid-cols-2 gap-4">
+        <Input label="名前" name="name" defaultValue={member?.name ?? ""} required />
+        <Input label="メール（任意）" name="email" type="email" defaultValue={member?.email ?? ""} />
+        <Select label="役割" name="role" defaultValue={member?.role ?? "member"} options={ROLE_OPTIONS} />
+        <Select
+          label="主な職制"
+          name="primaryShokuseiId"
+          defaultValue={member?.primaryShokuseiId ?? ""}
+          placeholder="なし"
+          options={shokuseiOptions}
+        />
+        <Select label="上長（三人組の長）" name="leadMemberId" defaultValue={member?.leadMemberId ?? ""} placeholder="なし" options={leadOptions} />
+        <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={member?.sortOrder ?? (members.length + 1) * 10} required />
+      </div>
+      <fieldset>
+        <legend className="field-label">兼務している職制</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {shokusei.map((s) => (
+            <label key={s.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="extraShokuseiIds" value={s.id} defaultChecked={member?.extraShokuseiIds.includes(s.id)} />
+              {s.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Input
+        label={member ? "パスワード再設定（変えるときだけ入力）" : "初期パスワード"}
+        name="newPassword"
+        type="password"
+        autoComplete="new-password"
+        required={!member}
+        hint="8 文字以上。再設定するとその人のログイン中のセッションは切れます。"
+      />
+      {member ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="archived" defaultChecked={member.archived} />
+          アーカイブ（ログインできなくなる）
+        </label>
+      ) : null}
+    </ActionForm>
+  );
+}
