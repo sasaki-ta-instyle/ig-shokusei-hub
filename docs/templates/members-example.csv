@@ -1,0 +1,4 @@
+﻿name,email,role,is_admin,primary_shokusei,extra_shokusei,lead,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on
+山田,yamada@instyle.group,職制長,0,PR,,,2021-04-01,1990-05-05,ENFP-A,l',2026-04-01,400000,5600000,2026-04-01
+町田,machida@instyle.group,上長,0,PR,EC・FC,山田,2023-10-01,1995-08-20,ISTJ,,,,,
+新しい人,newcomer@instyle.group,メンバー,0,pr,,町田,2026-12-01,,INFJ,,,,,
