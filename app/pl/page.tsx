@@ -1,6 +1,6 @@
 /**
  * 職制 PL（spec §5 `/pl`・design.md §4-5 / §4-6 / §16-1）。
- * 項目・中身・期初（計画）・実績・差、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
+ * 項目・中身・期初（計画）・実績・差、社内オーダーの明細（社内売上・社内外注がどの案件の依頼か）、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
  * 見られるのは pl.view（admin は全職制、ほかは自職制）。職制に属していない人は全職制の要約（/pl/all）へ。
  * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
@@ -16,7 +16,8 @@ import { can } from "@/lib/authz";
 import { withBasePath } from "@/lib/base-path";
 import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatYen } from "@/lib/format";
 import { diff, monthOf, NO_COMPANY, pl } from "@/lib/pl";
-import { getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
+import { getOrderLines, getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
+import { loadProject, refOf } from "@/app/p/_lib/data";
 import { todayIso } from "@/lib/dates";
 import { MonthlyPl, parseMonthlyItem } from "./_components/MonthlyPl";
 import { requireActorPage } from "@/lib/session";
@@ -60,7 +61,7 @@ export default async function PlPage({
     throw err;
   }
   const monthlyItem = parseMonthlyItem(sp.m);
-  const [plan, companies, expenseRows, projects, members, monthly] = await Promise.all([
+  const [plan, companies, expenseRows, projects, members, monthly, orderLines, shokuseiNames] = await Promise.all([
     getPlanSnapshot(shokusei.id, period.id),
     db.select({ id: schema.companies.id, name: schema.companies.name, archivedAt: schema.companies.archivedAt }).from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
     db
@@ -75,7 +76,18 @@ export default async function PlPage({
       .orderBy(asc(schema.projects.sortOrder)),
     db.select({ id: schema.members.id, name: schema.members.name }).from(schema.members),
     getShokuseiMonthly(shokusei.id, period, result),
+    getOrderLines(shokusei.id, period.id),
+    db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei),
   ]);
+  // 明細の案件名は見られるものだけ出す（他職制の非公開プロジェクトの名前を PL から漏らさない）
+  const visibleProjectIds = new Set<number>();
+  for (const pid of new Set(orderLines.map((o) => o.projectId))) {
+    const p = await loadProject(pid);
+    if (p && can(actor, "project.view", refOf(p))) visibleProjectIds.add(pid);
+  }
+  const shokuseiName = (id: number) => shokuseiNames.find((x) => x.id === id)?.name ?? "—";
+  const received = orderLines.filter((o) => o.receiverShokuseiId === shokusei.id);
+  const ordered = orderLines.filter((o) => o.requesterShokuseiId === shokusei.id);
   const companyName = (id: number | typeof NO_COMPANY | null) =>
     id === null || id === NO_COMPANY ? "会社なし" : (companies.find((c) => c.id === id)?.name ?? `会社 ${id}`);
 
@@ -250,6 +262,77 @@ export default async function PlPage({
           />
         ) : (
           <EmptyState title="この期は 6 か月ではないため、月別に分けられません" description="期は上期（4〜9 月）か下期（10〜3 月）の 6 か月で登録してください。" />
+        )}
+      </section>
+
+      {/* ── 社内オーダーの明細 ── */}
+      <section className="mb-12">
+        <div className="mb-4 flex items-baseline gap-3">
+          <h3>社内オーダーの明細</h3>
+          <span className="text-sm text-muted">社内売上・社内外注の中身。検収済みはこの期に検収したもの（実績）、未検収は約束済み</span>
+        </div>
+        {orderLines.length === 0 ? (
+          <EmptyState title="この期の社内オーダーはまだありません" description="プロジェクトのタスクを他の職制に頼む・頼まれると、ここに案件ごとに並びます。" />
+        ) : (
+          <div className="grid gap-6 xl:grid-cols-2">
+            {(
+              [
+                ["受けた（社内売上）", received, "依頼元", (o: (typeof orderLines)[number]) => o.requesterShokuseiId],
+                ["頼んだ（社内外注）", ordered, "受け手", (o: (typeof orderLines)[number]) => o.receiverShokuseiId],
+              ] as const
+            ).map(([label, list, partyLabel, partyOf]) => (
+              <div key={label} className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h4 className="text-sm font-semibold">{label}</h4>
+                  <span className="text-xs text-muted tabular-nums">
+                    検収済み {man(list.filter((o) => o.acceptedAt).reduce((a, o) => a + (o.amount ?? 0), 0))}
+                    {" ・ "}未検収 {man(list.filter((o) => !o.acceptedAt).reduce((a, o) => a + (o.amount ?? 0), 0))}
+                  </span>
+                </div>
+                {list.length === 0 ? (
+                  <p className="text-sm text-muted">ありません</p>
+                ) : (
+                  <Table
+                    head={
+                      <tr>
+                        <Th>{partyLabel}</Th>
+                        <Th>案件・タスク</Th>
+                        <Th num>金額</Th>
+                        <Th>検収</Th>
+                      </tr>
+                    }
+                  >
+                    {list.map((o) => (
+                      <tr key={o.taskId}>
+                        <Td className="whitespace-nowrap">
+                          {shokuseiName(partyOf(o))}
+                          {o.isReorder ? <div className="text-xs text-muted">再依頼</div> : null}
+                        </Td>
+                        <Td>
+                          {visibleProjectIds.has(o.projectId) ? (
+                            <Link href={`/p/${o.projectId}`} className="underline underline-offset-4">
+                              {o.projectName}
+                            </Link>
+                          ) : (
+                            <span className="text-muted">（見られない案件）</span>
+                          )}
+                          {visibleProjectIds.has(o.projectId) ? <div className="text-xs text-muted">{o.title}</div> : null}
+                        </Td>
+                        <Td num>{o.amount !== null ? man(o.amount) : "未定"}</Td>
+                        <Td className="whitespace-nowrap">
+                          {o.acceptedAt ? (
+                            <Badge tone="success">{formatDate(o.acceptedAt)}</Badge>
+                          ) : (
+                            <Badge tone="warning">未検収</Badge>
+                          )}
+                        </Td>
+                      </tr>
+                    ))}
+                  </Table>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </section>
 

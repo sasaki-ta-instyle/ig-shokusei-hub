@@ -7,6 +7,7 @@
  */
 import "server-only";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db/client";
 import { mondayOf, todayIso } from "@/lib/dates";
 import { buildLedger, sameKindComparison, type Ledger, type LedgerTaskIn } from "./ledger";
@@ -17,6 +18,15 @@ import { halfOf, periodMonths, shiftMonth } from "./months";
 import { parsePlanSnapshot } from "./plan";
 import { computeShokuseiPl, pl, type CompanyPl, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 import type { CompanyIn, TaskIn } from "./types";
+
+/**
+ * 再依頼の親タスク（tasks の別名）。依頼元を出すクエリは
+ * `.leftJoin(parentTasks, eq(parentTasks.id, schema.tasks.parentTaskId))` を足して requesterShokuseiSql を使う。
+ */
+export const parentTasks = alias(schema.tasks, "parent_task");
+
+/** 依頼元の職制（lib/pl/orders.ts の requesterOf と同じ式）：親の受け手、無ければプロジェクトの職制。projects と parentTasks の join が要る。 */
+export const requesterShokuseiSql = sql<number>`coalesce(${parentTasks.receiverShokuseiId}, ${schema.projects.shokuseiId})`.mapWith(Number);
 
 /** 承認済みのログだけ（実績に入る）。 */
 const approvedLog = isNotNull(schema.workLogs.approvedAt);
@@ -94,7 +104,7 @@ export async function loadShokuseiPlInput(
     db
       .select({
         id: schema.tasks.id,
-        requesterShokuseiId: schema.projects.shokuseiId,
+        requesterShokuseiId: requesterShokuseiSql,
         receiverShokuseiId: schema.tasks.receiverShokuseiId,
         companyId: schema.projects.companyId,
         orderAmount: schema.tasks.orderAmount,
@@ -104,9 +114,10 @@ export async function loadShokuseiPlInput(
       })
       .from(schema.tasks)
       .innerJoin(schema.projects, eq(schema.projects.id, schema.tasks.projectId))
+      .leftJoin(parentTasks, eq(parentTasks.id, schema.tasks.parentTaskId))
       .where(
         and(
-          or(eq(schema.projects.shokuseiId, shokuseiId), eq(schema.tasks.receiverShokuseiId, shokuseiId)),
+          or(sql`${requesterShokuseiSql} = ${shokuseiId}`, eq(schema.tasks.receiverShokuseiId, shokuseiId)),
           or(
             and(gte(schema.tasks.acceptedAt, period.startDate), lte(schema.tasks.acceptedAt, period.endDate)),
             isNull(schema.tasks.acceptedAt),
@@ -445,4 +456,62 @@ export async function getCompanyPls(
     out.push({ shokuseiId: s.id, pl: result.byCompany.find((c) => c.companyId === companyId) ?? null });
   }
   return out;
+}
+
+/** PL の社内売上・社内外注の明細 1 行（このオーダーがどの案件の、誰から誰への依頼か）。 */
+export type OrderLine = {
+  taskId: number;
+  title: string;
+  projectId: number;
+  projectName: string;
+  companyId: number | null;
+  requesterShokuseiId: number;
+  receiverShokuseiId: number;
+  /** 受けたオーダーの一部を頼み直したもの（2 次受けからの再依頼など）。 */
+  isReorder: boolean;
+  amount: number | null;
+  acceptedAt: string | null;
+  dueDate: string | null;
+};
+
+/**
+ * 職制×期の社内オーダー（受けた・頼んだ）。検収済みは検収日が期内のもの（PL の実績）、
+ * 未検収は中止していないもの（財布の約束済み）。金額の合計は computeShokuseiPl と同じ範囲になる。
+ */
+export async function getOrderLines(shokuseiId: number, periodId: number): Promise<OrderLine[]> {
+  const period = await getPeriod(periodId);
+  const rows = await db
+    .select({
+      taskId: schema.tasks.id,
+      title: schema.tasks.title,
+      projectId: schema.projects.id,
+      projectName: schema.projects.name,
+      companyId: schema.projects.companyId,
+      requesterShokuseiId: requesterShokuseiSql,
+      receiverShokuseiId: schema.tasks.receiverShokuseiId,
+      parentTaskId: schema.tasks.parentTaskId,
+      amount: schema.tasks.orderAmount,
+      acceptedAt: schema.tasks.acceptedAt,
+      dueDate: schema.tasks.dueDate,
+    })
+    .from(schema.tasks)
+    .innerJoin(schema.projects, eq(schema.projects.id, schema.tasks.projectId))
+    .leftJoin(parentTasks, eq(parentTasks.id, schema.tasks.parentTaskId))
+    .where(
+      and(
+        isNotNull(schema.tasks.receiverShokuseiId),
+        sql`${schema.tasks.receiverShokuseiId} <> ${requesterShokuseiSql}`,
+        or(sql`${requesterShokuseiSql} = ${shokuseiId}`, eq(schema.tasks.receiverShokuseiId, shokuseiId)),
+        or(
+          and(gte(schema.tasks.acceptedAt, period.startDate), lte(schema.tasks.acceptedAt, period.endDate)),
+          and(isNull(schema.tasks.acceptedAt), sql`${schema.tasks.status} <> 'canceled'`),
+        ),
+      ),
+    )
+    .orderBy(asc(schema.tasks.acceptedAt), asc(schema.tasks.dueDate), asc(schema.tasks.id));
+  return rows.map(({ parentTaskId, receiverShokuseiId, ...r }) => ({
+    ...r,
+    receiverShokuseiId: receiverShokuseiId!,
+    isReorder: parentTaskId !== null,
+  }));
 }

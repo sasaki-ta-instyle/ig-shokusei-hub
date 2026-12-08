@@ -5,7 +5,19 @@
 export * from "./types";
 export { cost, sum } from "./cost";
 export { shokuseiBudget, PERIOD_MONTHS, type ShokuseiBudget, type CompanyBudget } from "./budget";
-export { internalSales, internalOrders, internalOrdersCommitted, isInternalOrder } from "./orders";
+export {
+  internalSales,
+  internalOrders,
+  internalOrdersCommitted,
+  isInternalOrder,
+  requesterOf,
+  tierLabel,
+  projectOrderFlow,
+  type FlowTaskIn,
+  type FlowEdge,
+  type FlowParty,
+  type ProjectOrderFlow,
+} from "./orders";
 export { laborCost, logHours, remainingWeeks, recentWeeklyAverageHours, laborCommitted } from "./labor";
 export { externalSpend, type ExternalSpend } from "./expenses";
 export { wallet, type Wallet, type WalletBreakdown } from "./wallet";

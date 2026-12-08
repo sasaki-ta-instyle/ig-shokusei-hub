@@ -3,15 +3,16 @@
  * 閲覧の可否は必ず can(actor, "project.view", …) で絞ってから返す（非公開を一覧・ガント・カレンダーに漏らさない）。
  */
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { can, type Actor, type ProjectRef } from "@/lib/authz";
 import type { ProjectStatus } from "@/lib/status";
 import type { RateLookup } from "@/lib/pl";
+import { parentTasks, requesterShokuseiSql } from "@/lib/pl/queries";
 
 export type ProjectRow = typeof schema.projects.$inferSelect;
 export type TaskRow = typeof schema.tasks.$inferSelect;
-export type ProjectWithMembers = ProjectRow & { memberIds: number[]; taskAssigneeIds: number[] };
+export type ProjectWithMembers = ProjectRow & { memberIds: number[]; taskAssigneeIds: number[]; orderReceiverShokuseiIds: number[] };
 
 export type MemberLite = { id: number; name: string; role: (typeof schema.members.$inferSelect)["role"]; shokuseiIds: number[]; leadMemberId: number | null };
 export type ShokuseiLite = { id: number; code: string; name: string };
@@ -22,8 +23,15 @@ export function refOf(p: {
   isPrivate: boolean;
   memberIds: readonly number[];
   taskAssigneeIds: readonly number[];
+  orderReceiverShokuseiIds: readonly number[];
 }): ProjectRef {
-  return { shokuseiId: p.shokuseiId, isPrivate: p.isPrivate, memberIds: p.memberIds, taskAssigneeIds: p.taskAssigneeIds };
+  return {
+    shokuseiId: p.shokuseiId,
+    isPrivate: p.isPrivate,
+    memberIds: p.memberIds,
+    taskAssigneeIds: p.taskAssigneeIds,
+    orderReceiverShokuseiIds: p.orderReceiverShokuseiIds,
+  };
 }
 
 /** アーカイブしていない職制・会社・メンバー（メンバーは職制＝主＋兼務つき）。 */
@@ -79,29 +87,43 @@ async function attachMembers(rows: ProjectRow[]): Promise<ProjectWithMembers[]> 
       ),
     );
   const ids = rows.map((r) => r.id);
-  const assignees = await loadTaskAssignees(ids);
+  const { assignees, receivers } = await loadTaskRefs(ids);
   return rows.map((r) => ({
     ...r,
     memberIds: pm.filter((x) => x.projectId === r.id).map((x) => x.memberId),
     taskAssigneeIds: assignees.get(r.id) ?? [],
+    orderReceiverShokuseiIds: (receivers.get(r.id) ?? []).filter((sid) => sid !== r.shokuseiId),
   }));
 }
 
-/** プロジェクトごとのタスク担当者 id（重複なし）。権限の判定（ProjectRef.taskAssigneeIds）に使う。 */
-export async function loadTaskAssignees(projectIds: readonly number[]): Promise<Map<number, number[]>> {
-  const out = new Map<number, number[]>();
-  if (projectIds.length === 0) return out;
+/**
+ * プロジェクトごとのタスク担当者 id と、オーダーの受け手職制 id（どちらも重複なし）。
+ * 権限の判定（ProjectRef.taskAssigneeIds / orderReceiverShokuseiIds）に使う。中止したオーダーの受け手も含める（経緯を見られるように）。
+ */
+export async function loadTaskRefs(
+  projectIds: readonly number[],
+): Promise<{ assignees: Map<number, number[]>; receivers: Map<number, number[]> }> {
+  const assignees = new Map<number, number[]>();
+  const receivers = new Map<number, number[]>();
+  if (projectIds.length === 0) return { assignees, receivers };
   const rows = await db
-    .selectDistinct({ projectId: schema.tasks.projectId, memberId: schema.tasks.assigneeMemberId })
+    .select({
+      projectId: schema.tasks.projectId,
+      memberId: schema.tasks.assigneeMemberId,
+      receiverShokuseiId: schema.tasks.receiverShokuseiId,
+    })
     .from(schema.tasks)
-    .where(and(inArray(schema.tasks.projectId, [...projectIds]), isNotNull(schema.tasks.assigneeMemberId)));
+    .where(inArray(schema.tasks.projectId, [...projectIds]));
+  const push = (m: Map<number, number[]>, k: number, v: number) => {
+    const l = m.get(k);
+    if (!l) m.set(k, [v]);
+    else if (!l.includes(v)) l.push(v);
+  };
   for (const r of rows) {
-    if (r.memberId === null) continue;
-    const l = out.get(r.projectId);
-    if (l) l.push(r.memberId);
-    else out.set(r.projectId, [r.memberId]);
+    if (r.memberId !== null) push(assignees, r.projectId, r.memberId);
+    if (r.receiverShokuseiId !== null) push(receivers, r.projectId, r.receiverShokuseiId);
   }
-  return out;
+  return { assignees, receivers };
 }
 
 /** 1 件（見られるかは呼ぶ側で can を通す）。無ければ null。 */
@@ -206,15 +228,19 @@ export async function loadMeetings(projectIds: readonly number[]) {
     .orderBy(asc(schema.meetings.heldAt));
 }
 
-/** 受けたオーダー：受け手がこの職制で、依頼元（プロジェクトの職制）が別の職制のタスク。見られるプロジェクトのものだけ。 */
+/**
+ * 受けたオーダー：受け手がこの職制で、依頼元が別の職制のタスク。見られるプロジェクトのものだけ。
+ * 依頼元はプロジェクトの職制、再依頼なら親タスクの受け手（requesterShokuseiId）。
+ */
 export async function loadReceivedOrders(actor: Actor, shokuseiId: number) {
   const rows = await db
-    .select({ task: schema.tasks, project: schema.projects })
+    .select({ task: schema.tasks, project: schema.projects, requesterShokuseiId: requesterShokuseiSql })
     .from(schema.tasks)
     .innerJoin(schema.projects, eq(schema.projects.id, schema.tasks.projectId))
+    .leftJoin(parentTasks, eq(parentTasks.id, schema.tasks.parentTaskId))
     .where(eq(schema.tasks.receiverShokuseiId, shokuseiId))
     .orderBy(asc(schema.tasks.dueDate), asc(schema.tasks.id));
-  const others = rows.filter((r) => r.project.shokuseiId !== shokuseiId);
+  const others = rows.filter((r) => r.requesterShokuseiId !== shokuseiId);
   const projects = await attachMembers([...new Map(others.map((r) => [r.project.id, r.project])).values()]);
   const visible = new Set(projects.filter((p) => can(actor, "project.view", refOf(p))).map((p) => p.id));
   return others.filter((r) => visible.has(r.project.id));

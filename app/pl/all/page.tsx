@@ -5,14 +5,14 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, eq, gte, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { ArrowRight, Wallet as WalletIcon } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
 import { Badge, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { assertCan, can } from "@/lib/authz";
 import { formatDiffMan, formatManAuto } from "@/lib/format";
 import { diff, planResult } from "@/lib/pl";
-import { getShokuseiPl } from "@/lib/pl/queries";
+import { getShokuseiPl, parentTasks, requesterShokuseiSql } from "@/lib/pl/queries";
 import { requireActorPage } from "@/lib/session";
 import { getPlanSnapshot } from "../_lib/context";
 import { parseIdParam } from "@/app/ledger/_lib/context";
@@ -75,17 +75,18 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
   // 職制どうしの依頼の流れ：依頼元 → 受け手ごとの合計（検収済みはこの期に検収したもの、約束済みは未検収で中止していないもの）
   const orders = await db
     .select({
-      requester: schema.projects.shokuseiId,
+      requester: requesterShokuseiSql,
       receiver: schema.tasks.receiverShokuseiId,
       amount: schema.tasks.orderAmount,
       acceptedAt: schema.tasks.acceptedAt,
     })
     .from(schema.tasks)
     .innerJoin(schema.projects, eq(schema.projects.id, schema.tasks.projectId))
+    .leftJoin(parentTasks, eq(parentTasks.id, schema.tasks.parentTaskId))
     .where(
       and(
         isNotNull(schema.tasks.receiverShokuseiId),
-        ne(schema.tasks.receiverShokuseiId, schema.projects.shokuseiId),
+        sql`${schema.tasks.receiverShokuseiId} <> ${requesterShokuseiSql}`,
         or(
           and(gte(schema.tasks.acceptedAt, period.startDate), lte(schema.tasks.acceptedAt, period.endDate)),
           and(isNull(schema.tasks.acceptedAt), ne(schema.tasks.status, "canceled")),

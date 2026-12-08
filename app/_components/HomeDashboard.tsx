@@ -110,7 +110,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
   const orderNoteByTask = new Map(
     orders
       .filter((o) => o.task.assigneeMemberId === subjectId)
-      .map((o) => [o.task.id, `${shokuseiName.get(o.project.shokuseiId) ?? "—"}からのオーダー・${o.task.orderAmount !== null ? man(o.task.orderAmount) : "金額未定"}`]),
+      .map((o) => [o.task.id, `${shokuseiName.get(o.requesterShokuseiId) ?? "—"}からのオーダー・${o.task.orderAmount !== null ? man(o.task.orderAmount) : "金額未定"}`]),
   );
   const unassignedOrders = orders.filter((o) => o.task.assigneeMemberId === null);
 
@@ -363,9 +363,9 @@ function ReceivedOrders({ orders, today, shokuseiName }: { orders: MyReceivedOrd
           </tr>
         }
       >
-        {orders.map(({ task: t, project: p }) => (
+        {orders.map(({ task: t, project: p, requesterShokuseiId }) => (
           <tr key={t.id}>
-            <Td className="whitespace-nowrap">{shokuseiName(p.shokuseiId)}</Td>
+            <Td className="whitespace-nowrap">{shokuseiName(requesterShokuseiId)}</Td>
             <Td>{t.title}</Td>
             <Td>
               <Link href={`/p/${p.id}`}>{p.name}</Link>

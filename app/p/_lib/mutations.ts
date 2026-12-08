@@ -3,16 +3,17 @@
  * どの関数も、先頭で対象を読み → assertCan（拒否 403）→ 入力検証（lib/validate、未知の値は拒否）→ 保存、の順。
  */
 import "server-only";
-import { and, asc, eq, isNull, max, ne, sql } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { and, asc, eq, isNull, max, sql } from "drizzle-orm";
+import { forbidden, notFound } from "next/navigation";
 import { db, schema } from "@/db/client";
-import { assertCan, can, type Actor } from "@/lib/authz";
+import { assertCan, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { PROJECT_STATUSES } from "@/lib/status";
 import { taskStatusEnum, judgementEnum } from "@/db/schema";
 import * as v from "@/lib/validate";
 import { assertActiveMembers, assertKnownKeys, blockNoteBody, idArray, optionalDate, optionalUrl } from "./api";
 import { loadProject, refOf, type ProjectWithMembers } from "./data";
+import { taskPerms, taskRequester } from "./task-perms";
 
 const TASK_STATUSES = taskStatusEnum.enumValues;
 const JUDGEMENTS = judgementEnum.enumValues;
@@ -23,11 +24,22 @@ async function projectOr404(id: number): Promise<ProjectWithMembers> {
   return p;
 }
 
+/** タスクと、そのプロジェクト・再依頼の親タスク（あれば）。権限は task-perms.ts の taskPerms で出す。 */
 async function taskOr404(id: number) {
   const [row] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, id)).limit(1);
   if (!row) notFound();
   const project = await projectOr404(row.projectId);
-  return { task: row, project };
+  let parent: typeof row | null = null;
+  if (row.parentTaskId !== null) {
+    [parent] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, row.parentTaskId)).limit(1);
+    if (!parent) throw new Error(`task ${id}: parent ${row.parentTaskId} not found`);
+  }
+  return { task: row, project, parent, requester: taskRequester(refOf(project), parent) };
+}
+
+async function hasReorders(taskId: number): Promise<boolean> {
+  const [c] = await db.select({ id: schema.tasks.id }).from(schema.tasks).where(eq(schema.tasks.parentTaskId, taskId)).limit(1);
+  return c !== undefined;
 }
 
 async function assertActiveShokusei(id: number) {
@@ -126,7 +138,13 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
       const [clash] = await db
         .select({ id: schema.tasks.id })
         .from(schema.tasks)
-        .where(and(eq(schema.tasks.projectId, projectId), eq(schema.tasks.receiverShokuseiId, shokuseiId)))
+        .where(
+          and(
+            eq(schema.tasks.projectId, projectId),
+            isNull(schema.tasks.parentTaskId),
+            eq(schema.tasks.receiverShokuseiId, shokuseiId),
+          ),
+        )
         .limit(1);
       if (clash) throw new v.ValidationError("移す先の職制に頼んでいるタスクがあります。先に依頼を取り消してください");
     }
@@ -236,7 +254,7 @@ export async function reorderTasks(actor: Actor, projectId: number, src: Record<
   const existing = await db
     .select({ id: schema.tasks.id })
     .from(schema.tasks)
-    .where(eq(schema.tasks.projectId, projectId))
+    .where(and(eq(schema.tasks.projectId, projectId), isNull(schema.tasks.parentTaskId)))
     .orderBy(asc(schema.tasks.sortOrder));
   const known = new Set(existing.map((t) => t.id));
   if (ids.length !== known.size || ids.some((id) => !known.has(id))) {
@@ -266,16 +284,13 @@ const TASK_KEYS = new Set([
 const RECEIVED_TASK_KEYS = new Set(["assigneeMemberId", "startDate", "dueDate", "status", "estimatedHours"]);
 
 export async function patchTask(actor: Actor, taskId: number, src: Record<string, unknown>) {
-  const { task, project } = await taskOr404(taskId);
-  if (can(actor, "project.editContent", refOf(project))) {
+  const { task, project, parent } = await taskOr404(taskId);
+  const perms = taskPerms(actor, refOf(project), task, parent);
+  if (perms.own) {
     assertKnownKeys(src, TASK_KEYS);
   } else {
     // 受けたオーダーの受け手は、進行（担当・期間・状態・見込み時間）だけ更新できる
-    if (task.receiverShokuseiId === null) assertCan(actor, "project.editContent", refOf(project));
-    assertCan(actor, "task.workReceived", {
-      receiverShokuseiId: task.receiverShokuseiId!,
-      assigneeMemberId: task.assigneeMemberId,
-    });
+    if (!perms.work) forbidden();
     assertKnownKeys(src, RECEIVED_TASK_KEYS);
   }
   const has = (k: string) => Object.hasOwn(src, k);
@@ -299,8 +314,8 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   if (has("status")) {
     const status = v.oneOf(src, "status", "状態", TASK_STATUSES);
     // 中止は依頼元の判断（受けたオーダーの受け手は中止にできない。金額の約束が消えるため）
-    if (status === "canceled" && task.status !== "canceled" && !can(actor, "project.editContent", refOf(project))) {
-      throw new v.ValidationError("中止にできるのは依頼元のプロジェクトを編集できる人だけです");
+    if (status === "canceled" && task.status !== "canceled" && !perms.own) {
+      throw new v.ValidationError("中止にできるのは依頼元だけです");
     }
     if (status === "canceled" && task.acceptedAt) throw new v.ValidationError("検収済みのタスクは中止にできません");
     set.status = status;
@@ -325,9 +340,10 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
 }
 
 export async function deleteTask(actor: Actor, taskId: number) {
-  const { task, project } = await taskOr404(taskId);
-  assertCan(actor, "project.editContent", refOf(project));
+  const { task, project, parent } = await taskOr404(taskId);
+  if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
   if (task.acceptedAt) throw new v.ValidationError("検収済みのタスクは消せません");
+  if (await hasReorders(taskId)) throw new v.ValidationError("受け手が別の職制に再依頼しています。先に再依頼を消してもらってください");
   const [log] = await db.select({ id: schema.workLogs.id }).from(schema.workLogs).where(eq(schema.workLogs.taskId, taskId)).limit(1);
   if (log) throw new v.ValidationError("このタスクにはログがあるため消せません（状態を変えてください）");
   await db.delete(schema.tasks).where(eq(schema.tasks.id, taskId));
@@ -350,12 +366,15 @@ async function assertMemberInShokusei(memberId: number, shokuseiId: number) {
 
 /** 他の職制に頼む（受け手職制・担当・合意金額）。検収済みは変えられない。 */
 export async function setTaskOrder(actor: Actor, taskId: number, src: Record<string, unknown>) {
-  const { task, project } = await taskOr404(taskId);
-  assertCan(actor, "project.editContent", refOf(project));
+  const { task, project, parent, requester } = await taskOr404(taskId);
+  if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
   assertKnownKeys(src, new Set(["receiverShokuseiId", "assigneeMemberId", "orderAmount"]));
   if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は変えられません");
   const receiverShokuseiId = v.id(src, "receiverShokuseiId", "受け手の職制");
-  if (receiverShokuseiId === project.shokuseiId) throw new v.ValidationError("受け手は依頼元（このプロジェクトの職制）と別の職制にしてください");
+  if (receiverShokuseiId === requester) throw new v.ValidationError("受け手は依頼元と別の職制にしてください");
+  if (receiverShokuseiId !== task.receiverShokuseiId && (await hasReorders(taskId))) {
+    throw new v.ValidationError("受け手が別の職制に再依頼しているため、受け手は変えられません");
+  }
   await assertActiveShokusei(receiverShokuseiId);
   const assigneeMemberId = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
   if (assigneeMemberId !== null) {
@@ -372,9 +391,11 @@ export async function setTaskOrder(actor: Actor, taskId: number, src: Record<str
 
 /** 依頼を取り消す（自職制内のタスクに戻す）。担当は依頼元のメンバーでなくなるので外す。 */
 export async function cancelTaskOrder(actor: Actor, taskId: number) {
-  const { task, project } = await taskOr404(taskId);
-  assertCan(actor, "project.editContent", refOf(project));
+  const { task, project, parent } = await taskOr404(taskId);
+  if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
   if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は取り消せません");
+  if (parent) throw new v.ValidationError("再依頼は取り消しではなく、行ごと消してください");
+  if (await hasReorders(taskId)) throw new v.ValidationError("受け手が別の職制に再依頼しています。先に再依頼を消してもらってください");
   await db
     .update(schema.tasks)
     .set({ receiverShokuseiId: null, orderAmount: null, assigneeMemberId: null, updatedAt: new Date() })
@@ -384,8 +405,8 @@ export async function cancelTaskOrder(actor: Actor, taskId: number) {
 
 /** 検収（依頼元職制の権限者）。accepted = false で取り消し。 */
 export async function acceptTask(actor: Actor, taskId: number, accepted: boolean) {
-  const { task, project } = await taskOr404(taskId);
-  assertCan(actor, "task.accept", { requesterShokuseiId: project.shokuseiId });
+  const { task, project, requester } = await taskOr404(taskId);
+  assertCan(actor, "task.accept", { requesterShokuseiId: requester });
   assertCan(actor, "project.view", refOf(project));
   if (task.receiverShokuseiId === null) throw new v.ValidationError("他の職制に頼んだタスクだけ検収できます");
   if (accepted && task.orderAmount === null) throw new v.ValidationError("合意金額を入れてから検収してください");
@@ -395,6 +416,44 @@ export async function acceptTask(actor: Actor, taskId: number, accepted: boolean
     .set({ acceptedAt: accepted ? todayIso() : null, updatedAt: new Date() })
     .where(eq(schema.tasks.id, taskId));
   return { ok: true };
+}
+
+/**
+ * 再依頼：受けたオーダーの一部を別の職制に頼む（2 次受けが 3 次受けに頼む など）。
+ * 親タスクの子として作り、依頼元 = 親の受け手。検収すると親の受け手の社内外注・この受け手の社内売上になる。
+ */
+export async function createReorder(actor: Actor, parentTaskId: number, src: Record<string, unknown>) {
+  const { task: parent, project, parent: grand } = await taskOr404(parentTaskId);
+  if (!taskPerms(actor, refOf(project), parent, grand).reorder) forbidden();
+  assertCan(actor, "project.view", refOf(project));
+  if (parent.receiverShokuseiId === null) throw new v.ValidationError("他の職制から受けたタスクだけ再依頼できます");
+  assertKnownKeys(src, new Set(["title", "receiverShokuseiId", "assigneeMemberId", "orderAmount", "dueDate"]));
+  const title = v.text(src, "title", "タイトル", { max: 200 });
+  const receiverShokuseiId = v.id(src, "receiverShokuseiId", "受け手の職制");
+  if (receiverShokuseiId === parent.receiverShokuseiId) throw new v.ValidationError("受け手は依頼元（受けた職制）と別の職制にしてください");
+  await assertActiveShokusei(receiverShokuseiId);
+  const assigneeMemberId = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
+  if (assigneeMemberId !== null) {
+    await assertActiveMembers([assigneeMemberId]);
+    await assertMemberInShokusei(assigneeMemberId, receiverShokuseiId);
+  }
+  const orderAmount = v.int(src, "orderAmount", "合意金額", { min: 0, max: 2_000_000_000 });
+  const dueDate = optionalDate(src, "dueDate", "締め切り");
+  const [row] = await db
+    .insert(schema.tasks)
+    .values({
+      projectId: parent.projectId,
+      parentTaskId: parent.id,
+      title,
+      receiverShokuseiId,
+      assigneeMemberId,
+      orderAmount,
+      dueDate,
+      sortOrder: parent.sortOrder,
+    })
+    .returning({ id: schema.tasks.id });
+  await db.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, parent.projectId));
+  return { ok: true, id: row.id };
 }
 
 // ─── 議事録 ───────────────────────────────────────────────────────────
@@ -470,12 +529,4 @@ export async function createTasksFromMeeting(actor: Actor, meetingId: number, sr
   return { ok: true, ids, projectId: project.id };
 }
 
-/** 依頼元の職制以外で、タスクの受け手になれる職制（アーカイブ除く）。画面の選択肢用。 */
-export async function receiverOptions(projectShokuseiId: number) {
-  return db
-    .select({ id: schema.shokusei.id, name: schema.shokusei.name })
-    .from(schema.shokusei)
-    .where(and(isNull(schema.shokusei.archivedAt), ne(schema.shokusei.id, projectShokuseiId)))
-    .orderBy(asc(schema.shokusei.sortOrder));
-}
 

@@ -37,6 +37,8 @@ export type ProjectRef = {
   memberIds: readonly number[];
   /** このプロジェクトのタスクの担当者 id（受けたオーダーの担当など）。member でも閲覧はできる（ログを付けるため）。 */
   taskAssigneeIds: readonly number[];
+  /** このプロジェクトで他職制から仕事を受けている職制（再依頼の受け手も含む）。受け手の職制長・上長は閲覧できる（オーダーを回すため）。 */
+  orderReceiverShokuseiIds: readonly number[];
 };
 
 /** 台帳・ログ承認で「誰の分か」を表す最小の形。 */
@@ -79,11 +81,12 @@ export type Resources = {
   "pl.confirmPlan": { shokuseiId: number };
   /** 社外支出の登録。 */
   "expense.create": { shokuseiId: number };
-  /** タスクの検収（accepted_at）。依頼元職制 = タスクが属するプロジェクトの職制。 */
+  /** タスクの検収（accepted_at）。依頼元職制 = プロジェクトの職制（再依頼は親タスクの受け手。lib/pl/orders.ts の requesterOf）。 */
   "task.accept": { requesterShokuseiId: number };
   /**
    * 受けたオーダー（他職制のプロジェクトにある、受け手が自職制のタスク）の進行を更新する
    * （担当・期間・状態・見込み時間）。中身（タイトル・KPI・判定）と金額・検収は依頼元が持つ。
+   * 受けたオーダーの一部を別の職制に頼み直す（再依頼）のも、再依頼の中身・金額を持つのもこの人たち（再依頼の依頼元になる）。
    */
   "task.workReceived": { receiverShokuseiId: number; assigneeMemberId: number | null };
   /** タレントの基本情報（名前・職制・入社日・現グレード）。対象メンバー。 */
@@ -180,8 +183,13 @@ export const RULES: { [A in Action]: Rule<A> } = {
         return true;
       case "chief":
       case "lead":
-        // 自職制のプロジェクトは非公開も含めて全部。他職制はアサイン（参加・タスク担当）されたものだけ
-        return inOwnShokusei(a, r.shokuseiId) || isParticipant(a, r) || isTaskAssignee(a, r);
+        // 自職制のプロジェクトは非公開も含めて全部。他職制はアサイン（参加・タスク担当）されたものと、自職制がオーダーを受けているもの
+        return (
+          inOwnShokusei(a, r.shokuseiId) ||
+          isParticipant(a, r) ||
+          isTaskAssignee(a, r) ||
+          r.orderReceiverShokuseiIds.some((id) => inOwnShokusei(a, id))
+        );
       case "member":
         // メンバーは「アサインされたプロジェクト（＝編集できる）」と「在籍する職制の公開プロジェクト（閲覧だけ）」だけ。
         // タスクの担当になっているプロジェクトも閲覧はできる（他職制から受けたオーダーにログを付けるため）

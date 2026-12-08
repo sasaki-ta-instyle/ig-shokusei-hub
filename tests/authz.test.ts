@@ -25,11 +25,11 @@ const chief = actor("chief");
 const lead = actor("lead");
 const member = actor("member");
 
-const ownPublic: ProjectRef = { shokuseiId: PR, isPrivate: false, memberIds: [], taskAssigneeIds: [] };
-const otherPublic: ProjectRef = { shokuseiId: CR, isPrivate: false, memberIds: [], taskAssigneeIds: [] };
-const otherPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [], taskAssigneeIds: [] };
-const ownPrivate: ProjectRef = { shokuseiId: PR, isPrivate: true, memberIds: [], taskAssigneeIds: [] };
-const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [10], taskAssigneeIds: [] };
+const ownPublic: ProjectRef = { shokuseiId: PR, isPrivate: false, memberIds: [], taskAssigneeIds: [], orderReceiverShokuseiIds: [] };
+const otherPublic: ProjectRef = { shokuseiId: CR, isPrivate: false, memberIds: [], taskAssigneeIds: [], orderReceiverShokuseiIds: [] };
+const otherPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [], taskAssigneeIds: [], orderReceiverShokuseiIds: [] };
+const ownPrivate: ProjectRef = { shokuseiId: PR, isPrivate: true, memberIds: [], taskAssigneeIds: [], orderReceiverShokuseiIds: [] };
+const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [10], taskAssigneeIds: [], orderReceiverShokuseiIds: [] };
 
 describe("authz", () => {
   it("RULES は Action を網羅している", () => {

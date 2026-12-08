@@ -285,7 +285,7 @@ async function OrdersTab({
   const rows = sortRows(
     await loadReceivedOrders(actor, shokuseiId),
     {
-      requester: (r) => rank(masters.shokusei, r.project.shokuseiId),
+      requester: (r) => rank(masters.shokusei, r.requesterShokuseiId),
       company: (r) => rank(masters.companies, r.project.companyId),
       project: (r) => r.project.name,
       task: (r) => r.task.title,
@@ -318,9 +318,12 @@ async function OrdersTab({
         </tr>
       }
     >
-      {rows.map(({ task: t, project: p }) => (
+      {rows.map(({ task: t, project: p, requesterShokuseiId }) => (
         <tr key={t.id}>
-          <Td className="whitespace-nowrap">{name(masters.shokusei, p.shokuseiId)}</Td>
+          <Td className="whitespace-nowrap">
+            {name(masters.shokusei, requesterShokuseiId)}
+            {t.parentTaskId !== null ? <div className="text-xs text-muted">再依頼（元請け {name(masters.shokusei, p.shokuseiId)}）</div> : null}
+          </Td>
           <Td className="whitespace-nowrap">{name(masters.companies, p.companyId)}</Td>
           <Td>
             <Link href={`/p/${p.id}`} className="underline underline-offset-4">

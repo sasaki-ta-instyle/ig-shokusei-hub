@@ -1,7 +1,8 @@
 /**
  * プロジェクトページ（spec §5 /p/[id]、Notion のページ相当）。
- * プロパティ → 本文（BlockNote）→ タスク表 → このプロジェクトのガント → 議事録 → 工数・コスト合計。
- * 閲覧は project.view、プロパティは project.editProps、本文・タスク・議事録は project.editContent、検収は task.accept。
+ * プロパティ → 本文（BlockNote）→ タスク表（再依頼は親の下）→ お金の流れ → このプロジェクトのガント → 議事録 → 工数・コスト合計。
+ * 閲覧は project.view、プロパティは project.editProps、本文・タスクの追加・議事録は project.editContent、
+ * タスク 1 行ごとの編集・依頼・検収・再依頼は app/p/_lib/task-perms.ts。
  */
 import "../_components/hub.css";
 import type { Metadata } from "next";
@@ -15,13 +16,14 @@ import { requireActorPage } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
 import { formatDateTime, formatHours, formatMan } from "@/lib/format";
 import { idParam, loadMasters, loadMeetings, loadProject, loadProjectLogs, loadRateLookup, loadTasks, refOf } from "../_lib/data";
-import { actualsByMember, actualsByTask, splitActuals, sumHours, type ActualSplit } from "@/lib/pl";
+import { actualsByMember, actualsByTask, projectOrderFlow, splitActuals, sumHours, type ActualSplit } from "@/lib/pl";
 import { ganttRowsFor } from "../_lib/gantt";
-import { receiverOptions } from "../_lib/mutations";
+import { taskPerms } from "../_lib/task-perms";
 import { createMeetingAction } from "../_lib/actions";
 import { ProjectProps, ProjectTitle } from "../_components/ProjectProps";
 import { ProjectBody } from "../_components/ProjectBody";
 import { TaskTable, type TaskActual } from "../_components/TaskTable";
+import { OrderFlow } from "../_components/OrderFlow";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -58,16 +60,14 @@ export default async function ProjectPage({ params }: Props) {
   const ref = refOf(p);
   const canEditProps = can(actor, "project.editProps", ref);
   const canEditContent = can(actor, "project.editContent", ref);
-  const canAccept = can(actor, "task.accept", { requesterShokuseiId: p.shokuseiId });
   const today = todayIso();
 
-  const [masters, tasks, logs, { rateOf, currentRates }, meetings, receivers] = await Promise.all([
+  const [masters, tasks, logs, { rateOf, currentRates }, meetings] = await Promise.all([
     loadMasters(),
     loadTasks([p.id]),
     loadProjectLogs(p.id),
     loadRateLookup(),
     loadMeetings([p.id]),
-    receiverOptions(p.shokuseiId),
   ]);
   const shokuseiOf = masters.shokusei.find((s) => s.id === p.shokuseiId);
   const memberName = (mid: number | null) => masters.members.find((m) => m.id === mid)?.name ?? null;
@@ -85,6 +85,26 @@ export default async function ProjectPage({ params }: Props) {
         can(actor, "ledger.view", { memberId: x.memberId, shokuseiIds: x.m.shokuseiIds, leadMemberId: x.m.leadMemberId, role: x.m.role }),
     );
   const hiddenMembers = byMember.size - visibleMembers.length;
+
+  // お金の流れ：依頼の木（何次受けか・依頼元）と、職制ごとの受け・出し・人件費（承認済みログ）
+  const laborByShokusei = new Map<number, number>();
+  for (const sid of new Set(logs.map((l) => l.shokuseiId))) {
+    laborByShokusei.set(sid, splitActuals(logs.filter((l) => l.shokuseiId === sid), rateOf).approved.cost);
+  }
+  const flow = projectOrderFlow(
+    p.shokuseiId,
+    tasks.map((t) => ({
+      id: t.id,
+      parentTaskId: t.parentTaskId,
+      receiverShokuseiId: t.receiverShokuseiId,
+      orderAmount: t.orderAmount,
+      acceptedAt: t.acceptedAt,
+      canceled: t.status === "canceled",
+    })),
+    laborByShokusei,
+  );
+  const edgeOf = new Map(flow.edges.map((e) => [e.taskId, e]));
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
 
   const ganttRows = ganttRowsFor(actor, { groups: null, projects: [p], tasks, memberName, companyName, today });
 
@@ -159,19 +179,34 @@ export default async function ProjectPage({ params }: Props) {
             completedAt: t.completedAt,
             updatedAt: t.updatedAt.toISOString(),
             actual: toActual(byTask.get(t.id)),
+            parentTaskId: t.parentTaskId,
+            requesterShokuseiId: edgeOf.get(t.id)?.requesterShokuseiId ?? p.shokuseiId,
+            tier: edgeOf.get(t.id)?.tier ?? null,
+            perms: taskPerms(actor, ref, t, t.parentTaskId !== null ? (taskById.get(t.parentTaskId) ?? null) : null),
           }))}
           totals={{
             estimatedHours: sumHours(tasks.map((t) => t.estimatedHours)),
             actual: toActual(splitActuals(taskLogs, rateOf)),
           }}
           members={masters.members.map((m) => ({ id: m.id, name: m.name, shokuseiIds: m.shokuseiIds }))}
-          receivers={receivers}
+          shokusei={masters.shokusei.map((s) => ({ id: s.id, name: s.name }))}
           currentRates={currentRates}
-          canEdit={canEditContent}
-          canAccept={canAccept}
+          canAdd={canEditContent}
           today={today}
         />
       </section>
+
+      {flow.edges.length > 0 ? (
+        <section className="hub-section" aria-label="お金の流れ">
+          <h3>お金の流れ</h3>
+          <OrderFlow
+            flow={flow}
+            tasks={tasks.map((t) => ({ id: t.id, title: t.title, parentTaskId: t.parentTaskId }))}
+            shokusei={masters.shokusei.map((s) => ({ id: s.id, name: s.name }))}
+            projectShokuseiId={p.shokuseiId}
+          />
+        </section>
+      ) : null}
 
       <section className="hub-section" aria-label="ガント">
         <h3>ガント</h3>
