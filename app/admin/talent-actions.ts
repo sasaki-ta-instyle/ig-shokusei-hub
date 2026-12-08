@@ -12,6 +12,7 @@ import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { assertTalent, canEditTalent } from "@/lib/talent/access";
 import { CSV_KINDS, parseBasicCsv, parseMetricsCsv, type ImportContext } from "@/lib/talent/csv-import";
+import { newTalentWriteCounts, writeTalentFields } from "@/lib/talent/write";
 import type { ActionResult } from "./actions";
 
 async function guard() {
@@ -108,48 +109,9 @@ export async function importTalentCsv(_prev: ImportResultState, fd: FormData): P
 
   const r = parseBasicCsv(text, ctx);
   if (!r.ok) return { ok: false, errors: r.errors };
-  const counts = { hire: 0, birth: 0, mbti: 0, grade: 0, salary: 0 };
+  const counts = newTalentWriteCounts();
   await db.transaction(async (tx) => {
-    for (const row of r.rows) {
-      if (row.hireDate) {
-        await tx.update(schema.members).set({ hireDate: row.hireDate }).where(eq(schema.members.id, row.memberId));
-        counts.hire++;
-      }
-      if (row.birthDate) {
-        await tx.update(schema.members).set({ birthDate: row.birthDate }).where(eq(schema.members.id, row.memberId));
-        counts.birth++;
-      }
-      if (row.mbti) {
-        await tx.update(schema.members).set({ mbti: row.mbti }).where(eq(schema.members.id, row.memberId));
-        counts.mbti++;
-      }
-      if (row.grade) {
-        await tx
-          .insert(schema.gradeChanges)
-          .values({ memberId: row.memberId, grade: row.grade.grade, effectiveOn: row.grade.effectiveOn, createdBy: actor.id })
-          .onConflictDoUpdate({
-            target: [schema.gradeChanges.memberId, schema.gradeChanges.effectiveOn],
-            set: { grade: row.grade.grade },
-          });
-        counts.grade++;
-      }
-      if (row.salary) {
-        await tx
-          .insert(schema.compensationRecords)
-          .values({
-            memberId: row.memberId,
-            monthlySalary: row.salary.monthly,
-            annualSalary: row.salary.annual,
-            effectiveOn: row.salary.effectiveOn,
-            createdBy: actor.id,
-          })
-          .onConflictDoUpdate({
-            target: [schema.compensationRecords.memberId, schema.compensationRecords.effectiveOn],
-            set: { monthlySalary: row.salary.monthly, annualSalary: row.salary.annual },
-          });
-        counts.salary++;
-      }
-    }
+    for (const { memberId, ...fields } of r.rows) await writeTalentFields(tx, memberId, fields, actor.id, counts);
   });
   revalidatePath("/", "layout");
   return {

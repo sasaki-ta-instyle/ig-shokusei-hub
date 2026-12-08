@@ -6,6 +6,7 @@ import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh 
 import { ADMIN_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
+import { MemberCsvImport } from "./MemberCsvImport";
 import type { SortSpec } from "@/lib/table-sort";
 
 export type MemberRow = {
@@ -81,6 +82,12 @@ export function MembersTab({
           </tr>
         ))}
       </Table>
+      {readOnly ? null : (
+        <section className="mt-8">
+          <h3 className="mb-3">CSV でまとめて入れる</h3>
+          <MemberCsvImport />
+        </section>
+      )}
 
       <Modal
         open={editing !== null}

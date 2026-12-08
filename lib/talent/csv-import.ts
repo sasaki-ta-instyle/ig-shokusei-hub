@@ -134,81 +134,112 @@ export function parseMetricsCsv(text: string, ctx: ImportContext): ImportResult<
   return errors.length > 0 ? { ok: false, errors } : { ok: true, rows };
 }
 
+/** 基本情報（入社日〜報酬）のセル。メンバー台帳の CSV（lib/members/csv-import.ts）も同じ並びで使う。 */
+export type TalentCells = {
+  hireDate: string;
+  birthDate: string;
+  mbti: string;
+  grade: string;
+  gradeOn: string;
+  monthly: string;
+  annual: string;
+  salaryOn: string;
+};
+
+export type TalentFields = Omit<BasicRow, "memberId">;
+
+/** 同じ人の重複を見るための集合（キーはメンバー id か、まだ id の無い新しい人ならメール）。 */
+export type TalentSeen = { hire: Set<string>; birth: Set<string>; mbti: Set<string>; grade: Set<string>; salary: Set<string> };
+
+export function newTalentSeen(): TalentSeen {
+  return { hire: new Set(), birth: new Set(), mbti: new Set(), grade: new Set(), salary: new Set() };
+}
+
+export function isTalentEmpty(c: TalentCells): boolean {
+  return Object.values(c).every((v) => v === "");
+}
+
+/**
+ * 基本情報のセルを確かめる。誤りは errors に足し、誤りが無ければ値を返す（空のセルは null =「触らない」）。
+ * at は「3 行目」などの位置、who は同じ人の重複を見るキー。
+ */
+export function parseTalentCells(at: string, who: string, c: TalentCells, seen: TalentSeen, errors: string[]): TalentFields | null {
+  const before = errors.length;
+  if (c.hireDate !== "") {
+    if (!isIsoDate(c.hireDate)) errors.push(`${at}：入社日は 2026-04-01 の形で入れてください`);
+    if (seen.hire.has(who)) errors.push(`${at}：同じ人の入社日がほかの行にもあります`);
+    seen.hire.add(who);
+  }
+  if (c.birthDate !== "") {
+    if (!isIsoDate(c.birthDate) || c.birthDate < "1900-01-01") errors.push(`${at}：生年月日は 1990-04-01 の形で入れてください`);
+    if (seen.birth.has(who)) errors.push(`${at}：同じ人の生年月日がほかの行にもあります`);
+    seen.birth.add(who);
+  }
+  const mbti = parseMbti(c.mbti);
+  if (!mbti.ok) errors.push(`${at}：${mbti.error}`);
+  if (c.mbti !== "") {
+    if (seen.mbti.has(who)) errors.push(`${at}：同じ人の MBTI がほかの行にもあります`);
+    seen.mbti.add(who);
+  }
+
+  let g: BasicRow["grade"] = null;
+  if ((c.grade === "") !== (c.gradeOn === "")) {
+    errors.push(`${at}：グレードと grade_effective_on はどちらも入れるか、どちらも空にしてください`);
+  } else if (c.grade !== "") {
+    if (!isGrade(c.grade)) errors.push(`${at}：グレード ${c.grade} はありません`);
+    if (!isIsoDate(c.gradeOn)) errors.push(`${at}：grade_effective_on は 2026-04-01 の形で入れてください`);
+    const k = `${who}:${c.gradeOn}`;
+    if (seen.grade.has(k)) errors.push(`${at}：同じ人・同じ日のグレードがほかの行にもあります`);
+    seen.grade.add(k);
+    g = { grade: c.grade, effectiveOn: c.gradeOn };
+  }
+
+  let sal: BasicRow["salary"] = null;
+  const salaryCells = [c.monthly, c.annual, c.salaryOn];
+  if (salaryCells.some((x) => x !== "") && salaryCells.some((x) => x === "")) {
+    errors.push(`${at}：月収・年収・salary_effective_on は 3 つとも入れるか、3 つとも空にしてください`);
+  } else if (c.monthly !== "") {
+    const m = salary(c.monthly);
+    const a = salary(c.annual);
+    if (m === null) errors.push(`${at}：月収は 0 以上の整数（円）で入れてください`);
+    if (a === null) errors.push(`${at}：年収は 0 以上の整数（円）で入れてください`);
+    if (!isIsoDate(c.salaryOn)) errors.push(`${at}：salary_effective_on は 2026-04-01 の形で入れてください`);
+    const k = `${who}:${c.salaryOn}`;
+    if (seen.salary.has(k)) errors.push(`${at}：同じ人・同じ日の報酬がほかの行にもあります`);
+    seen.salary.add(k);
+    if (m !== null && a !== null) sal = { monthly: m, annual: a, effectiveOn: c.salaryOn };
+  }
+  if (errors.length !== before) return null;
+  return {
+    hireDate: c.hireDate === "" ? null : c.hireDate,
+    birthDate: c.birthDate === "" ? null : c.birthDate,
+    mbti: mbti.ok ? mbti.value : null,
+    grade: g,
+    salary: sal,
+  };
+}
+
 export function parseBasicCsv(text: string, ctx: ImportContext): ImportResult<BasicRow> {
   const table = readTable(text, "basic");
   if (!table.ok) return table;
   const memberId = memberLookup(ctx);
   const errors: string[] = [];
   const rows: BasicRow[] = [];
-  const seenGrade = new Set<string>();
-  const seenSalary = new Set<string>();
-  const seenHire = new Set<number>();
-  const seenBirth = new Set<number>();
-  const seenMbti = new Set<number>();
-  for (const [line, [email, hireDate, birthDate, mbtiRaw, grade, gradeOn, monthly, annual, salaryOn]] of table.rows) {
+  const seen = newTalentSeen();
+  for (const [line, [email, hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, salaryOn]] of table.rows) {
     const at = `${line} 行目`;
-    const before = errors.length;
     const mid = memberId(email);
     if (mid === null) {
       errors.push(`${at}：メール ${email || "（空）"} のメンバーがいません`);
       continue;
     }
-    if (hireDate !== "" && !isIsoDate(hireDate)) errors.push(`${at}：入社日は 2026-04-01 の形で入れてください`);
-    if (hireDate !== "") {
-      if (seenHire.has(mid)) errors.push(`${at}：同じ人の入社日がほかの行にもあります`);
-      seenHire.add(mid);
-    }
-    if (birthDate !== "") {
-      if (!isIsoDate(birthDate) || birthDate < "1900-01-01") errors.push(`${at}：生年月日は 1990-04-01 の形で入れてください`);
-      if (seenBirth.has(mid)) errors.push(`${at}：同じ人の生年月日がほかの行にもあります`);
-      seenBirth.add(mid);
-    }
-    const mbti = parseMbti(mbtiRaw);
-    if (!mbti.ok) errors.push(`${at}：${mbti.error}`);
-    if (mbtiRaw !== "") {
-      if (seenMbti.has(mid)) errors.push(`${at}：同じ人の MBTI がほかの行にもあります`);
-      seenMbti.add(mid);
-    }
-
-    let g: BasicRow["grade"] = null;
-    if ((grade === "") !== (gradeOn === "")) {
-      errors.push(`${at}：グレードと grade_effective_on はどちらも入れるか、どちらも空にしてください`);
-    } else if (grade !== "") {
-      if (!isGrade(grade)) errors.push(`${at}：グレード ${grade} はありません`);
-      if (!isIsoDate(gradeOn)) errors.push(`${at}：grade_effective_on は 2026-04-01 の形で入れてください`);
-      const k = `${mid}:${gradeOn}`;
-      if (seenGrade.has(k)) errors.push(`${at}：同じ人・同じ日のグレードがほかの行にもあります`);
-      seenGrade.add(k);
-      g = { grade, effectiveOn: gradeOn };
-    }
-
-    let sal: BasicRow["salary"] = null;
-    const salaryCells = [monthly, annual, salaryOn];
-    if (salaryCells.some((c) => c !== "") && salaryCells.some((c) => c === "")) {
-      errors.push(`${at}：月収・年収・salary_effective_on は 3 つとも入れるか、3 つとも空にしてください`);
-    } else if (monthly !== "") {
-      const m = salary(monthly);
-      const a = salary(annual);
-      if (m === null) errors.push(`${at}：月収は 0 以上の整数（円）で入れてください`);
-      if (a === null) errors.push(`${at}：年収は 0 以上の整数（円）で入れてください`);
-      if (!isIsoDate(salaryOn)) errors.push(`${at}：salary_effective_on は 2026-04-01 の形で入れてください`);
-      const k = `${mid}:${salaryOn}`;
-      if (seenSalary.has(k)) errors.push(`${at}：同じ人・同じ日の報酬がほかの行にもあります`);
-      seenSalary.add(k);
-      if (m !== null && a !== null) sal = { monthly: m, annual: a, effectiveOn: salaryOn };
-    }
-
-    if (hireDate === "" && birthDate === "" && mbtiRaw === "" && g === null && sal === null && errors.length === before) {
+    const cells: TalentCells = { hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, salaryOn };
+    if (isTalentEmpty(cells)) {
       errors.push(`${at}：入れる値がありません`);
+      continue;
     }
-    if (errors.length === before) rows.push({
-        memberId: mid,
-        hireDate: hireDate === "" ? null : hireDate,
-        birthDate: birthDate === "" ? null : birthDate,
-        mbti: mbti.ok ? mbti.value : null,
-        grade: g,
-        salary: sal,
-      });
+    const f = parseTalentCells(at, String(mid), cells, seen, errors);
+    if (f) rows.push({ memberId: mid, ...f });
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, rows };
 }
