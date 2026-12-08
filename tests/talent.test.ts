@@ -1,0 +1,382 @@
+/**
+ * タレント（lib/talent/*）と権限（lib/authz の talent.*、AUTH_MODE=open の閉じ方）を固定するテスト。
+ */
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { can, type Actor, type MemberRef } from "@/lib/authz";
+import { parseCsv } from "@/lib/csv";
+import { computeEditLeadNote, computeTalentAccess, computeTalentEdit } from "@/lib/talent/access-rules";
+import { parseBasicCsv, parseMetricsCsv, type ImportContext } from "@/lib/talent/csv-import";
+import { compareGrades, GRADES, gradeMonthlySalary, isGrade } from "@/lib/talent/grades";
+import { handleOf, isReservedHandle, RESERVED_HANDLES } from "@/lib/talent/handle";
+import { currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
+import { canSeeMetric, isPeriodKey, parseMetricValue, periodKeyOf, periodLabel, visibleLevels } from "@/lib/talent/metrics";
+
+const PR = 2;
+const CR = 1;
+
+function actor(role: Actor["role"], over: Partial<Actor> = {}): Actor {
+  return {
+    id: 10,
+    name: "x",
+    role,
+    baseRole: role === "admin" ? "chief" : role,
+    isAdmin: role === "admin",
+    primaryShokuseiId: PR,
+    shokuseiIds: new Set([PR]),
+    subordinateIds: new Set(),
+    ...over,
+  };
+}
+
+// ─── グレード ─────────────────────────────────────────────────────────
+
+describe("talent: grades", () => {
+  it("25 グレードを高い順に持ち、I には目安の月給が無い", () => {
+    expect(GRADES).toHaveLength(25);
+    expect(GRADES[0].key).toBe("I");
+    expect(GRADES[24].key).toBe("e'");
+    expect(gradeMonthlySalary("I")).toBeNull();
+    expect(gradeMonthlySalary("N")).toBe(1_170_000);
+    expect(gradeMonthlySalary("e'")).toBe(330_000);
+    // 目標シートの表のとおり、高い順に月給が下がる
+    const salaries = GRADES.slice(1).map((g) => g.monthlySalary!);
+    expect([...salaries].sort((a, b) => b - a)).toEqual(salaries);
+  });
+
+  it("isGrade は知らない値・prototype のキーを拒否する", () => {
+    expect(isGrade("S'")).toBe(true);
+    expect(isGrade("X")).toBe(false);
+    expect(isGrade("toString")).toBe(false);
+    expect(isGrade("__proto__")).toBe(false);
+    expect(isGrade(1)).toBe(false);
+  });
+
+  it("compareGrades：高い方が正、知らないグレードは例外", () => {
+    expect(compareGrades("S", "s")).toBeGreaterThan(0);
+    expect(compareGrades("e'", "E")).toBeLessThan(0);
+    expect(compareGrades("T", "T")).toBe(0);
+    expect(compareGrades("I", "N")).toBeGreaterThan(0);
+    expect(() => compareGrades("X", "T")).toThrow();
+  });
+});
+
+// ─── 履歴 ─────────────────────────────────────────────────────────────
+
+describe("talent: history", () => {
+  const changes = [
+    { effectiveOn: "2024-04-01", grade: "e" },
+    { effectiveOn: "2025-04-01", grade: "E'" },
+    { effectiveOn: "2025-10-01", grade: "E'" }, // 同じグレード＝変化ではない
+    { effectiveOn: "2026-10-01", grade: "e" }, // 降格
+    { effectiveOn: "2027-04-01", grade: "E" }, // 未来
+  ];
+
+  it("currentGrade は today 以前の最新、無ければ null", () => {
+    expect(currentGrade(changes, "2026-12-08")).toBe("e");
+    expect(currentGrade(changes, "2025-06-01")).toBe("E'");
+    expect(currentGrade(changes, "2023-01-01")).toBeNull();
+    expect(currentGrade([], "2026-12-08")).toBeNull();
+  });
+
+  it("lastPromotionOrDemotion：最初の行は初期グレード、同じグレードは変化でない、未来は数えない", () => {
+    expect(lastPromotionOrDemotion(changes, "2026-12-08")).toEqual({ date: "2026-10-01", from: "E'", to: "e", kind: "降格" });
+    expect(lastPromotionOrDemotion(changes, "2026-01-01")).toEqual({ date: "2025-04-01", from: "e", to: "E'", kind: "昇格" });
+    expect(lastPromotionOrDemotion(changes.slice(0, 1), "2026-12-08")).toBeNull();
+    expect(lastPromotionOrDemotion([{ effectiveOn: "2024-04-01", grade: "T" }, { effectiveOn: "2025-04-01", grade: "T" }], "2026-12-08")).toBeNull();
+  });
+
+  it("並び順が入れ替わっていても日付で数える", () => {
+    expect(lastPromotionOrDemotion([...changes].reverse(), "2026-12-08")?.date).toBe("2026-10-01");
+  });
+
+  it("currentCompensation は today 以前の最新", () => {
+    const recs = [
+      { effectiveOn: "2026-04-01", monthlySalary: 350_000, annualSalary: 4_200_000 },
+      { effectiveOn: "2025-04-01", monthlySalary: 330_000, annualSalary: 3_960_000 },
+      { effectiveOn: "2027-04-01", monthlySalary: 370_000, annualSalary: 4_440_000 },
+    ];
+    expect(currentCompensation(recs, "2026-12-08")?.monthlySalary).toBe(350_000);
+    expect(currentCompensation(recs, "2024-01-01")).toBeNull();
+  });
+
+  it("tenure：満年数と端数の月数", () => {
+    expect(tenure("2024-04-01", "2026-12-08")).toEqual({ years: 2, months: 8 });
+    expect(tenure("2024-04-10", "2026-12-08")).toEqual({ years: 2, months: 7 });
+    expect(tenure("2026-12-09", "2026-12-08")).toBeNull();
+    expect(tenure(null, "2026-12-08")).toBeNull();
+  });
+});
+
+// ─── handle ───────────────────────────────────────────────────────────
+
+describe("talent: handle", () => {
+  it("メールの @ より前を小文字にする。形が合わなければ null", () => {
+    expect(handleOf("sasaki-ta@instyle.group")).toBe("sasaki-ta");
+    expect(handleOf("Sasaki.Ta@instyle.group")).toBe("sasaki.ta");
+    expect(handleOf("a+b@instyle.group")).toBeNull();
+    expect(handleOf("-x@instyle.group")).toBeNull();
+    expect(handleOf("@instyle.group")).toBeNull();
+    expect(handleOf(null)).toBeNull();
+    expect(handleOf("")).toBeNull();
+  });
+
+  it("app/ 直下のルートはすべて予約されている（フォルダを足したら RESERVED_HANDLES にも足す）", () => {
+    const appDir = join(__dirname, "..", "app");
+    const routes = readdirSync(appDir).filter(
+      (n) => statSync(join(appDir, n)).isDirectory() && !n.startsWith("_") && !n.startsWith("[") && !n.startsWith("("),
+    );
+    expect(routes.length).toBeGreaterThan(5);
+    for (const r of routes) expect(RESERVED_HANDLES.has(r), r).toBe(true);
+    expect(isReservedHandle("admin")).toBe(true);
+    expect(isReservedHandle("Admin")).toBe(true);
+    expect(isReservedHandle("people")).toBe(true);
+    expect(isReservedHandle("sasaki-ta")).toBe(false);
+  });
+});
+
+// ─── 指標 ─────────────────────────────────────────────────────────────
+
+describe("talent: metrics", () => {
+  it("期間キー：月は YYYY-MM、半期は 4 月始まりの年度で H1=4〜9 月 / H2=10〜翌 3 月", () => {
+    expect(periodKeyOf("month", "2026-11-15")).toBe("2026-11");
+    expect(periodKeyOf("half", "2026-04-01")).toBe("2026H1");
+    expect(periodKeyOf("half", "2026-09-30")).toBe("2026H1");
+    expect(periodKeyOf("half", "2026-10-01")).toBe("2026H2");
+    expect(periodKeyOf("half", "2027-03-31")).toBe("2026H2");
+    expect(isPeriodKey("month", "2026-13")).toBe(false);
+    expect(isPeriodKey("month", "2026H2")).toBe(false);
+    expect(isPeriodKey("half", "2026H3")).toBe(false);
+    expect(isPeriodKey("half", "2026-11")).toBe(false);
+    expect(periodLabel("2026H2")).toBe("2026 下期");
+    expect(periodLabel("2026-04")).toBe("2026年4月");
+  });
+
+  it("値の検証：percent 0〜100、count・days は 0 以上の整数、score 0〜5 で小数 2 桁まで", () => {
+    expect(parseMetricValue("percent", "85.5")).toEqual({ ok: true, value: "85.5" });
+    expect(parseMetricValue("percent", "100")).toEqual({ ok: true, value: "100" });
+    expect(parseMetricValue("percent", "100.01").ok).toBe(false);
+    expect(parseMetricValue("percent", "-1").ok).toBe(false);
+    expect(parseMetricValue("count", "3")).toEqual({ ok: true, value: "3" });
+    expect(parseMetricValue("count", "1.5").ok).toBe(false);
+    expect(parseMetricValue("days", "-2").ok).toBe(false);
+    expect(parseMetricValue("score", "3.75")).toEqual({ ok: true, value: "3.75" });
+    expect(parseMetricValue("score", "3.755").ok).toBe(false);
+    expect(parseMetricValue("score", "5.01").ok).toBe(false);
+    expect(parseMetricValue("score", "").ok).toBe(false);
+  });
+
+  it("見られる範囲：all=基本、line=詳細、lead_only=上長メモ", () => {
+    const basicOnly = { basic: true, detail: false, notes: false, writeNote: false, edit: false };
+    const selfView = { ...basicOnly, detail: true };
+    const line = { ...selfView, notes: true, writeNote: true };
+    expect(visibleLevels(basicOnly)).toEqual(["all"]);
+    expect(visibleLevels(selfView)).toEqual(["all", "line"]);
+    expect(visibleLevels(line)).toEqual(["all", "line", "lead_only"]);
+    expect(canSeeMetric(selfView, "lead_only")).toBe(false);
+  });
+});
+
+// ─── CSV ──────────────────────────────────────────────────────────────
+
+describe("talent: csv", () => {
+  it("parseCsv は引用符の中の , 改行 \"\" と BOM・CRLF を扱う", () => {
+    expect(parseCsv('﻿a,b\r\n"x,1","he said ""hi""\nok"\r\n')).toEqual([["a", "b"], ["x,1", 'he said "hi"\nok']]);
+    expect(parseCsv("a,,c\n")).toEqual([["a", "", "c"]]);
+    expect(() => parseCsv('a,"b\n')).toThrow();
+  });
+
+  const ctx: ImportContext = {
+    members: [
+      { id: 13, email: "e-san@instyle.group" },
+      { id: 14, email: "F-san@instyle.group" },
+      { id: 15, email: null },
+    ],
+    metrics: [
+      { id: 1, key: "review_360", unit: "score", granularity: "half", archived: false },
+      { id: 2, key: "dinner_attendance", unit: "percent", granularity: "month", archived: false },
+      { id: 3, key: "late_count", unit: "count", granularity: "month", archived: false },
+      { id: 9, key: "old_metric", unit: "count", granularity: "month", archived: true },
+    ],
+  };
+
+  it("指標：正しい CSV は全行を返す（メールは大文字・小文字を問わない）", () => {
+    const csv = [
+      "email,metric_key,period,value,note",
+      "e-san@instyle.group,review_360,2026H1,3.5,",
+      "f-san@INSTYLE.group,dinner_attendance,2026-11,80,2 回中 1 回欠席で再計算",
+      "",
+      "e-san@instyle.group,late_count,2026-11,0,",
+    ].join("\n");
+    const r = parseMetricsCsv(csv, ctx);
+    expect(r).toEqual({
+      ok: true,
+      rows: [
+        { memberId: 13, metricId: 1, periodKey: "2026H1", value: "3.5", note: null },
+        { memberId: 14, metricId: 2, periodKey: "2026-11", value: "80", note: "2 回中 1 回欠席で再計算" },
+        { memberId: 13, metricId: 3, periodKey: "2026-11", value: "0", note: null },
+      ],
+    });
+  });
+
+  it("指標：1 行でも誤りがあれば行は返さず、行番号つきで全部の誤りを返す（全部入るか何も入らない）", () => {
+    const csv = [
+      "email,metric_key,period,value,note",
+      "e-san@instyle.group,review_360,2026H1,3.5,",
+      "nobody@instyle.group,review_360,2026H1,3,",
+      "e-san@instyle.group,unknown_key,2026-11,1,",
+      "e-san@instyle.group,old_metric,2026-11,1,",
+      "e-san@instyle.group,review_360,2026-11,3,",
+      "e-san@instyle.group,dinner_attendance,2026-11,120,",
+      "e-san@instyle.group,late_count,2026-11,1.5,",
+      "e-san@instyle.group,review_360,2026H1,4,",
+    ].join("\n");
+    const r = parseMetricsCsv(csv, ctx);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors).toHaveLength(7);
+    expect(r.errors[0]).toMatch(/^3 行目：メール nobody@instyle.group/);
+    expect(r.errors[1]).toMatch(/^4 行目：指標 unknown_key がありません/);
+    expect(r.errors[2]).toMatch(/^5 行目：指標 old_metric はアーカイブ済み/);
+    expect(r.errors[3]).toMatch(/^6 行目：期間は 2026H2 の形/);
+    expect(r.errors[4]).toMatch(/^7 行目：値は0〜100/);
+    expect(r.errors[5]).toMatch(/^8 行目：値は0 以上の整数/);
+    expect(r.errors[6]).toMatch(/^9 行目：同じ人・指標・期間/);
+  });
+
+  it("見出しが違えば取り込まない", () => {
+    const r = parseMetricsCsv("mail,metric_key,period,value,note\n", ctx);
+    expect(r).toEqual({ ok: false, errors: ["1 行目の見出しは「email,metric_key,period,value,note」にしてください"] });
+    expect(parseMetricsCsv("email,metric_key,period,value,note\n", ctx)).toEqual({ ok: false, errors: ["取り込む行がありません"] });
+  });
+
+  it("基本情報：空のセルは触らない。グレードと適用日、報酬 3 つは揃えて入れる", () => {
+    const csv = [
+      "email,hire_date,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
+      "e-san@instyle.group,2024-04-01,e,2024-04-01,350000,4200000,2024-04-01",
+      "f-san@instyle.group,,T',2026-10-01,,,",
+      "e-san@instyle.group,,,,\"370,000\",4440000,2026-10-01",
+    ].join("\n");
+    const r = parseBasicCsv(csv, ctx);
+    expect(r).toEqual({
+      ok: true,
+      rows: [
+        { memberId: 13, hireDate: "2024-04-01", grade: { grade: "e", effectiveOn: "2024-04-01" }, salary: { monthly: 350000, annual: 4200000, effectiveOn: "2024-04-01" } },
+        { memberId: 14, hireDate: null, grade: { grade: "T'", effectiveOn: "2026-10-01" }, salary: null },
+        { memberId: 13, hireDate: null, grade: null, salary: { monthly: 370000, annual: 4440000, effectiveOn: "2026-10-01" } },
+      ],
+    });
+  });
+
+  it("基本情報：揃っていない・知らないグレード・日付の誤り・空の行はエラー", () => {
+    const csv = [
+      "email,hire_date,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
+      "e-san@instyle.group,,S,,,,",
+      "e-san@instyle.group,,X,2026-10-01,,,",
+      "e-san@instyle.group,2026/04/01,,,,,",
+      "e-san@instyle.group,,,,350000,,2026-10-01",
+      "e-san@instyle.group,,,,-1,100,2026-10-01",
+      "f-san@instyle.group,,,,,,x",
+    ].join("\n");
+    const r = parseBasicCsv(csv, ctx);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.map((e) => e.slice(0, 4))).toEqual(["2 行目", "3 行目", "4 行目", "5 行目", "6 行目", "7 行目"]);
+  });
+});
+
+// ─── 権限 ─────────────────────────────────────────────────────────────
+
+describe("talent: authz", () => {
+  const admin = actor("admin", { id: 1, primaryShokuseiId: null, shokuseiIds: new Set() });
+  const crChief = actor("chief", { id: 2, primaryShokuseiId: CR, shokuseiIds: new Set([CR]) });
+  const prChief = actor("chief", { id: 3 });
+  const crLead = actor("lead", { id: 4, primaryShokuseiId: CR, shokuseiIds: new Set([CR]) });
+  const memberE = actor("member", { id: 13, primaryShokuseiId: CR, shokuseiIds: new Set([CR]) });
+  const memberF = actor("member", { id: 14, primaryShokuseiId: 3, shokuseiIds: new Set([3]) });
+
+  /** E さん（CR、上長は crLead）。 */
+  const e: MemberRef = { memberId: 13, shokuseiIds: [CR], leadMemberId: 4, role: "member" };
+  /** 上長のいない CR メンバー（職制長が見る）。 */
+  const noLead: MemberRef = { memberId: 15, shokuseiIds: [CR], leadMemberId: null, role: "member" };
+  /** 管理者本人。 */
+  const adminSelf: MemberRef = { memberId: 1, shokuseiIds: [], leadMemberId: null, role: "chief" };
+  /** crLead と同じ職制の同僚（crLead の部下ではない）。 */
+  const peer: MemberRef = { memberId: 16, shokuseiIds: [CR], leadMemberId: 99, role: "member" };
+
+  it("talent: basic is visible to every logged-in member, and nobody when not logged in", () => {
+    for (const a of [admin, crChief, prChief, crLead, memberE, memberF]) expect(can(a, "talent.viewBasic", e)).toBe(true);
+    expect(can(null, "talent.viewBasic", e)).toBe(false);
+  });
+
+  it("talent: member cannot see another member's salary", () => {
+    expect(can(memberF, "talent.viewDetail", e)).toBe(false);
+    expect(computeTalentAccess(memberF, e, "google")).toEqual({ basic: true, detail: false, notes: false, writeNote: false, edit: false });
+  });
+
+  it("talent: a member sees their own detail but not lead notes", () => {
+    expect(computeTalentAccess(memberE, e, "google")).toEqual({ basic: true, detail: true, notes: false, writeNote: false, edit: false });
+  });
+
+  it("talent: a person never sees their own lead notes (even admin)", () => {
+    expect(can(admin, "talent.viewLeadNotes", adminSelf)).toBe(false);
+    expect(can(admin, "talent.writeLeadNote", adminSelf)).toBe(false);
+    expect(can(admin, "talent.editLeadNote", { about: adminSelf, authorId: 1 })).toBe(false);
+    const a = computeTalentAccess(admin, adminSelf, "password");
+    expect(a.detail).toBe(true);
+    expect(a.notes).toBe(false);
+    expect(a.edit).toBe(true);
+    // 本人が chief・lead でも同じ
+    expect(can(crLead, "talent.viewLeadNotes", { memberId: crLead.id, shokuseiIds: [CR], leadMemberId: null, role: "lead" })).toBe(false);
+  });
+
+  it("talent: lead sees subordinate detail but not a peer's", () => {
+    expect(computeTalentAccess(crLead, e, "google")).toEqual({ basic: true, detail: true, notes: true, writeNote: true, edit: false });
+    expect(computeTalentAccess(crLead, peer, "google")).toEqual({ basic: true, detail: false, notes: false, writeNote: false, edit: false });
+  });
+
+  it("talent: chief sees everyone in their own 職制 line (members under a lead too), not other chiefs or other 職制", () => {
+    expect(can(crChief, "talent.viewDetail", noLead)).toBe(true);
+    expect(can(crChief, "talent.viewLeadNotes", noLead)).toBe(true);
+    expect(can(crChief, "talent.viewDetail", { memberId: 4, shokuseiIds: [CR], leadMemberId: null, role: "lead" })).toBe(true);
+    expect(can(crChief, "talent.viewDetail", e)).toBe(true);
+    expect(can(crChief, "talent.viewLeadNotes", e)).toBe(true);
+    expect(can(crChief, "talent.viewDetail", { memberId: 5, shokuseiIds: [CR], leadMemberId: null, role: "chief" })).toBe(false);
+    expect(can(prChief, "talent.viewDetail", noLead)).toBe(false);
+    expect(can(prChief, "talent.viewDetail", e)).toBe(false);
+  });
+
+  it("talent: ledger scope stays narrower (a chief does not see the ledger of a member under a lead)", () => {
+    expect(can(crChief, "ledger.view", e)).toBe(false);
+    const viewers = [admin, crChief, prChief, crLead, memberE, memberF];
+    const refs = [e, noLead, adminSelf, peer];
+    // 台帳を見られる人は必ずタレントの詳細も見られる（タレントは台帳の範囲を含む）
+    for (const v of viewers) for (const r of refs) if (can(v, "ledger.view", r)) expect(can(v, "talent.viewDetail", r)).toBe(true);
+  });
+
+  it("talent: lead note edit is author or admin, and only while they can see notes", () => {
+    expect(can(crLead, "talent.editLeadNote", { about: e, authorId: crLead.id })).toBe(true);
+    expect(can(crLead, "talent.editLeadNote", { about: e, authorId: admin.id })).toBe(false);
+    expect(can(admin, "talent.editLeadNote", { about: e, authorId: crLead.id })).toBe(true);
+    // 書いた人でも、もう上長ラインでなければ直せない
+    expect(can(crLead, "talent.editLeadNote", { about: peer, authorId: crLead.id })).toBe(false);
+    expect(can(memberE, "talent.editLeadNote", { about: e, authorId: memberE.id })).toBe(false);
+  });
+
+  it("talent: edit is admin view only (a chief or an admin viewing by role cannot edit)", () => {
+    expect(can(admin, "talent.edit", null)).toBe(true);
+    expect(can(crChief, "talent.edit", null)).toBe(false);
+    const adminWorking = actor("chief", { id: 1, isAdmin: true });
+    expect(can(adminWorking, "talent.edit", null)).toBe(false);
+  });
+
+  it("talent: AUTH_MODE=open is fail-closed (basic only, no detail / notes / edit for anyone)", () => {
+    for (const [a, r] of [[admin, e], [memberE, e], [crLead, e], [admin, adminSelf]] as const) {
+      expect(computeTalentAccess(a, r, "open")).toEqual({ basic: true, detail: false, notes: false, writeNote: false, edit: false });
+    }
+    expect(computeTalentEdit(admin, "open")).toBe(false);
+    expect(computeEditLeadNote(admin, e, 1, "open")).toBe(false);
+    expect(computeTalentEdit(admin, "google")).toBe(true);
+  });
+});

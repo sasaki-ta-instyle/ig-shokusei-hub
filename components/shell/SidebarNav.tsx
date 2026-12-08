@@ -9,6 +9,7 @@ import {
   House,
   Notebook,
   NotePencil,
+  UsersThree,
   Wallet,
   type Icon,
 } from "@phosphor-icons/react";
@@ -20,6 +21,7 @@ const ICONS = {
   log: NotePencil,
   ledger: Notebook,
   pl: Wallet,
+  people: UsersThree,
   db: Database,
   admin: GearSix,
 } satisfies Record<string, Icon>;

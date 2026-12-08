@@ -86,6 +86,18 @@ export type Resources = {
    * （担当・期間・状態・見込み時間）。中身（タイトル・KPI・判定）と金額・検収は依頼元が持つ。
    */
   "task.workReceived": { receiverShokuseiId: number; assigneeMemberId: number | null };
+  /** タレントの基本情報（名前・職制・入社日・現グレード）。対象メンバー。 */
+  "talent.viewBasic": MemberRef;
+  /** タレントの詳細（報酬・昇降格の履歴・360・本人と上長ラインの指標）。本人と上長ライン（職制長は自職制の全員）。 */
+  "talent.viewDetail": MemberRef;
+  /** 上長メモ（と上長ラインだけの指標）を見る。上長ラインと管理者。本人は管理者でも見ない。 */
+  "talent.viewLeadNotes": MemberRef;
+  /** 上長メモを書く。見られる人と同じ。 */
+  "talent.writeLeadNote": MemberRef;
+  /** 上長メモを直す・消す。書いた本人か管理者（どちらもメモを見られること）。 */
+  "talent.editLeadNote": { about: MemberRef; authorId: number };
+  /** タレントの入力（入社日・グレード・報酬・指標の値と定義・CSV 取り込み）。 */
+  "talent.edit": null;
 };
 
 export type Action = keyof Resources;
@@ -102,6 +114,40 @@ const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includ
  */
 const chiefCovers = (a: Actor, r: MemberRef) =>
   r.shokuseiIds.some((id) => inOwnShokusei(a, id)) && (r.role === "lead" || r.leadMemberId === null || r.leadMemberId === a.id);
+
+/**
+ * 台帳の範囲：本人と、その人の台帳を見る人（管理者として見ている管理者・職制長（chiefCovers）・三人組の上長）。
+ */
+const ledgerLineCovers = (a: Actor, r: MemberRef): boolean => {
+  switch (a.role) {
+    case "admin":
+      return true;
+    case "chief":
+      return chiefCovers(a, r);
+    case "lead":
+      return r.leadMemberId === a.id;
+    case "member":
+      return false;
+  }
+};
+
+/**
+ * タレントの上長ライン（本人は含まない）：管理者として見ている管理者・三人組の上長・職制長。
+ * 台帳と違い、職制長は自職制の全員（三人組のメンバーも含む。ほかの職制長は除く）を見る。
+ * 人を見る線は「上長 → 職制長」と上にたどれるべきで、上長がいるメンバーの事実（遅刻・会議の様子）も職制長に届くようにするため。
+ */
+const talentLineCovers = (a: Actor, r: MemberRef): boolean => {
+  switch (a.role) {
+    case "admin":
+      return true;
+    case "chief":
+      return r.role !== "chief" && r.shokuseiIds.some((id) => inOwnShokusei(a, id));
+    case "lead":
+      return r.leadMemberId === a.id;
+    case "member":
+      return false;
+  }
+};
 
 /** spec §3 の表そのもの。行 = Action、列 = role。 */
 export const RULES: { [A in Action]: Rule<A> } = {
@@ -158,19 +204,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
     }
   },
 
-  "ledger.view": (a, r) => {
-    if (a.id === r.memberId) return true; // 自分の台帳は全 role が見られる
-    switch (a.role) {
-      case "admin":
-        return true;
-      case "chief":
-        return chiefCovers(a, r);
-      case "lead":
-        return r.leadMemberId === a.id;
-      case "member":
-        return false;
-    }
-  },
+  // 自分の台帳は全 role が見られる。他の人の分は台帳の範囲
+  "ledger.view": (a, r) => a.id === r.memberId || ledgerLineCovers(a, r),
 
   // 閲覧は自職制の全員（職制長・上長・メンバー）。計画の確定と社外支出の登録は職制長まで
   // 要約は全員（頼む側が値段と相手の余裕を見て選べるように。支える職制の仕事が売上として見えることも公平さにつながる）
@@ -189,6 +224,16 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "task.accept": (a, r) =>
     a.role === "admin" ||
     ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.requesterShokuseiId)),
+
+  // タレント。AUTH_MODE=open では基本情報以外を閉じる（lib/talent/access-rules.ts が重ねる）
+  "talent.viewBasic": () => true,
+  "talent.viewDetail": (a, r) => a.id === r.memberId || talentLineCovers(a, r),
+  // 本人は先に外す（管理者が自分のページを見ても自分についてのメモは出さない）
+  "talent.viewLeadNotes": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),
+  "talent.writeLeadNote": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),
+  "talent.editLeadNote": (a, r) =>
+    a.id !== r.about.memberId && talentLineCovers(a, r.about) && (r.authorId === a.id || a.role === "admin"),
+  "talent.edit": (a) => a.role === "admin",
 };
 
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */

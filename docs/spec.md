@@ -39,7 +39,7 @@ company_budgets    id, company_id→, period_id→, sales_budget int  (unique co
 ratios             id, business_type, shokusei_id→, period_id→, ratio_pct numeric(5,2), media_pct numeric(5,2) default 0  (unique)
 assignments        id, shokusei_id→, company_id→, period_id→, start_month int(1-6), end_month int(1-6)  (担当表。月は期の何か月目)
 members            id, name, email unique null, role enum('chief','lead','member'), is_admin bool, primary_shokusei_id→ null,
-                   lead_member_id→members null (三人組の長), password_hash, color, sort_order, archived_at
+                   lead_member_id→members null (三人組の長), password_hash, color, sort_order, hire_date date null (入社日), archived_at
 member_shokusei    member_id→, shokusei_id→  (pk 両方。兼務)
 sessions           id text pk, member_id→, created_at, last_seen_at, expires_at
 projects           id, shokusei_id→, company_id→ null, name, status enum(下記), kgi text, kgi_measure_at date null, kgi_result text,
@@ -63,7 +63,23 @@ work_logs          id, week_start date (月曜), member_id→, shokusei_id→, c
 expenses           id, shokusei_id→, company_id→ null, project_id→ null, period_id→, kind enum('outsource','tool','equipment','media','other'),
                    amount int, spent_on date, status enum('planned','committed','paid'), note
 plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行・会社別・月別 byMonth), created_by→, created_at  (unique shokusei×period)
+grade_changes      id, member_id→ cascade, effective_on date, grade text (lib/talent/grades.ts の 25 グレード), note, created_by→, created_at
+                   (unique member×effective_on。最初の行が初期グレード、以降が昇格・降格)
+compensation_records id, member_id→ cascade, effective_on date, monthly_salary int, annual_salary int (円), note, created_by→, created_at
+                   (unique member×effective_on)
+talent_metrics     id, key text unique (^[a-z][a-z0-9_]*$), label, unit enum('percent','count','score','days'),
+                   granularity enum('month','half'), visibility enum('all','line','lead_only'), sort_order, archived_at
+talent_metric_values id, member_id→ cascade, metric_id→ cascade, period_key text, value numeric(10,2), note, entered_by→, updated_at
+                   (unique member×metric×period_key。period_key は month = 'YYYY-MM'、half = 'YYYYH1'（4〜9 月）/ 'YYYYH2'（10〜翌 3 月）)
+lead_notes         id, member_id→ cascade (誰についてか), author_id→, occurred_on date, scene text (40 字まで), fact text, created_at, updated_at
 ```
+
+タレント（人の基本情報・グレード・報酬・指標・上長メモ）は人事のデータなので、このアプリの Postgres の外には出さない（iCal・PL / 台帳の CSV・外部サービスに載せない）。
+
+- グレードは目標シート（`ig-goal-sheet` の `GRADE_TABLE`）と同じ 25 段（高い順に I, N, N', n, n', S … e'）。各グレードの目安の月給は、報酬を入れるときの初期値に使う
+- 現グレード = 適用日が今日以前で最も新しい行。前回の昇降格 = 前の行とグレードが変わった最後の行（同じグレードが続く行は変化ではない。未来の適用日は数えない）
+- 指標は定義を 1 行足せば、人のページ・入力欄・CSV 取り込みにそのまま出る。key・単位・区切りは作ったあと変えない（入っている値と CSV の意味が変わるため）。値の範囲：percent 0〜100、count・days 0 以上の整数、score 0〜5（小数 2 桁まで）
+- 上長メモは「日付・場面・事実」で書く。評価の言葉ではなく、見たこと・聞いたことを残す
 
 プロジェクトのステータス（Notion と同じ 7 値・同じ色の意味）：`未着手`(todo,gray) / `待機中`(waiting,gray) / `進捗あり`(progress,blue) / `問題なし`(ok,green) / `要注意`(caution,yellow) / `要対策`(danger,red) / `アーカイブ`(archived)。DB 値は英字キー、表示は日本語。
 
@@ -75,6 +91,7 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 - 会社（Notion の選択肢）：グループ(other) / メビウス(cosme) / バンプ(other) / Provision(other) / 焼鶏S(food) / マルゴット(food) / きぬ川(food) / カヌレ虓(food) / カミーユ(food) / テクベン(other) / Less(other)。※業態は仮
 - 比率：design.md §4-2 の表を業態ごとに投入（other は 0%）
 - メンバー：佐々木(admin) / 山田 / 町田 / 柏木 / 中野 / 田邉 / 堀内 / 近岡（member）。初期パスワードは env `SEED_INITIAL_PASSWORD` 必須（未設定なら seed を止める）
+- タレント指標の定義（visibility はすべて line）：review_360 360評価（score・half）/ dinner_attendance 食事会の出席率・event_attendance イベントの出席率・bento_order お弁当の注文率（percent・month）/ late_count 遅刻回数（count・month）/ flex_ticket_usage フレックス・テレワークチケットの使用率・paid_leave_usage 有休消化率（percent・half）
 - 予算・担当表・プロジェクトはサンプルを入れない（本番データと混ざるため）。テスト用 fixture は `db/fixtures.ts` に分け、開発 DB にだけ入れる（`pnpm fixtures`）。fixture は design.md §11・§16 の PR 職制の例を再現する
 
 ## 3. 権限（`lib/authz.ts` が唯一の判定場所）
@@ -99,6 +116,15 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 | タスクの検収（accepted_at） | ◯ | 依頼元職制 | 依頼元職制 | ✕ |
 | タスクの中止（status=canceled） | プロジェクトの本文・タスクを編集できる人。受け手職制だけの人は中止できない。検収済みは中止できず、中止したものは検収できない | | | |
 | 議事録の削除 | プロジェクトの本文・タスク・議事録を編集できる人（議事録から作ったタスクは残る） | | | |
+| タレントの基本情報（名前・職制・入社日・現グレード） | ◯ | ◯ | ◯ | ◯ |
+| タレントの詳細（月収・年収、昇降格の履歴、360、visibility=line の指標） | 全員 | 自分＋自職制の全員（ほかの職制長を除く） | 自分＋三人組のメンバー | 自分だけ |
+| 上長メモ・visibility=lead_only の指標を見る／メモを書く | 全員（自分についてのものは除く） | 自職制の全員（自分・ほかの職制長は除く） | 三人組のメンバー | ✕ |
+| 上長メモを直す・消す | ◯（見られるメモ） | 自分が書いたもの | 自分が書いたもの | ✕ |
+| タレントの入力（入社日・グレード・報酬・指標の値と定義・CSV 取り込み） | ◯ | ✕ | ✕ | ✕ |
+
+タレントの詳細は「本人＋上長ライン（三人組の上長 → 職制長）」。台帳と違い、職制長は上長がいるメンバーも含めて自職制の全員を見る（人を見る線は上にたどれるようにする。台帳を見られる人は必ずタレントも見られる）。上長メモは上長ラインだけで、**本人には見せない（管理者が自分のページを見ても出さない）**。指標の visibility は all → 基本情報、line → 詳細、lead_only → 上長メモ と同じ範囲で見せる。
+
+AUTH_MODE=open では誰でも「表示する人」を選べて本人確認が無いため、タレントは**基本情報だけ**を出し、詳細・上長メモ・入力はすべて閉じる（`lib/talent/access.ts` が `can()` に重ねる。画面・取得・保存のすべてがここを通る）。見せない項目は DB から読まない（読んでから隠さない）。
 
 「自職制」= primary_shokusei_id ＋ member_shokusei。判定は `can(actor, action, resource)` 形式で `Record<Action, (…) => boolean>` に網羅。拒否は 403 を返す（画面の非表示は見た目だけ）。
 
@@ -121,12 +147,14 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 
 ## 5. 画面とルート
 
-全画面共通：左サイドバー（ホーム／ガント／カレンダー／ログ／台帳／PL／職制 DB 一覧／管理）。権限で見えない項目は出さない。
+全画面共通：左サイドバー（ホーム／ガント／カレンダー／ログ／台帳／PL／メンバー／職制 DB 一覧／管理）。ホームは自分のページ（`/<handle>`）を開く。権限で見えない項目は出さない。
 
 | ルート | 中身 |
 |---|---|
 | `/login` | 名前を選んでパスワード |
-| `/` | ダッシュボード：今週の自分のタスク（締め切り順）・遅れ、今週のログ入力済み時間、自分の今期の時間とコスト、参加プロジェクトのステータス。自職制（admin は全職制）の財布（予算・使った・約束済み・使える残り）と承認待ちログ数 |
+| `/` | 自分のページ（`/<handle>`）へ送る。ページが無い人（メール未登録など）はここで同じ中身を出す |
+| `/<handle>` | 人のページ。handle = メールの @ より前を小文字にしたもの（`sasaki-ta@…` → `/sasaki-ta`）。在籍中のメンバーにちょうど 1 人一致したときだけ開く。上から：プロフィール（名前・職制・グレード・入社日と勤続・前回の昇降格日）→ タレント（月収・年収と適用日、指標カード＝最新値と直近の期間、グレードと報酬の履歴）→ 上長メモ（見られる人だけ。日付・場面・事実で書く）→ ダッシュボード（下の段）。各項目は §3 の権限で出し分け、管理者として見ているときは入社日・グレード・報酬・指標の値をその場で入れられる。ダッシュボードは本人と、台帳を見られる人（その人のタスク・ログ・月別。承認待ち・受けたオーダー・財布は本人のときだけ） |
+| ダッシュボード（`/<handle>` の下の段） | 今週の自分のタスク（締め切り順）・遅れ、今週のログ入力済み時間、自分の今期の時間とコスト、参加プロジェクトのステータス。自職制（admin は全職制）の財布（予算・使った・約束済み・使える残り）と承認待ちログ数 |
 | `/db/[code]` | 職制 DB。表／ボード（ステータス列）／ガント／カレンダーのタブ。会社・ステータス・メンバーで絞り込み。新規作成（権限者のみ） |
 | `/p/[id]` | プロジェクトページ：プロパティ（ステータス・会社・職制・メンバー・期間・KGI・測る時期・結果・URL・進捗）→ 本文（BlockNote、自動保存）→ タスク表（担当・期間・KPI・見込み・実績時間・コスト・状態・判定）→ このプロジェクトのガント → 議事録 → 工数・コスト合計 |
 | `/p/[id]/m/[mid]` | 議事録ページ（本文 BlockNote、参加者、「決定事項をタスクにする」） |
@@ -136,7 +164,8 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 | `/ledger` | 業務台帳（design.md §16-2 の形）：クライアント → 仕事（KGI → 結果）→ タスク（KPI）、締め切り → 完了、時間（見込み）、コスト、判定。小計・半期合計。対象メンバーは権限内で選べる。CSV 出力 |
 | `/pl` | 職制 PL（§16-1 の形：項目・中身・計画・実績・差）、月別（項目をタブで選び、月ごとの計画・実績・差・前年・前年差、半期計・通期計）、会社別内訳、財布 4 項目。職制と期を選ぶ。CSV 出力（月別は雛形と同じ 項目 × 月ごとの計画・実績・前年 の並び）。明細を見られる職制が無い人は `/pl/all` へ |
 | `/pl/all` | 全職制 PL の要約（全員）：職制ごとの予算・社内売上・利益・財布の残り・計画との差、職制どうしの依頼の流れ（依頼元 → 受け手、件数・検収済み・約束済み） |
-| `/admin` | マスタ：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー（role・職制・兼務・上長・パスワード再設定） |
+| `/people` | メンバー一覧（全員）：名前・職制・グレード・入社日。名前から人のページへ |
+| `/admin` | マスタ：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー（role・職制・兼務・上長・パスワード再設定）/ タレント。メンバーのメールは、@ より前が画面のルート名と同じもの・他のメンバーと同じものを保存できない（人のページの URL になるため）。タレントのタブはタレントを入力できる人だけ：指標の定義（追加・表示名・見られる範囲・並び順・アーカイブ）と CSV 取り込み（指標 `email,metric_key,period,value,note` / 基本情報 `email,hire_date,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on`。空のセルは触らない。1 行でも誤りがあれば何も入れず、行番号つきで誤りを返す。同じ人・同じ期間（適用日）は上書き） |
 
 PL の「期初（計画）」列は、期初に保存したスナップショット（`/pl` の「計画を確定」→ `plan_snapshots` テーブルに JSON 保存。押せるのは admin と自職制の chief。上書きは確認あり）。無ければ空欄。
 

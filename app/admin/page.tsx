@@ -1,6 +1,7 @@
 /**
- * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー
+ * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー / タレント
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
+ * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
  * タブ・期は URL（?tab= / ?period=）に持つ。
  */
 import { asc } from "drizzle-orm";
@@ -14,6 +15,8 @@ import { MembersTab } from "./tabs/MembersTab";
 import { PeriodsTab } from "./tabs/PeriodsTab";
 import { RatiosTab } from "./tabs/RatiosTab";
 import { ShokuseiTab } from "./tabs/ShokuseiTab";
+import { TalentTab } from "./tabs/TalentTab";
+import { canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 
 const TABS = [
@@ -23,6 +26,7 @@ const TABS = [
   { key: "ratios", label: "業態比率" },
   { key: "assignments", label: "担当表" },
   { key: "members", label: "メンバー" },
+  { key: "talent", label: "タレント" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 const PERIOD_TABS: ReadonlySet<TabKey> = new Set(["shokusei", "companies", "ratios", "assignments"]);
@@ -41,10 +45,12 @@ export default async function AdminPage({
   const actor = await requireActorPage();
   assertCan(actor, "master.view", null);
   const readOnly = !can(actor, "master.edit", null);
+  const talentEditable = canEditTalent(actor);
+  const tabs = TABS.filter((t) => t.key !== "talent" || talentEditable);
 
   const sp = await searchParams;
   const tabParam = typeof sp.tab === "string" ? sp.tab : "periods";
-  const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : "periods";
+  const tab: TabKey = tabs.some((t) => t.key === tabParam) ? (tabParam as TabKey) : "periods";
 
   const periods = await db.select().from(schema.periods).orderBy(asc(schema.periods.startDate));
   const periodParam = typeof sp.period === "string" && /^\d{1,9}$/.test(sp.period) ? Number(sp.period) : null;
@@ -56,7 +62,7 @@ export default async function AdminPage({
       <PageHeader
         eyebrow="ADMIN"
         title="管理"
-        description="期・職制・会社・比率・担当表・メンバーのマスタです。比率・単価・予算は仮の数字から始めています。"
+        description="期・職制・会社・比率・担当表・メンバー（とタレントの指標）のマスタです。比率・単価・予算は仮の数字から始めています。"
         actions={
           <>
             <Badge tone="warning">数字は仮</Badge>
@@ -69,7 +75,7 @@ export default async function AdminPage({
         <Tabs
           ariaLabel="マスタの種類"
           active={tab}
-          items={TABS.map((t) => ({ key: t.key, label: t.label, href: hrefOf(t.key, period?.id ?? null) }))}
+          items={tabs.map((t) => ({ key: t.key, label: t.label, href: hrefOf(t.key, period?.id ?? null) }))}
         />
         {PERIOD_TABS.has(tab) && periods.length > 0 ? (
           <Tabs
@@ -81,7 +87,7 @@ export default async function AdminPage({
       </div>
 
       {tab === "periods" ? <PeriodsTabLoader readOnly={readOnly} /> : null}
-      {tab !== "periods" && tab !== "members" && !period ? (
+      {PERIOD_TABS.has(tab) && !period ? (
         <p className="text-muted">先に「期」タブで期を作ってください。</p>
       ) : null}
       {tab === "shokusei" && period ? <ShokuseiTab periodId={period.id} readOnly={readOnly} /> : null}
@@ -89,6 +95,7 @@ export default async function AdminPage({
       {tab === "ratios" && period ? <RatiosTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "members" ? <MembersTabLoader readOnly={readOnly} /> : null}
+      {tab === "talent" && talentEditable ? <TalentTab /> : null}
     </>
   );
 }

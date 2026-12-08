@@ -14,6 +14,7 @@ import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
 import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
+import { handleOf, isReservedHandle } from "@/lib/talent/handle";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -289,6 +290,16 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       throw new v.ValidationError("メールの形が正しくありません");
     }
     if (memberId && leadMemberId === memberId) throw new v.ValidationError("自分を上長にはできません");
+    // メールの @ より前がその人のページの URL（/<handle>）になる。ルート名と同じ・他の人と同じものは止める
+    const handle = handleOf(values.email);
+    if (handle !== null) {
+      if (isReservedHandle(handle)) {
+        throw new v.ValidationError(`メールの @ より前「${handle}」は画面の URL と同じなので使えません（人のページが開けなくなります）`);
+      }
+      const others = await db.select({ id: schema.members.id, name: schema.members.name, email: schema.members.email }).from(schema.members);
+      const clash = others.find((o) => o.id !== memberId && handleOf(o.email) === handle);
+      if (clash) throw new v.ValidationError(`メールの @ より前「${handle}」が ${clash.name} さんと同じです（人のページの URL が重なります）`);
+    }
     if (newPassword !== null) {
       const pwErr = validateNewPassword(newPassword);
       if (pwErr) throw new v.ValidationError(pwErr);

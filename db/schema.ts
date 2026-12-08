@@ -54,6 +54,10 @@ export const expenseKindEnum = pgEnum("expense_kind", [
   "other",
 ]);
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
+/** タレント指標の単位・数える区切り・見られる範囲（表示名と判定は lib/talent/metrics.ts）。 */
+export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days"]);
+export const talentGranularityEnum = pgEnum("talent_granularity", ["month", "half"]);
+export const talentVisibilityEnum = pgEnum("talent_visibility", ["all", "line", "lead_only"]);
 
 export type BusinessType = (typeof businessTypeEnum.enumValues)[number];
 export type MemberRole = (typeof memberRoleEnum.enumValues)[number];
@@ -62,6 +66,9 @@ export type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export type Judgement = (typeof judgementEnum.enumValues)[number];
 export type ExpenseKind = (typeof expenseKindEnum.enumValues)[number];
 export type ExpenseStatus = (typeof expenseStatusEnum.enumValues)[number];
+export type TalentUnit = (typeof talentUnitEnum.enumValues)[number];
+export type TalentGranularity = (typeof talentGranularityEnum.enumValues)[number];
+export type TalentVisibility = (typeof talentVisibilityEnum.enumValues)[number];
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -198,6 +205,8 @@ export const members = pgTable(
   googleRefreshToken: text("google_refresh_token"),
   color: text("color").notNull().default("default"),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** 入社日（タレント：基本情報）。 */
+  hireDate: date("hire_date"),
   archivedAt: archivedAt(),
   },
   // Google ログインは lower(email) で照合するので、大文字・小文字違いの重複を DB で止める
@@ -422,4 +431,108 @@ export const tableSorts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("table_sorts_dir", sql`${t.dir} in ('asc', 'desc')`)],
+);
+
+// ─── タレント（人の基本情報・グレード・報酬・指標・上長メモ） ─────────────────
+// 見せてよいかは lib/talent/access.ts（lib/authz の talent.* と AUTH_MODE）。報酬・上長メモは見られる人のときだけ読む。
+
+/** グレードの履歴。最初の行が初期グレード、以降は昇格・降格（lib/talent/history.ts）。grade の値は lib/talent/grades.ts の GRADES。 */
+export const gradeChanges = pgTable(
+  "grade_changes",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    effectiveOn: date("effective_on").notNull(),
+    grade: text("grade").notNull(),
+    note: text("note"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("grade_changes_member_effective_uq").on(t.memberId, t.effectiveOn)],
+);
+
+/** 報酬（月収・年収、円）の履歴。 */
+export const compensationRecords = pgTable(
+  "compensation_records",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    effectiveOn: date("effective_on").notNull(),
+    monthlySalary: integer("monthly_salary").notNull(),
+    annualSalary: integer("annual_salary").notNull(),
+    note: text("note"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("compensation_records_member_effective_uq").on(t.memberId, t.effectiveOn),
+    check("compensation_records_nonneg", sql`${t.monthlySalary} >= 0 and ${t.annualSalary} >= 0`),
+  ],
+);
+
+/** タレント指標の定義（360評価・出席率・遅刻回数など）。1 行足せば画面と CSV に出る。 */
+export const talentMetrics = pgTable(
+  "talent_metrics",
+  {
+    id: serial("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    label: text("label").notNull(),
+    unit: talentUnitEnum("unit").notNull(),
+    granularity: talentGranularityEnum("granularity").notNull(),
+    visibility: talentVisibilityEnum("visibility").notNull().default("line"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archivedAt: archivedAt(),
+  },
+  (t) => [check("talent_metrics_key_format", sql`${t.key} ~ '^[a-z][a-z0-9_]*$'`)],
+);
+
+/** 指標の値。period_key は month なら 'YYYY-MM'、half なら 'YYYYH1'（4〜9 月）/ 'YYYYH2'（10〜3 月）。 */
+export const talentMetricValues = pgTable(
+  "talent_metric_values",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    metricId: integer("metric_id")
+      .notNull()
+      .references(() => talentMetrics.id, { onDelete: "cascade" }),
+    periodKey: text("period_key").notNull(),
+    value: numeric("value", { precision: 10, scale: 2 }).notNull(),
+    note: text("note"),
+    enteredBy: integer("entered_by")
+      .notNull()
+      .references(() => members.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("talent_metric_values_member_metric_period_uq").on(t.memberId, t.metricId, t.periodKey)],
+);
+
+/** 上長メモ（上長ラインが書く事実の記録）。本人には見せない（lib/authz の talent.viewLeadNotes）。 */
+export const leadNotes = pgTable(
+  "lead_notes",
+  {
+    id: serial("id").primaryKey(),
+    /** 誰についてのメモか。 */
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    authorId: integer("author_id")
+      .notNull()
+      .references(() => members.id),
+    occurredOn: date("occurred_on").notNull(),
+    scene: text("scene").notNull(),
+    fact: text("fact").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("lead_notes_member_idx").on(t.memberId, t.occurredOn)],
 );

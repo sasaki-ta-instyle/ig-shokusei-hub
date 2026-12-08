@@ -1,6 +1,6 @@
 /**
  * 本番にも入れる初期データ（冪等。何回流しても件数は変わらない）。docs/spec.md §2 seed。
- *   期 1 / 職制 11 / 単価 11 / 会社 11 / 業態比率（5 業態 × 11 職制）/ メンバー 8
+ *   期 1 / 職制 11 / 単価 11 / 会社 11 / 業態比率（5 業態 × 11 職制）/ メンバー 8 / タレント指標の定義 7
  * 既にある行は上書きしない（/admin で直した値を seed で戻さないため）。
  * 予算・担当表・プロジェクトは入れない（開発用は db/fixtures.ts）。
  * 必須 env：DATABASE_URL、SEED_INITIAL_PASSWORD（メンバーの初期パスワード）
@@ -11,7 +11,7 @@ config();
 
 import { and, eq } from "drizzle-orm";
 import { closeDb, db, schema } from "./client";
-import type { BusinessType, MemberRole } from "./schema";
+import type { BusinessType, MemberRole, TalentGranularity, TalentUnit, TalentVisibility } from "./schema";
 import { hashPassword, validateNewPassword } from "../lib/auth";
 
 export const SEED_PERIOD = {
@@ -74,6 +74,23 @@ export const SEED_MEMBERS: readonly { name: string; role: MemberRole; isAdmin?: 
   { name: "田邉", role: "member" },
   { name: "堀内", role: "member" },
   { name: "近岡", role: "member" },
+];
+
+/** タレント指標の定義（管理 → タレントで足す・直す・アーカイブできる）。 */
+export const SEED_TALENT_METRICS: readonly {
+  key: string;
+  label: string;
+  unit: TalentUnit;
+  granularity: TalentGranularity;
+  visibility: TalentVisibility;
+}[] = [
+  { key: "review_360", label: "360評価", unit: "score", granularity: "half", visibility: "line" },
+  { key: "dinner_attendance", label: "食事会の出席率", unit: "percent", granularity: "month", visibility: "line" },
+  { key: "event_attendance", label: "イベントの出席率", unit: "percent", granularity: "month", visibility: "line" },
+  { key: "bento_order", label: "お弁当の注文率", unit: "percent", granularity: "month", visibility: "line" },
+  { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line" },
+  { key: "flex_ticket_usage", label: "フレックス・テレワークチケットの使用率", unit: "percent", granularity: "half", visibility: "line" },
+  { key: "paid_leave_usage", label: "有休消化率", unit: "percent", granularity: "half", visibility: "line" },
 ];
 
 const BUSINESS_TYPES: readonly BusinessType[] = ["cosme", "food", "apparel", "invest", "other"];
@@ -154,6 +171,12 @@ async function main() {
       });
     }
 
+    // タレント指標の定義（既にある key は触らない）
+    await tx
+      .insert(schema.talentMetrics)
+      .values(SEED_TALENT_METRICS.map((m, i) => ({ ...m, sortOrder: (i + 1) * 10 })))
+      .onConflictDoNothing({ target: schema.talentMetrics.key });
+
     // is_current は 1 件だけ
     const current = await tx.select().from(schema.periods).where(eq(schema.periods.isCurrent, true));
     if (current.length === 0) {
@@ -170,6 +193,7 @@ async function main() {
         ["companies", schema.companies],
         ["ratios", schema.ratios],
         ["members", schema.members],
+        ["talent_metrics", schema.talentMetrics],
       ] as const
     ).map(async ([name, table]) => `${name}=${(await db.select().from(table)).length}`),
   );

@@ -12,11 +12,12 @@ import { AccountBox } from "./AccountBox";
 import { SidebarShokusei } from "./SidebarShokusei";
 import { loadVisibleProjects } from "@/app/p/_lib/data";
 import { Logo } from "./Logo";
+import { pageHandleOf } from "@/lib/talent/queries";
 import { ADMIN_LABEL, memberRoleLabel, ROLE_LABEL } from "@/lib/master-labels";
 
 
 export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
-  const [shokuseiRows, memberRows] = await Promise.all([
+  const [shokuseiRows, memberRows, ownHandle] = await Promise.all([
     db
       .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
       .from(schema.shokusei)
@@ -29,6 +30,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           .where(isNull(schema.members.archivedAt))
           .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
       : Promise.resolve([]),
+    pageHandleOf(actor.id),
   ]);
 
   // 管理者以外は「在籍する職制」と「見られるプロジェクト（アサインされた他職制のもの）がある職制」の DB だけ出す（他は開いても空なので）
@@ -44,13 +46,15 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     actor.role === "admin" || shokuseiRows.some((s) => can(actor, "pl.view", { shokuseiId: s.id }));
 
   const main: NavItem[] = [
-    { href: "/", label: "ホーム", icon: "home" },
+    // ホーム = 自分のページ（/<handle>）。ページが無い人は / がその場で同じ中身を出す
+    { href: ownHandle ? `/${ownHandle}` : "/", label: "ホーム", icon: "home" },
     { href: "/gantt", label: "ガント", icon: "gantt" },
     { href: "/calendar", label: "カレンダー", icon: "calendar" },
     { href: "/log", label: "ログ", icon: "log" },
     { href: "/ledger", label: "台帳", icon: "ledger" },
     // PL：自職制の明細が見られる人は /pl、それ以外は全職制の要約（全員が見られる）
     { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" } as const,
+    { href: "/people", label: "メンバー", icon: "people" },
   ];
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
 
