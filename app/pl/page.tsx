@@ -96,7 +96,11 @@ export default async function PlPage({
     result.actual,
     snapshot,
     result.unapproved.hours > 0 ? { hours: formatHours(result.unapproved.hours), cost: man(result.unapproved.laborCost) } : null,
+    result.basis,
   );
+  const basis = result.basis;
+  // 給与の内訳（給与・法定福利費）は管理者だけ。職制長などには人件費（込み）までを出す
+  const showSalary = can(actor, "master.edit", null);
   const w = result.wallet;
   const canConfirm = can(actor, "pl.confirmPlan", { shokuseiId: shokusei.id });
   const canAddExpense = can(actor, "expense.create", { shokuseiId: shokusei.id });
@@ -179,6 +183,65 @@ export default async function PlPage({
         ) : null}
       </section>
 
+      {/* ── 予算の出し方（design.md §4-8 の仮説） ── */}
+      <section className="mb-12">
+        <div className="mb-4 flex flex-wrap items-baseline gap-3">
+          <h3>予算の出し方</h3>
+          <Badge tone="warning">仮説</Badge>
+          <span className="text-sm text-muted">
+            {basis.kind === "labor"
+              ? "この期は今の人件費から出した予算で動かします。一般比率の予算は向かう先として並べ、差を半期ごとに寄せます"
+              : "この期は一般比率で予算を出しています。今の人件費から出した場合の額を比べて見られます"}
+          </span>
+        </div>
+        {basis.missingSalary ? (
+          <p className="notice notice-error mb-3">
+            この期は予算を今の人件費から出す設定ですが、この職制の給与の合計が未登録です（予算は 0 で表示）。管理 → 職制と単価で入れてください。
+          </p>
+        ) : null}
+        <div className="grid grid-cols-3 gap-3">
+          <WalletTile
+            label={basis.kind === "labor" ? "今の人件費から（使っている予算）" : "今の人件費から（比べる数字）"}
+            value={basis.labor?.total ?? null}
+            lines={
+              basis.labor
+                ? [
+                    ...(showSalary
+                      ? ([
+                          ["給与の合計", basis.labor.baseSalary],
+                          [`法定福利費（${basis.welfarePct}%）`, basis.labor.welfare],
+                        ] as [string, number][])
+                      : []),
+                    ["人件費（法定福利費込み）", basis.labor.laborWithWelfare],
+                    [`÷ 人件費の割合 ${basis.laborSharePct}%`, null],
+                  ]
+                : [["給与の合計が未登録", null]]
+            }
+            emphasis={basis.kind === "labor"}
+          />
+          <WalletTile
+            label={basis.kind === "ratio" ? "一般比率から（使っている予算）" : "一般比率から（理想）"}
+            value={basis.ratio.total}
+            lines={[["担当会社の売上予算 × 一般比率の合計", null]]}
+            emphasis={basis.kind === "ratio"}
+          />
+          <WalletTile
+            label="差（今の人件費から − 一般比率）"
+            value={basis.gapToRatio}
+            lines={[
+              [
+                basis.gapToRatio === null
+                  ? "給与の合計が入ると出ます"
+                  : basis.gapToRatio > 0
+                    ? "理想より人が多め。採用を控えるか、外に出せる仕事を増やして寄せる"
+                    : "理想より人が少なめ。採用か社内外注で寄せる",
+                null,
+              ],
+            ]}
+          />
+        </div>
+      </section>
+
       {/* ── PL ── */}
       <section className="mb-12">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
@@ -259,6 +322,7 @@ export default async function PlPage({
             item={monthlyItem}
             currentMonth={monthOf(todayIso())}
             hrefFor={(m) => `/pl${q({})}&m=${m}#monthly`}
+            laborBasis={basis.kind === "labor"}
           />
         ) : (
           <EmptyState title="この期は 6 か月ではないため、月別に分けられません" description="期は上期（4〜9 月）か下期（10〜3 月）の 6 か月で登録してください。" />
@@ -473,14 +537,15 @@ function WalletTile({
   emphasis,
 }: {
   label: string;
-  value: number;
+  /** null は「まだ出せない」（— と表示）。 */
+  value: number | null;
   lines: [string, number | null][];
   emphasis?: boolean;
 }) {
   return (
     <div className={`rounded-[var(--r)] px-4 py-3 ${emphasis ? "bg-text text-inverse" : "bg-surface"}`}>
       <div className={`text-xs ${emphasis ? "" : "text-muted"}`}>{label}</div>
-      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value < 0 ? "text-error" : ""}`}>{man(value)}</div>
+      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value !== null && value < 0 ? "text-error" : ""}`}>{value === null ? "—" : man(value)}</div>
       <ul className={`mt-2 flex flex-col gap-0.5 text-xs ${emphasis ? "" : "text-muted"}`}>
         {lines.map(([l, v]) => (
           <li key={l} className="flex justify-between gap-2">

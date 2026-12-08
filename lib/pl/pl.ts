@@ -3,7 +3,7 @@
  * PL = 収入(予算 ＋ 社内売上) − 支出(人件費 ＋ 社内外注 ＋ 社外支出) = 利益。会社別内訳も同じ式。
  * 媒体費（預かり分）は利益に入れず、別枠で出す。
  */
-import { shokuseiBudget, type ShokuseiBudget } from "./budget";
+import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
 import { externalSpend } from "./expenses";
 import { laborCommitted, laborCost, recentWeeklyAverageHours, remainingWeeks } from "./labor";
 import { internalOrders, internalOrdersCommitted, internalSales, isInternalOrder } from "./orders";
@@ -56,6 +56,8 @@ export type MediaFrame = {
 export type ShokuseiPlInput = {
   shokuseiId: number;
   hourlyRate: number;
+  /** 予算の出し方（期の設定と、この職制の給与の合計）。 */
+  basis: BudgetBasisIn;
   companies: readonly CompanyIn[];
   ratios: readonly RatioIn[];
   assignments: readonly AssignmentIn[];
@@ -72,8 +74,51 @@ export type ShokuseiPlInput = {
   periodEnd: string;
 };
 
+/** 予算の 2 つの出し方。使っているのは kind の方、もう片方は比べる数字。 */
+export type BudgetBasisResult = {
+  kind: BudgetBasisIn["kind"];
+  /** 売上予算 × 一般比率（理想）。 */
+  ratio: ShokuseiBudget;
+  /** 今の人件費（法定福利費込み）÷ 人件費の割合。給与の合計が未登録なら null。 */
+  labor: LaborBudget | null;
+  welfarePct: number;
+  laborSharePct: number;
+  /** labor で出す期なのに、給与の合計が未登録（予算は 0 になっている）。 */
+  missingSalary: boolean;
+  /** 今の人件費から出した予算 − 一般比率の予算（理想とのずれ。半期ごとに寄せていく）。labor が null なら null。 */
+  gapToRatio: number | null;
+};
+
+/**
+ * 予算の出し方を両方計算し、期の設定（basis.kind）の方を PL の予算にする。
+ * labor で給与の合計が未登録なら予算は 0（missingSalary で画面に出し、計画の確定は止める）。
+ */
+export function selectBudget(input: ShokuseiPlInput): { budget: ShokuseiBudget; basis: BudgetBasisResult } {
+  const ratio = shokuseiBudget(input);
+  const labor = laborBudget({ basis: input.basis, ratioBudget: ratio, logs: input.logs, shokuseiId: input.shokuseiId });
+  const missingSalary = input.basis.kind === "labor" && labor === null;
+  const budget: ShokuseiBudget =
+    input.basis.kind === "ratio"
+      ? ratio
+      : (labor ?? { total: 0, mediaTotal: ratio.mediaTotal, byCompany: ratio.byCompany.map((c) => ({ ...c, budget: 0 })) });
+  return {
+    budget,
+    basis: {
+      kind: input.basis.kind,
+      ratio,
+      labor,
+      welfarePct: input.basis.welfarePct,
+      laborSharePct: input.basis.laborSharePct,
+      missingSalary,
+      gapToRatio: labor ? labor.total - ratio.total : null,
+    },
+  };
+}
+
 export type ShokuseiPlResult = {
+  /** PL に使っている予算（basis.kind の方）。 */
   budget: ShokuseiBudget;
+  basis: BudgetBasisResult;
   /** 実績の PL（社外支出は paid のみ）。 */
   actual: PlResult;
   byCompany: CompanyPl[];
@@ -86,7 +131,7 @@ const keyOf = (companyId: number | null): CompanyKey => companyId ?? NO_COMPANY;
 /** 職制×期の PL・会社別内訳・財布・預かり分をまとめて出す。 */
 export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
   const { shokuseiId: id, hourlyRate } = input;
-  const budget = shokuseiBudget(input);
+  const { budget, basis } = selectBudget(input);
   const spend = externalSpend(input.expenses, id);
 
   const actual = pl({
@@ -135,6 +180,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
 
   return {
     budget,
+    basis,
     actual,
     byCompany,
     wallet: w,

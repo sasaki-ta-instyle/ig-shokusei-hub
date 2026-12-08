@@ -53,6 +53,9 @@ export async function confirmPlan(_prev: ActionFormResult, fd: FormData): Promis
     const overwrite = v.bool(fd, "overwrite");
 
     const result = await getShokuseiPl(shokuseiId, periodId);
+    if (result.basis.missingSalary) {
+      throw new v.ValidationError("この期は予算を今の人件費から出す設定ですが、給与の合計が未登録です。管理 → 職制と単価で入れてから確定してください");
+    }
     const months = periodMonths(period.startDate, period.endDate);
     if (months.length !== PERIOD_MONTHS) throw new v.ValidationError("6 か月でない期は計画を月別に分けられません。期の日付を見直してください");
     const monthly = monthlyPlanLines(result.input, result, months);

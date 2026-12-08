@@ -4,7 +4,15 @@
  */
 export * from "./types";
 export { cost, sum } from "./cost";
-export { shokuseiBudget, PERIOD_MONTHS, type ShokuseiBudget, type CompanyBudget } from "./budget";
+export {
+  shokuseiBudget,
+  laborBudget,
+  PERIOD_MONTHS,
+  type ShokuseiBudget,
+  type CompanyBudget,
+  type BudgetBasisIn,
+  type LaborBudget,
+} from "./budget";
 export {
   internalSales,
   internalOrders,
@@ -25,6 +33,8 @@ export { contributedAmount } from "./contribution";
 export {
   pl,
   computeShokuseiPl,
+  selectBudget,
+  type BudgetBasisResult,
   type PlLines,
   type PlResult,
   type PlPlanSnapshot,

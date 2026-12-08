@@ -26,7 +26,7 @@ type Summary = {
   name: string;
   canDetail: boolean;
   data:
-    | { ok: true; budget: number; internalSales: number; profit: number; remaining: number; planDiff: number | null }
+    | { ok: true; budget: number; idealBudget: number; gapToRatio: number | null; missingSalary: boolean; internalSales: number; profit: number; remaining: number; planDiff: number | null }
     | { ok: false; reason: string };
 };
 
@@ -46,6 +46,8 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
     .where(isNull(schema.shokusei.archivedAt))
     .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id));
 
+  // 予算を今の人件費から出す期（design.md §4-8 の仮説）は、一般比率の予算との差も並べる
+  const laborBasis = period.budgetBasis === "labor";
   const summaries: Summary[] = [];
   for (const s of shokusei) {
     const canDetail = can(actor, "pl.view", { shokuseiId: s.id });
@@ -59,6 +61,9 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
         data: {
           ok: true,
           budget: r.actual.budget,
+          idealBudget: r.basis.ratio.total,
+          gapToRatio: r.basis.gapToRatio,
+          missingSalary: r.basis.missingSalary,
           internalSales: r.actual.internalSales,
           profit: r.actual.profit,
           remaining: r.wallet.remaining,
@@ -133,6 +138,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
             <tr>
               <Th>職制</Th>
               <Th num>予算</Th>
+              {laborBasis ? <Th num>一般比率の予算（理想）との差</Th> : null}
               <Th num>社内売上</Th>
               <Th num>利益</Th>
               <Th num>財布の残り</Th>
@@ -146,14 +152,19 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
               <Td className="font-medium">{s.name}</Td>
               {s.data.ok ? (
                 <>
-                  <Td num>{man(s.data.budget)}</Td>
+                  <Td num>{s.data.missingSalary ? <span className="text-warning">給与の合計が未登録</span> : man(s.data.budget)}</Td>
+                  {laborBasis ? (
+                    <Td num className="text-muted">
+                      {man(s.data.idealBudget)}{s.data.gapToRatio === null ? "" : `・${formatDiffMan(s.data.gapToRatio)}`}
+                    </Td>
+                  ) : null}
                   <Td num>{man(s.data.internalSales)}</Td>
                   <Td num className={s.data.profit < 0 ? "text-error" : ""}>{man(s.data.profit)}</Td>
                   <Td num className={s.data.remaining < 0 ? "text-error" : ""}>{man(s.data.remaining)}</Td>
                   <Td num>{s.data.planDiff === null ? <span className="text-muted">計画なし</span> : formatDiffMan(s.data.planDiff)}</Td>
                 </>
               ) : (
-                <Td colSpan={5} className="text-muted">{s.data.reason}</Td>
+                <Td colSpan={laborBasis ? 6 : 5} className="text-muted">{s.data.reason}</Td>
               )}
               <Td>
                 {s.canDetail ? (

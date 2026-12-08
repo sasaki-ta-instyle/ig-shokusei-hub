@@ -120,6 +120,7 @@ describe("計画のスナップショット", () => {
   const input: ShokuseiPlInput = {
     shokuseiId: PR,
     hourlyRate: 5000,
+    basis: { kind: "ratio", baseSalary: null, welfarePct: 15, laborSharePct: 50 },
     companies: [{ id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN }],
     ratios: [{ businessType: "cosme", ratioPct: 1.5, mediaPct: 0 }],
     assignments: [{ companyId: MEBIUS, startMonth: 1, endMonth: 6 }],

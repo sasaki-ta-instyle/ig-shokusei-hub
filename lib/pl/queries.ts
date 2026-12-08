@@ -50,13 +50,18 @@ export async function getCurrentPeriod(): Promise<PeriodRow | null> {
 }
 
 export async function getHourlyRate(shokuseiId: number, periodId: number): Promise<number> {
+  return (await getRateRow(shokuseiId, periodId)).hourlyRate;
+}
+
+/** 職制×期の単価の行（社内時間単価と給与の合計）。未登録なら投げる。 */
+async function getRateRow(shokuseiId: number, periodId: number): Promise<{ hourlyRate: number; baseSalary: number | null }> {
   const [r] = await db
-    .select({ rate: schema.shokuseiRates.hourlyRate })
+    .select({ hourlyRate: schema.shokuseiRates.hourlyRate, baseSalary: schema.shokuseiRates.baseSalary })
     .from(schema.shokuseiRates)
     .where(and(eq(schema.shokuseiRates.shokuseiId, shokuseiId), eq(schema.shokuseiRates.periodId, periodId)))
     .limit(1);
   if (!r) throw new Error(`社内時間単価が未登録です（shokusei=${shokuseiId}, period=${periodId}）`);
-  return r.rate;
+  return r;
 }
 
 /** 期の会社一覧（売上予算付き。未登録は 0）。 */
@@ -90,8 +95,8 @@ export async function loadShokuseiPlInput(
   const period = await getPeriod(periodId);
   const today = options.today ?? todayIso();
 
-  const [hourlyRate, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
-    getHourlyRate(shokuseiId, periodId),
+  const [rate, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
+    getRateRow(shokuseiId, periodId),
     loadCompanies(periodId),
     db
       .select()
@@ -151,7 +156,13 @@ export async function loadShokuseiPlInput(
 
   return {
     shokuseiId,
-    hourlyRate,
+    hourlyRate: rate.hourlyRate,
+    basis: {
+      kind: period.budgetBasis,
+      baseSalary: rate.baseSalary,
+      welfarePct: Number(period.welfarePct),
+      laborSharePct: Number(period.laborSharePct),
+    },
     companies,
     ratios: ratioRows.map((r) => ({
       businessType: r.businessType,

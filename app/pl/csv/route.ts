@@ -31,9 +31,13 @@ export async function GET(req: Request) {
   const yen = (v: number | "unset" | null): CsvCell => (v === "unset" ? "未設定" : v);
 
   const rows: CsvCell[][] = [["項目", "中身", "期初（計画）（円）", "実績（円）", "差（円）"]];
-  for (const r of plRows(result.actual, plan?.snapshot ?? null, null)) {
+  for (const r of plRows(result.actual, plan?.snapshot ?? null, null, result.basis)) {
     if (r.kind === "section") rows.push([r.label]);
     else rows.push([r.label, r.note, yen(r.plan), yen(r.actual), r.diff]);
+  }
+  rows.push(["一般比率の予算（理想）", "売上予算 × 一般比率。予算の出し方が「今の人件費から」の期は比べる数字", null, result.basis.ratio.total, null]);
+  if (result.basis.labor) {
+    rows.push(["今の人件費から出した予算", `人件費（法定福利費込み）÷ ${result.basis.laborSharePct}%`, null, result.basis.labor.total, result.basis.gapToRatio]);
   }
   rows.push(["未承認のログ", `${result.unapproved.hours}h（人件費に入っていない）`, null, result.unapproved.laborCost, null]);
   rows.push(["媒体費（預かり分）", "予算 / 支払済み / 約束済み / 使い残し", result.media.budget, result.media.paid, null]);

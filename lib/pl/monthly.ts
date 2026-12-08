@@ -2,7 +2,8 @@
  * 職制 PL の月別（職制 PL 雛形のスプレッドシートと同じ「月ごとの計画・実績・前年」）。純関数。
  *
  * 月の決め方：
- *   予算収入   = 会社ごとの予算を、担当表で担当している月に均等に割る（合計は期の予算と一致）
+ *   予算収入   = 会社ごとの予算を、担当表で担当している月に均等に割る（合計は期の予算と一致）。
+ *                今の人件費から出す期（basis = labor）は、期の予算を 6 か月に均等に割る
  *   社内売上・社内外注 = 検収日の月
  *   人件費     = ログの週の月曜の月（期に入れるかどうかと同じ基準）。円は期の人件費を時間の比で割る（合計が一致）
  *   社外支出   = 支払日（予定日）の月。期の外の日付は最初か最後の月に寄せる
@@ -14,17 +15,19 @@
  *   社外支出   = 払った分・約束済みとも支払日（予定日）の月
  * どの行も、月の合計は期の計画・実績の行と必ず一致させる（割り算の端数は allocate で配る）。
  */
-import { PERIOD_MONTHS, shokuseiBudget } from "./budget";
+import { PERIOD_MONTHS } from "./budget";
 import { externalSpend } from "./expenses";
 import { logHours } from "./labor";
 import { internalOrders, internalSales, isInternalOrder } from "./orders";
 import { allocate, monthEnd, monthIndexClamped, monthOf, monthStart } from "./months";
-import { pl, type PlLines, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
+import { pl, selectBudget, type PlLines, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 
 /** 予算収入の月別（会社ごとに担当月へ均等割り → 足し上げ）。 */
 export function monthlyBudget(input: ShokuseiPlInput, months: readonly string[]): number[] {
   assertSixMonths(months);
-  const budget = shokuseiBudget(input);
+  const { budget } = selectBudget(input);
+  // 今の人件費から出す予算は、人件費と同じく毎月かかる額なので 6 か月に均等に割る
+  if (input.basis.kind === "labor") return allocate(budget.total, months.map(() => 1));
   const out = months.map(() => 0);
   for (const c of budget.byCompany) {
     // 重なる担当行は足す（shokuseiBudget と同じ数え方）。月の重みは「その月を担当している行の数」

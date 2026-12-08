@@ -55,7 +55,10 @@ export async function loadShokuseiSorted(periodId: number | null, q: Q = db) {
     periodId === null ? Promise.resolve([]) : q.select().from(schema.shokuseiRates).where(eq(schema.shokuseiRates.periodId, periodId)),
     getSort("shokusei", q),
   ]);
-  const rows = list.map((s) => ({ ...s, hourlyRate: rates.find((r) => r.shokuseiId === s.id)?.hourlyRate ?? null }));
+  const rows = list.map((s) => {
+    const rate = rates.find((r) => r.shokuseiId === s.id);
+    return { ...s, hourlyRate: rate?.hourlyRate ?? null, baseSalary: rate?.baseSalary ?? null };
+  });
   const getters: Getters<(typeof rows)[number]> = {
     code: (r) => r.code,
     name: (r) => r.name,

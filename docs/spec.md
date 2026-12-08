@@ -31,9 +31,9 @@
 すべて `db/schema.ts`（Drizzle）。id は serial。日時は timestamptz、日付は date、金額は integer（円）、時間は numeric(6,1)。
 
 ```
-periods            id, code text unique ('2026H2'), label ('2026 下期'), start_date, end_date, is_current bool
+periods            id, code text unique ('2026H2'), label ('2026 下期'), start_date, end_date, is_current bool, budget_basis ('ratio'|'labor'), welfare_pct numeric (既定 15), labor_share_pct numeric (既定 50)
 shokusei           id, code text unique, name, color text, sort_order, archived_at
-shokusei_rates     id, shokusei_id→, period_id→, hourly_rate int  (unique shokusei×period)
+shokusei_rates     id, shokusei_id→, period_id→, hourly_rate int, base_salary int null（期の給与の合計。管理者だけが見る）  (unique shokusei×period)
 companies          id, name unique, business_type enum('cosme','food','apparel','invest','other'), sort_order, archived_at
 company_budgets    id, company_id→, period_id→, sales_budget int  (unique company×period)
 ratios             id, business_type, shokusei_id→, period_id→, ratio_pct numeric(5,2), media_pct numeric(5,2) default 0  (unique)
@@ -136,6 +136,7 @@ AUTH_MODE=open では誰でも「表示する人」を選べて本人確認が�
 
 - `cost(hours, rate)` = hours × 社内時間単価（職制×期）
 - `shokuseiBudget` = Σ 担当会社(売上予算 × 業態比率(職制) × 担当月数 / 6)。媒体費分（media_pct）は別枠「預かり分」として内訳に出し、利益に入れない
+- 予算の出し方は期ごとに選ぶ（`periods.budget_basis`、design.md §4-8 の仮説）。`ratio` = 上の `shokuseiBudget`。`labor` = `laborBudget`：人件費（法定福利費込み）= 給与の合計（`shokusei_rates.base_salary`）×（1 ＋ welfare_pct）、予算 = 人件費（込み）÷ labor_share_pct。会社別はその職制のログの時間の比（無いうちは担当表の月数の比）、月別は 6 か月に均等割り、媒体費の預かり分は ratio と同じ。どちらの期も両方を計算し、PL の「予算の出し方」に並べて差（今の人件費から − 一般比率）を出す。`labor` の期に給与の合計が未登録なら予算 0・画面に警告・計画の確定は拒否。給与の合計と給与・法定福利費の内訳は管理者だけに出す
 - `internalSales`（社内売上）= receiver_shokusei_id がその職制で検収済みのタスクの order_amount 合計。`internalOrders`（社内外注）= 依頼元がその職制で、受け手が他職制の検収済みタスクの合計。依頼元は親タスクの受け手、親が無ければプロジェクトの職制（再依頼をした 2 次受けは、受けた額が社内売上・再依頼した額が社内外注になる）。未検収の発注は依頼元の「約束済み」。会社はプロジェクトの会社を引き継ぐ
 - プロジェクトのお金の流れ（`projectOrderFlow`）：依頼 1 本ごとに何次受けか（元請け＝プロジェクトの職制が 1 次、1 段目の受け手が 2 次、再依頼の受け手が 3 次…）を付け、職制ごとに 受けた・頼んだ（検収済み／未検収）・人件費（承認済みログ）・差し引き（受けた − 頼んだ − 人件費、検収済みだけ）を出す。中止した依頼は数えない
 - 受け手職制のメンバーが社内外注タスクに書いたログは、受け手職制の人件費（work_logs.shokusei_id＝受け手）

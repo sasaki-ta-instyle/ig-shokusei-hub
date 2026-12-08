@@ -1,11 +1,19 @@
-import { ActionForm, Badge, Input, Table, Td, Th, SortTh } from "@/components/ui";
+import { ActionForm, Badge, Input, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import type { schema } from "@/db/client";
 import { savePeriod, setAdminSort } from "../actions";
 import type { SortSpec } from "@/lib/table-sort";
 
 type Period = typeof schema.periods.$inferSelect;
 
-/** 期。「今の期」は 1 つだけ。新しい期は今の期の単価・比率を引き継いで作る。 */
+const BASIS_OPTIONS = [
+  { value: "ratio", label: "一般比率から" },
+  { value: "labor", label: "今の人件費から（仮説）" },
+] as const;
+
+/**
+ * 期。「今の期」は 1 つだけ。新しい期は今の期の単価・比率・予算の出し方を引き継いで作る。
+ * 予算の出し方（design.md §4-8 の仮説）：一般比率から = 売上予算 × 一般比率／今の人件費から = 給与の合計 ×（1 ＋ 法定福利費の率）÷ 人件費の割合。
+ */
 export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sort: SortSpec; readOnly: boolean }) {
   const sp = { action: setAdminSort, table: "periods", sort, readOnly } as const;
   return (
@@ -19,6 +27,9 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
             <SortTh {...sp} column="startDate">開始日</SortTh>
             <SortTh {...sp} column="endDate">終了日</SortTh>
             <SortTh {...sp} column="isCurrent">今の期</SortTh>
+            <Th>予算の出し方</Th>
+            <Th num>法定福利費（%）</Th>
+            <Th num>人件費の割合（%）</Th>
             <Th />
           </tr>
         }
@@ -42,6 +53,15 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
                 )}
               </Td>
               <Td>
+                <Select form={f} name="budgetBasis" options={BASIS_OPTIONS} defaultValue={p.budgetBasis} disabled={readOnly} aria-label="予算の出し方" />
+              </Td>
+              <Td num>
+                <Input form={f} name="welfarePct" type="number" min={0} max={100} step={0.01} defaultValue={Number(p.welfarePct)} disabled={readOnly} className="w-20 text-right" aria-label="法定福利費の率" />
+              </Td>
+              <Td num>
+                <Input form={f} name="laborSharePct" type="number" min={0.01} max={100} step={0.01} defaultValue={Number(p.laborSharePct)} disabled={readOnly} className="w-20 text-right" aria-label="人件費の割合" />
+              </Td>
+              <Td>
                 {readOnly ? null : (
                   <ActionForm id={f} action={savePeriod}>
                     <input type="hidden" name="id" value={p.id} />
@@ -52,6 +72,9 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
           );
         })}
       </Table>
+      <p className="text-xs text-muted">
+        予算の出し方は仮説（数字は仮）。「今の人件費から」の期は、職制の予算 ＝ 給与の合計（管理 → 職制と単価）×（1 ＋ 法定福利費の率）÷ 人件費の割合。どの会社の分かはログの時間の比で分けます。一般比率の予算は PL に並べて出し、差を見ます。
+      </p>
 
       {readOnly ? null : (
         <section className="card">

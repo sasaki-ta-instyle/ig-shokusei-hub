@@ -7,7 +7,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
-import { businessTypeEnum, memberRoleEnum } from "@/db/schema";
+import { budgetBasisEnum, businessTypeEnum, memberRoleEnum } from "@/db/schema";
 import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth";
 import { assertCan } from "@/lib/authz";
 import { requireActor } from "@/lib/session";
@@ -20,6 +20,7 @@ export type ActionResult = { ok: true; message: string } | { ok: false; error: s
 
 const BUSINESS_TYPES = businessTypeEnum.enumValues;
 const ROLES = memberRoleEnum.enumValues;
+const BUDGET_BASES = budgetBasisEnum.enumValues;
 
 async function guard() {
   const actor = await requireActor();
@@ -64,22 +65,38 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
       isCurrent: v.bool(fd, "isCurrent"),
     };
     if (values.startDate >= values.endDate) throw new v.ValidationError("終了日は開始日より後にしてください");
+    // 予算の出し方（design.md §4-8）。期の表の行から来る。追加フォームには無いので、そのときは今の期から引き継ぐ
+    const basis = fd.has("budgetBasis")
+      ? {
+          budgetBasis: v.oneOf(fd, "budgetBasis", "予算の出し方", BUDGET_BASES),
+          welfarePct: v.decimal(fd, "welfarePct", "法定福利費の率", { min: 0, max: 100, scale: 2 }),
+          laborSharePct: v.decimal(fd, "laborSharePct", "人件費の割合", { min: 0.01, max: 100, scale: 2 }),
+        }
+      : null;
 
     await db.transaction(async (tx) => {
       let savedId: number;
       if (periodId) {
-        const r = await tx.update(schema.periods).set(values).where(eq(schema.periods.id, periodId)).returning();
+        const r = await tx
+          .update(schema.periods)
+          .set({ ...values, ...(basis ?? {}) })
+          .where(eq(schema.periods.id, periodId))
+          .returning();
         if (r.length === 0) throw new v.ValidationError("期が見つかりません");
         savedId = periodId;
       } else {
         // 新しい期は、今の期の単価と比率を引き継いで作る（未登録だと PL が出せないため）
         const [from] = await tx.select().from(schema.periods).where(eq(schema.periods.isCurrent, true));
-        const [row] = await tx.insert(schema.periods).values(values).returning({ id: schema.periods.id });
+        const inherited = basis ?? (from ? { budgetBasis: from.budgetBasis, welfarePct: from.welfarePct, laborSharePct: from.laborSharePct } : {});
+        const [row] = await tx
+          .insert(schema.periods)
+          .values({ ...values, ...inherited })
+          .returning({ id: schema.periods.id });
         savedId = row.id;
         if (from) {
           await tx.execute(sql`
-            insert into shokusei_rates (shokusei_id, period_id, hourly_rate)
-            select shokusei_id, ${savedId}, hourly_rate from shokusei_rates where period_id = ${from.id}
+            insert into shokusei_rates (shokusei_id, period_id, hourly_rate, base_salary)
+            select shokusei_id, ${savedId}, hourly_rate, base_salary from shokusei_rates where period_id = ${from.id}
             on conflict do nothing`);
           await tx.execute(sql`
             insert into ratios (business_type, shokusei_id, period_id, ratio_pct, media_pct)
@@ -96,7 +113,7 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
         .where(eq(schema.periods.isCurrent, true));
       if (n !== 1) throw new v.ValidationError("「今の期」はちょうど 1 つにしてください");
     });
-    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・比率を引き継ぎました）";
+    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・給与の合計・比率・予算の出し方を引き継ぎました）";
   });
 }
 
@@ -116,6 +133,10 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
       archivedAt: v.bool(fd, "archived") ? new Date() : null,
     };
     const hourlyRate = v.int(fd, "hourlyRate", "社内時間単価", { min: 0, max: 1_000_000 });
+    // 給与の合計（予算を今の人件費から出すときに使う）。空欄 = 未登録。欄が無いフォームからは変えない
+    const baseSalary = fd.has("baseSalary")
+      ? v.optionalInt(fd, "baseSalary", "給与の合計", { min: 0, max: 2_000_000_000 })
+      : undefined;
 
     await db.transaction(async (tx) => {
       let sid: number;
@@ -132,10 +153,10 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
       }
       await tx
         .insert(schema.shokuseiRates)
-        .values({ shokuseiId: sid, periodId, hourlyRate })
+        .values({ shokuseiId: sid, periodId, hourlyRate, ...(baseSalary !== undefined ? { baseSalary } : {}) })
         .onConflictDoUpdate({
           target: [schema.shokuseiRates.shokuseiId, schema.shokuseiRates.periodId],
-          set: { hourlyRate },
+          set: { hourlyRate, ...(baseSalary !== undefined ? { baseSalary } : {}) },
         });
     });
     await applyGlobalOrder("shokusei", periodId); // 覚えている並び（名前順など）に新しい行・変えた値を合わせる

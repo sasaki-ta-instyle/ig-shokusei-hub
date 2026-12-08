@@ -36,8 +36,11 @@ export function MonthlyPl({
   item,
   currentMonth,
   hrefFor,
+  laborBasis,
 }: {
   monthly: ShokuseiMonthly;
+  /** 予算を今の人件費から出す期（予算は 6 か月に均等割り）。 */
+  laborBasis: boolean;
   item: MonthlyItemKey;
   /** 今日の月 'YYYY-MM'。これより後の月は実績を出さない。 */
   currentMonth: string;
@@ -98,7 +101,7 @@ export function MonthlyPl({
           : null}
       </Table>
       <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
-        <li>予算は担当月に均等割り、社内売上・社内外注は検収日の月、人件費はログの週（月曜）の月、社外支出は支払日の月で数えます。</li>
+        <li>予算は{laborBasis ? "期の 6 か月に均等割り（今の人件費から出す期）" : "担当月に均等割り"}、社内売上・社内外注は検収日の月、人件費はログの週（月曜）の月、社外支出は支払日の月で数えます。</li>
         <li>
           計画は「計画を確定」した時点の見込みを月に置いたもの（未検収のオーダーは締め切りの月、人件費の見込みは残りの日数で割る）。
           {monthly.planWithoutMonths ? "今の計画は月別を持たない形で確定されているため、月の計画は空欄です。確定し直すと月別が入ります。" : ""}

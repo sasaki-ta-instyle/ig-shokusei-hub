@@ -2,7 +2,14 @@
  * 職制 PL の表の行（design.md §16-1 の形）。ページと CSV で同じ行を使う。
  * 数字は lib/pl の結果をそのまま置くだけ（ここで式を作らない。差は lib/pl の diff）。
  */
-import { diff, planResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
+import { diff, planResult, type BudgetBasisResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
+
+/** 予算の行の「中身」。期の予算の出し方（design.md §4-8 の仮説）で変わる。 */
+export function budgetNote(basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">): string {
+  if (basis.kind === "ratio") return "担当会社の売上予算 × 一般比率の合計";
+  if (basis.missingSalary) return "今の人件費から出す期だが、給与の合計が未登録（0 で表示）";
+  return `今の人件費（法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
+}
 
 export type PlRowValue = number | "unset";
 export type PlRow =
@@ -35,11 +42,12 @@ export function plRows(
   actual: PlResult,
   snapshot: PlPlanSnapshot | null,
   unapproved: { hours: string; cost: string } | null,
+  basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">,
 ): PlRow[] {
   const plan = snapshot ? planResult(snapshot) : null;
   return [
     { kind: "section", label: "収入" },
-    line("line", "budget", "予算", "担当会社の売上予算 × 一般比率の合計", actual, plan),
+    line("line", "budget", "予算", budgetNote(basis), actual, plan),
     line("line", "internalSales", "社内売上", "他の職制から受けたオーダー（検収済み）", actual, plan),
     line("line", "externalSales", "外部売上", "グループ外の契約（まだ扱っていないので 0）", actual, plan),
     line("total", "income", "収入の計", "", actual, plan),

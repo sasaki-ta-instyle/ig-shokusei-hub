@@ -54,6 +54,8 @@ export const expenseKindEnum = pgEnum("expense_kind", [
   "other",
 ]);
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
+/** 職制の予算の出し方。ratio = 売上予算 × 一般比率、labor = 今の人件費（法定福利費込み）÷ 人件費の割合（design.md §4-8 の仮説）。 */
+export const budgetBasisEnum = pgEnum("budget_basis", ["ratio", "labor"]);
 /** タレント指標の単位・数える区切り・見られる範囲（表示名と判定は lib/talent/metrics.ts）。 */
 export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days", "hours"]);
 export const talentGranularityEnum = pgEnum("talent_granularity", ["month", "half"]);
@@ -76,14 +78,27 @@ const archivedAt = () => timestamp("archived_at", { withTimezone: true });
 
 // ─── マスタ ──────────────────────────────────────────────────────────
 
-export const periods = pgTable("periods", {
-  id: serial("id").primaryKey(),
-  code: text("code").notNull().unique(), // '2026H2'
-  label: text("label").notNull(), // '2026 下期'
-  startDate: date("start_date").notNull(),
-  endDate: date("end_date").notNull(),
-  isCurrent: boolean("is_current").notNull().default(false),
-});
+export const periods = pgTable(
+  "periods",
+  {
+    id: serial("id").primaryKey(),
+    code: text("code").notNull().unique(), // '2026H2'
+    label: text("label").notNull(), // '2026 下期'
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    isCurrent: boolean("is_current").notNull().default(false),
+    /** 予算の出し方（期で 1 つ）。 */
+    budgetBasis: budgetBasisEnum("budget_basis").notNull().default("ratio"),
+    /** 法定福利費の率（給与に対する %、会社負担分）。labor の予算と、一般比率との比べに使う。 */
+    welfarePct: numeric("welfare_pct", { precision: 5, scale: 2 }).notNull().default("15"),
+    /** 人件費の割合（予算のうち人件費が占める %、全職制で同じ）。予算 = 人件費（込み）÷ この割合。 */
+    laborSharePct: numeric("labor_share_pct", { precision: 5, scale: 2 }).notNull().default("50"),
+  },
+  (t) => [
+    check("periods_welfare_range", sql`${t.welfarePct} >= 0 and ${t.welfarePct} <= 100`),
+    check("periods_labor_share_range", sql`${t.laborSharePct} > 0 and ${t.laborSharePct} <= 100`),
+  ],
+);
 
 export const shokusei = pgTable("shokusei", {
   id: serial("id").primaryKey(),
@@ -105,10 +120,13 @@ export const shokuseiRates = pgTable(
       .notNull()
       .references(() => periods.id),
     hourlyRate: integer("hourly_rate").notNull(),
+    /** その期の職制の給与の合計（円、法定福利費を含まない）。予算を今の人件費から出すときに使う。管理者だけが見る。 */
+    baseSalary: integer("base_salary"),
   },
   (t) => [
     unique("shokusei_rates_shokusei_period_uq").on(t.shokuseiId, t.periodId),
     check("shokusei_rates_rate_nonneg", sql`${t.hourlyRate} >= 0`),
+    check("shokusei_rates_base_salary_nonneg", sql`${t.baseSalary} is null or ${t.baseSalary} >= 0`),
   ],
 );
 
