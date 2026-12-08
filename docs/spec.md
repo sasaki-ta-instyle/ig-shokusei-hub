@@ -62,7 +62,7 @@ work_logs          id, week_start date (月曜), member_id→, shokusei_id→, c
                    approved_by→ null, approved_at null, created_at, updated_at
 expenses           id, shokusei_id→, company_id→ null, project_id→ null, period_id→, kind enum('outsource','tool','equipment','media','other'),
                    amount int, spent_on date, status enum('planned','committed','paid'), note
-plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行), created_by→, created_at  (unique shokusei×period)
+plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行・会社別・月別 byMonth), created_by→, created_at  (unique shokusei×period)
 ```
 
 プロジェクトのステータス（Notion と同じ 7 値・同じ色の意味）：`未着手`(todo,gray) / `待機中`(waiting,gray) / `進捗あり`(progress,blue) / `問題なし`(ok,green) / `要注意`(caution,yellow) / `要対策`(danger,red) / `アーカイブ`(archived)。DB 値は英字キー、表示は日本語。
@@ -114,6 +114,8 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 - 社外支出 = expenses（paid=使った、planned/committed=約束済み）。kind='media' は預かり分の実績として別枠
 - PL = 収入(予算＋社内売上) − 支出(人件費＋社内外注＋社外支出) = 利益。会社別内訳も同じ式
 - 財布 = 予算 / 使った / 約束済み / 使える残り = 予算 − 使った − 約束済み。人件費の約束済み = 直近 4 週の平均週時間 × 期末までの残り週 × 単価（見込み、と明記）
+- 月別（`lib/pl/monthly.ts`、職制 PL 雛形のスプレッドシートの形）：同じ行を期の 6 か月に分ける。予算 = 会社ごとの予算を担当表で担当している月に均等割り、社内売上・社内外注 = 検収日の月、人件費 = ログの週の月曜の月（円は期の人件費を時間の比で割る）、社外支出 = 支払日（予定日）の月。月の合計は期の数字と必ず一致させる（端数は `allocate` で配る）。前年 = 開始日が 12 か月前の期の同じ月の実績、通期計 = もう片方の半期の期があるときだけ
+- 月別の計画 = 「計画を確定」したときに `plan_snapshots.data.byMonth` に一緒に保存（version 2）。人件費の見込みは今日から期末までの日数で各月に割り、未検収のオーダーは締め切りの月（無ければ期の最後の月）、約束済みの社外支出は支払予定日の月。月別の合計が期の計画と合わない保存データは壊れているとみなして読まない。月別を持たない古い確定（version 1）は月の計画を空欄にする
 - 個人の担った金額 = 職制のその会社での収入 × 本人のログ時間 / 職制のその会社のログ時間合計（§6）
 - テスト：design.md §11 の PR メビウス分（予算 1,200 万、人件費 640 万、社内外注 320 万、社外 40 万 → 利益 200 万）、§16-1 の PR 職制（期初計画 利益 1,080 万）、§11-5 の担った金額 150 万 を再現
 
@@ -132,7 +134,7 @@ plan_snapshots     id, shokusei_id→, period_id→, data jsonb (PL 計画の行
 | `/calendar` | 月表示：タスクの締め切り・議事録・プロジェクトの終了日 |
 | `/log` | 週を選び、行で入力（仕事・タスクは選択肢、時間 0.5 刻み、やったこと 1 行、成果物リンク、結果の数字）。自分の担当タスクから行を作るボタン。週合計を表示。承認者には承認待ち一覧 |
 | `/ledger` | 業務台帳（design.md §16-2 の形）：クライアント → 仕事（KGI → 結果）→ タスク（KPI）、締め切り → 完了、時間（見込み）、コスト、判定。小計・半期合計。対象メンバーは権限内で選べる。CSV 出力 |
-| `/pl` | 職制 PL（§16-1 の形：項目・中身・計画・実績・差）、会社別内訳、財布 4 項目。職制と期を選ぶ。CSV 出力。明細を見られる職制が無い人は `/pl/all` へ |
+| `/pl` | 職制 PL（§16-1 の形：項目・中身・計画・実績・差）、月別（項目をタブで選び、月ごとの計画・実績・差・前年・前年差、半期計・通期計）、会社別内訳、財布 4 項目。職制と期を選ぶ。CSV 出力（月別は雛形と同じ 項目 × 月ごとの計画・実績・前年 の並び）。明細を見られる職制が無い人は `/pl/all` へ |
 | `/pl/all` | 全職制 PL の要約（全員）：職制ごとの予算・社内売上・利益・財布の残り・計画との差、職制どうしの依頼の流れ（依頼元 → 受け手、件数・検収済み・約束済み） |
 | `/admin` | マスタ：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー（role・職制・兼務・上長・パスワード再設定） |
 

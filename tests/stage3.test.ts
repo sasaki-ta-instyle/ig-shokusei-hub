@@ -9,12 +9,15 @@ import {
   computeShokuseiPl,
   parsePlanSnapshot,
   planResult,
+  monthlyPlanLines,
+  periodMonths,
   planSnapshotFrom,
   sameKindComparison,
   sumHours,
   taskKind,
   type LedgerInput,
   type LedgerTaskIn,
+  type ShokuseiPlInput,
 } from "@/lib/pl";
 
 const PR = 2;
@@ -114,25 +117,28 @@ describe("業務台帳（§6-2・§16-2）", () => {
 });
 
 describe("計画のスナップショット", () => {
-  const result = computeShokuseiPl({
+  const input: ShokuseiPlInput = {
     shokuseiId: PR,
     hourlyRate: 5000,
     companies: [{ id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN }],
     ratios: [{ businessType: "cosme", ratioPct: 1.5, mediaPct: 0 }],
     assignments: [{ companyId: MEBIUS, startMonth: 1, endMonth: 6 }],
-    tasks: [{ id: 1, requesterShokuseiId: PR, receiverShokuseiId: 1, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null, canceled: false }],
+    tasks: [{ id: 1, requesterShokuseiId: PR, receiverShokuseiId: 1, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null, canceled: false, dueDate: null }],
     logs: [{ memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2027-03-22", hours: 40 }],
     expenses: [
-      { shokuseiId: PR, companyId: MEBIUS, kind: "other", status: "paid", amount: 40 * MAN },
-      { shokuseiId: PR, companyId: MEBIUS, kind: "tool", status: "committed", amount: 10 * MAN },
+      { shokuseiId: PR, companyId: MEBIUS, kind: "other", status: "paid", amount: 40 * MAN, spentOn: "2026-11-20" },
+      { shokuseiId: PR, companyId: MEBIUS, kind: "tool", status: "committed", amount: 10 * MAN, spentOn: "2027-02-10" },
     ],
     today: "2027-03-25",
     asOfWeekStart: "2027-03-22",
     periodEnd: "2027-03-31",
-  });
+  };
+  const result = computeShokuseiPl(input);
+  const months = periodMonths("2026-10-01", "2027-03-31");
+  const monthly = () => monthlyPlanLines(input, result, months).map((lines, i) => ({ month: months[i], lines }));
 
   it("計画 = 使った ＋ 約束済み（人件費は見込み）", () => {
-    const s = planSnapshotFrom(result);
+    const s = planSnapshotFrom(result, monthly());
     expect(s.lines.budget).toBe(1200 * MAN);
     // 使った 40h × 5,000 = 20 万、見込み 10h/週 × 1 週 × 5,000 = 5 万
     expect(s.lines.laborCost).toBe(25 * MAN);
@@ -142,11 +148,30 @@ describe("計画のスナップショット", () => {
   });
 
   it("JSON を往復しても同じ。形が違えば null", () => {
-    const s = planSnapshotFrom(result);
+    const s = planSnapshotFrom(result, monthly());
     expect(parsePlanSnapshot(JSON.parse(JSON.stringify(s)))).toEqual(s);
     expect(parsePlanSnapshot({ version: 2, lines: s.lines, byCompany: [] })).toBeNull();
     expect(parsePlanSnapshot({ version: 1, lines: { ...s.lines, budget: "1" }, byCompany: [] })).toBeNull();
     expect(parsePlanSnapshot(null)).toBeNull();
+    // 月別の合計が期の計画と合わないものは壊れているとみなす
+    const broken = JSON.parse(JSON.stringify(s));
+    broken.byMonth[0].lines.budget += 1;
+    expect(parsePlanSnapshot(broken)).toBeNull();
+  });
+
+  it("月別がない古い確定（version 1）は byMonth = null で読める", () => {
+    const s = planSnapshotFrom(result, monthly());
+    expect(parsePlanSnapshot({ version: 1, lines: s.lines, byCompany: s.byCompany })).toEqual({ ...s, version: 1, byMonth: null });
+  });
+
+  it("月別の計画：締め切り無しの未検収オーダーは最後の月、約束済みの支出は支払予定日の月、人件費の見込みは残りの日数で割る", () => {
+    const m = monthlyPlanLines(input, result, months);
+    expect(m.map((x) => x.internalOrders)).toEqual([0, 0, 0, 0, 0, 50 * MAN]);
+    // 支払済み 40 万（11 月）、約束済み 10 万（2 月）
+    expect(m.map((x) => x.externalSpend)).toEqual([0, 40 * MAN, 0, 0, 10 * MAN, 0]);
+    // 3/22 週の 40h（20 万）＋ 見込み 5 万は 3 月だけ（今日 3/25 以降に残るのは 3 月だけ）
+    expect(m.map((x) => x.laborCost)).toEqual([0, 0, 0, 0, 0, 25 * MAN]);
+    expect(m.map((x) => x.budget)).toEqual(Array(6).fill(200 * MAN));
   });
 });
 

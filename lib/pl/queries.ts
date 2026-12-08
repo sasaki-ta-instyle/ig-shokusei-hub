@@ -11,7 +11,11 @@ import { db, schema } from "@/db/client";
 import { mondayOf, todayIso } from "@/lib/dates";
 import { buildLedger, sameKindComparison, type Ledger, type LedgerTaskIn } from "./ledger";
 import { laborCost, logHours } from "./labor";
-import { computeShokuseiPl, type CompanyPl, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
+import { PERIOD_MONTHS } from "./budget";
+import { monthlyActual, sumPl } from "./monthly";
+import { halfOf, periodMonths, shiftMonth } from "./months";
+import { parsePlanSnapshot } from "./plan";
+import { computeShokuseiPl, pl, type CompanyPl, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 import type { CompanyIn, TaskIn } from "./types";
 
 /** 承認済みのログだけ（実績に入る）。 */
@@ -95,6 +99,7 @@ export async function loadShokuseiPlInput(
         companyId: schema.projects.companyId,
         orderAmount: schema.tasks.orderAmount,
         acceptedAt: schema.tasks.acceptedAt,
+        dueDate: schema.tasks.dueDate,
         status: schema.tasks.status,
       })
       .from(schema.tasks)
@@ -151,6 +156,7 @@ export async function loadShokuseiPlInput(
       kind: e.kind,
       status: e.status,
       amount: e.amount,
+      spentOn: e.spentOn,
     })),
     today,
     asOfWeekStart: mondayOf(today),
@@ -193,12 +199,106 @@ export async function getShokuseiPl(
   shokuseiId: number,
   periodId: number,
   options: { today?: string } = {},
-): Promise<ShokuseiPlResult & { unapproved: Unapproved }> {
+): Promise<ShokuseiPlResult & { unapproved: Unapproved; input: ShokuseiPlInput }> {
   const [input, unapproved] = await Promise.all([
     loadShokuseiPlInput(shokuseiId, periodId, options),
     getShokuseiUnapproved(shokuseiId, periodId),
   ]);
-  return { ...computeShokuseiPl(input), unapproved };
+  return { ...computeShokuseiPl(input), unapproved, input };
+}
+
+/** 開始日がその日の期。無ければ null。 */
+async function periodStartingOn(startDate: string): Promise<PeriodRow | null> {
+  const [p] = await db.select().from(schema.periods).where(eq(schema.periods.startDate, startDate));
+  return p ?? null;
+}
+
+const isMissingRate = (err: unknown) => err instanceof Error && err.message.startsWith("社内時間単価が未登録");
+
+/** 期の月別の実績（承認済みのログだけ）。単価が未登録・6 か月でない期なら null（数字を作らない）。 */
+async function monthlyActualOf(shokuseiId: number, period: PeriodRow): Promise<PlResult[] | null> {
+  try {
+    const months = periodMonths(period.startDate, period.endDate);
+    if (months.length !== PERIOD_MONTHS) return null;
+    const input = await loadShokuseiPlInput(shokuseiId, period.id, { today: period.endDate });
+    return monthlyActual(input, computeShokuseiPl(input), months);
+  } catch (err) {
+    if (isMissingRate(err)) return null;
+    throw err;
+  }
+}
+
+async function planOf(shokuseiId: number, periodId: number) {
+  const [row] = await db
+    .select({ data: schema.planSnapshots.data })
+    .from(schema.planSnapshots)
+    .where(and(eq(schema.planSnapshots.shokuseiId, shokuseiId), eq(schema.planSnapshots.periodId, periodId)));
+  return row ? parsePlanSnapshot(row.data) : null;
+}
+
+export type MonthlyRow = { month: string; plan: PlResult | null; actual: PlResult; lastYear: PlResult | null };
+export type MonthlyTotal = { plan: PlResult | null; actual: PlResult; lastYear: PlResult | null };
+
+export type ShokuseiMonthly = {
+  rows: MonthlyRow[];
+  /** この期（上期 or 下期）の計。 */
+  half: MonthlyTotal & { label: "上期" | "下期" };
+  /** 通期（4〜3 月）の計。もう片方の半期の期が無ければ null。 */
+  fullYear: (MonthlyTotal & { otherHalf: PeriodRow }) | null;
+  /** 計画に月別が無い（月別を持たない古い確定）。 */
+  planWithoutMonths: boolean;
+};
+
+/**
+ * 職制×期の月別 PL：月ごとの計画・実績・前年（前年の同じ月の実績）、半期計、通期計。
+ * result は getShokuseiPl の結果（同じ期・同じ職制）。期が 6 か月でなければ null。
+ */
+export async function getShokuseiMonthly(
+  shokuseiId: number,
+  period: PeriodRow,
+  result: ShokuseiPlResult & { input: ShokuseiPlInput },
+): Promise<ShokuseiMonthly | null> {
+  const months = periodMonths(period.startDate, period.endDate);
+  if (months.length !== PERIOD_MONTHS) return null;
+  const actual = monthlyActual(result.input, result, months);
+  const halfLabel = halfOf(months[0]);
+  const otherStart = `${shiftMonth(months[0], halfLabel === "下期" ? -6 : 6)}-01`;
+
+  const [plan, lastYearPeriod, otherPeriod] = await Promise.all([
+    planOf(shokuseiId, period.id),
+    periodStartingOn(`${shiftMonth(months[0], -12)}-01`),
+    periodStartingOn(otherStart),
+  ]);
+  const otherLastYearPeriod = otherPeriod ? await periodStartingOn(`${shiftMonth(otherStart.slice(0, 7), -12)}-01`) : null;
+
+  const [lastYear, otherActual, otherPlan, otherLastYear] = await Promise.all([
+    lastYearPeriod ? monthlyActualOf(shokuseiId, lastYearPeriod) : null,
+    otherPeriod ? monthlyActualOf(shokuseiId, otherPeriod) : null,
+    otherPeriod ? planOf(shokuseiId, otherPeriod.id) : null,
+    otherLastYearPeriod ? monthlyActualOf(shokuseiId, otherLastYearPeriod) : null,
+  ]);
+
+  const planMonths = plan?.byMonth ?? null;
+  const rows: MonthlyRow[] = months.map((month, i) => {
+    const pm = planMonths?.find((m) => m.month === month);
+    return { month, plan: pm ? pl(pm.lines) : null, actual: actual[i], lastYear: lastYear ? lastYear[i] : null };
+  });
+  const half: MonthlyTotal & { label: "上期" | "下期" } = {
+    label: halfLabel,
+    plan: plan ? pl(plan.lines) : null,
+    actual: sumPl(actual),
+    lastYear: lastYear ? sumPl(lastYear) : null,
+  };
+  const fullYear =
+    otherPeriod && otherActual
+      ? {
+          otherHalf: otherPeriod,
+          plan: plan && otherPlan ? sumPl([plan.lines, otherPlan.lines]) : null,
+          actual: sumPl([...actual, ...otherActual]),
+          lastYear: lastYear && otherLastYear ? sumPl([...lastYear, ...otherLastYear]) : null,
+        }
+      : null;
+  return { rows, half, fullYear, planWithoutMonths: plan !== null && plan.byMonth === null };
 }
 
 /** その期の直前の期（終了日が開始日より前で、いちばん新しいもの）。無ければ null。 */

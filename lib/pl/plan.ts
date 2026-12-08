@@ -6,8 +6,10 @@
  *   人件費 = 使った ＋ 約束済み（直近 4 週の平均 × 残り週）、社内外注 = 検収済み ＋ 発注済み、
  *   社外支出 = 払った ＋ 約束済み。
  * 会社別の計画は、その時点の会社別の実績の行（人件費などの見込みは職制全体にしか無いため）。
+ * 月別の計画は lib/pl/monthly.ts の monthlyPlanLines（月の合計は lines と一致する）。
  */
 import { pl, type CompanyPl, type PlLines, type PlPlanSnapshot, type PlResult, type ShokuseiPlResult } from "./pl";
+import { isMonthKey } from "./months";
 import { NO_COMPANY, type CompanyKey } from "./types";
 
 const linesOf = (r: PlLines): PlLines => ({
@@ -18,10 +20,10 @@ const linesOf = (r: PlLines): PlLines => ({
   externalSpend: r.externalSpend,
 });
 
-export function planSnapshotFrom(result: ShokuseiPlResult): PlPlanSnapshot {
+export function planSnapshotFrom(result: ShokuseiPlResult, byMonth: { month: string; lines: PlLines }[]): PlPlanSnapshot {
   const w = result.wallet;
-  return {
-    version: 1,
+  const snapshot: PlPlanSnapshot = {
+    version: 2,
     lines: {
       budget: result.actual.budget,
       internalSales: result.actual.internalSales,
@@ -30,7 +32,15 @@ export function planSnapshotFrom(result: ShokuseiPlResult): PlPlanSnapshot {
       externalSpend: w.usedBreakdown.external + w.committedBreakdown.external,
     },
     byCompany: result.byCompany.map((c: CompanyPl) => ({ companyId: c.companyId, lines: linesOf(c) })),
+    byMonth: byMonth.map((m) => ({ month: m.month, lines: linesOf(m.lines) })),
   };
+  if (!monthsMatchTotal(snapshot.lines, snapshot.byMonth!)) throw new Error("planSnapshotFrom: monthly plan does not add up to the period plan");
+  return snapshot;
+}
+
+/** 月別の各行の合計が期の行と一致するか。 */
+function monthsMatchTotal(lines: PlLines, byMonth: readonly { lines: PlLines }[]): boolean {
+  return LINE_KEYS.every((k) => byMonth.reduce((s, m) => s + m.lines[k], 0) === lines[k]);
 }
 
 const LINE_KEYS = ["budget", "internalSales", "laborCost", "internalOrders", "externalSpend"] as const;
@@ -48,7 +58,7 @@ function isCompanyKey(v: unknown): v is CompanyKey {
 export function parsePlanSnapshot(data: unknown): PlPlanSnapshot | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
-  if (d.version !== 1 || !isLines(d.lines) || !Array.isArray(d.byCompany)) return null;
+  if ((d.version !== 1 && d.version !== 2) || !isLines(d.lines) || !Array.isArray(d.byCompany)) return null;
   const byCompany: PlPlanSnapshot["byCompany"] = [];
   for (const c of d.byCompany) {
     if (typeof c !== "object" || c === null) return null;
@@ -56,7 +66,18 @@ export function parsePlanSnapshot(data: unknown): PlPlanSnapshot | null {
     if (!isCompanyKey(cc.companyId) || !isLines(cc.lines)) return null;
     byCompany.push({ companyId: cc.companyId, lines: linesOf(cc.lines) });
   }
-  return { version: 1, lines: linesOf(d.lines), byCompany };
+  const lines = linesOf(d.lines);
+  if (d.version === 1) return { version: 1, lines, byCompany, byMonth: null };
+  if (!Array.isArray(d.byMonth)) return null;
+  const byMonth: { month: string; lines: PlLines }[] = [];
+  for (const m of d.byMonth) {
+    if (typeof m !== "object" || m === null) return null;
+    const mm = m as Record<string, unknown>;
+    if (!isMonthKey(mm.month) || !isLines(mm.lines)) return null;
+    byMonth.push({ month: mm.month, lines: linesOf(mm.lines) });
+  }
+  if (!monthsMatchTotal(lines, byMonth)) return null;
+  return { version: 2, lines, byCompany, byMonth };
 }
 
 /** 計画の行を PL（収入・支出・利益）に。 */

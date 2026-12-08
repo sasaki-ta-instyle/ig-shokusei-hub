@@ -36,6 +36,8 @@ export type TaskIn = {
   companyId: number | null;
   orderAmount: number | null;
   acceptedAt: string | null;
+  /** 締め切り 'YYYY-MM-DD'。未検収のオーダーを月別の計画に置く月に使う。 */
+  dueDate: string | null;
   /** 中止したタスク（status = canceled）。未検収なら約束済みに数えない。 */
   canceled: boolean;
 };
@@ -55,6 +57,8 @@ export type ExpenseIn = {
   kind: ExpenseKind;
   status: ExpenseStatus;
   amount: number;
+  /** 支払日（予定日）'YYYY-MM-DD'。月別に分ける月。 */
+  spentOn: string;
 };
 
 /** 会社 id が無い行（グループ全体向けなど）の内訳キー。 */

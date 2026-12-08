@@ -1,65 +1,72 @@
 /**
- * ダッシュボード（spec §5 `/`）。
- * 自分の今週のタスク（締め切り順・遅れは強調）、今週のログ、自分の今期の時間とコスト、参加プロジェクトのステータス。
- * 職制 PL を見られる人（pl.view）には担当職制ごとの財布、承認できる人には承認待ちログ数。
- * 数字の出どころは lib/pl（実績は承認済みのログだけ）。
+ * ダッシュボード（spec §5 `/`）。自分の持ち分がひと目で分かるように並べる。
+ * - 上のタイル：今週のログ、今月（承認済みの時間・コスト、今月締め切りのタスクの完了数）、今期の時間とコスト、承認待ちログ（承認できる人）または参加プロジェクト
+ * - 自分の担当タスク（終わっていないもの）を締め切りで分けて並べる：遅れ／今日／今週／来週／それ以降／締め切りなし
+ * - 受けたオーダー：他の職制から自職制に頼まれ、まだ検収されていないタスク。担当が自分のものは自分のタスクの中に「◯◯からのオーダー・金額」と添え、
+ *   ここには担当が決まっていないものだけを出す（同じタスクを 2 か所に並べない）
+ * - 月ベース：今期の月ごとの承認済み時間・未承認・コストと、前年同月の時間（職制 PL の雛形と同じ並び）
+ * - 参加プロジェクトのステータス。職制 PL を見られる人（pl.view）には担当職制ごとの財布と今月の利益（実績・計画）
+ * 数字の出どころは lib/pl（実績は承認済みのログだけ）。見せてよいかは lib/authz（can）。
  */
 import Link from "next/link";
-import { and, asc, eq, inArray, isNull, not } from "drizzle-orm";
+import { asc, eq, isNull } from "drizzle-orm";
 import { CheckCircle, NotePencil, Warning } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { WalletBar } from "@/components/stage3/WalletBar";
-import { TASK_CLOSED_STATUSES, TASK_STATUS } from "@/lib/status";
+import { TASK_STATUS } from "@/lib/status";
 import { can } from "@/lib/authz";
 import { weekCapacity } from "@/lib/capacity";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
 import { formatDate, formatHours, formatManAuto, formatYen } from "@/lib/format";
-import { sumHours, type Wallet } from "@/lib/pl";
-import { getCurrentPeriod, getMemberLedger, getShokuseiPl } from "@/lib/pl/queries";
+import { monthLabel, monthOf, periodMonths, shiftMonth, sumHours, type PersonalMonthly, type Wallet } from "@/lib/pl";
+import { getCurrentPeriod, getMemberLedger, getShokuseiMonthly, getShokuseiPl, type MonthlyRow } from "@/lib/pl/queries";
 import { requireActorPage } from "@/lib/session";
 import { PROJECT_STATUS, PROJECT_STATUSES } from "@/lib/status";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects } from "./log/_lib/queries";
+import { DEADLINE_GROUP_LABEL, groupByDeadline, type DeadlineGroup } from "./_lib/deadline-groups";
+import { loadCompanyNames, loadMyMonthly, loadMyOpenTasks, loadMyReceivedOrders, loadMyTasksDueIn, type MyReceivedOrder } from "./_lib/home-queries";
 
 const man = formatManAuto;
+/** これより多いと畳むグループと、畳む前に見せる行数。 */
+const COLLAPSIBLE: ReadonlySet<DeadlineGroup> = new Set(["later", "none"]);
+const COLLAPSE_AFTER = 5;
 
 export default async function HomePage() {
   const actor = await requireActorPage();
   const today = todayIso();
   const week = mondayOf(today);
   const sunday = addDays(week, 6);
+  const thisMonth = monthOf(today);
   const period = await getCurrentPeriod();
 
-  const [projects, weekLogs, pending, myTasks, shokuseiRows, participation] = await Promise.all([
+  const [projects, weekLogs, pending, myTasks, shokuseiRows, participation, orders, dueThisMonth, companyNames, monthly] = await Promise.all([
     getVisibleProjects(actor),
     getMyWeekLogs(actor.id, week),
     getPendingForApprover(actor),
-    db
-      .select({
-        id: schema.tasks.id,
-        title: schema.tasks.title,
-        projectId: schema.tasks.projectId,
-        startDate: schema.tasks.startDate,
-        dueDate: schema.tasks.dueDate,
-        status: schema.tasks.status,
-      })
-      .from(schema.tasks)
-      .where(and(eq(schema.tasks.assigneeMemberId, actor.id), isNull(schema.tasks.completedAt), not(inArray(schema.tasks.status, [...TASK_CLOSED_STATUSES])))),
+    loadMyOpenTasks(actor.id),
     db
       .select({ id: schema.shokusei.id, name: schema.shokusei.name })
       .from(schema.shokusei)
       .where(isNull(schema.shokusei.archivedAt))
       .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
     db.select({ projectId: schema.projectMembers.projectId }).from(schema.projectMembers).where(eq(schema.projectMembers.memberId, actor.id)),
+    loadMyReceivedOrders(actor),
+    loadMyTasksDueIn(actor.id, thisMonth),
+    loadCompanyNames(),
+    period ? loadMyMonthly(actor.id, period) : Promise.resolve(null),
   ]);
 
-  // 今週のタスク：未完了で、開始が今週の日曜まで（開始日なしは締め切りが今週の日曜までのもの）。締め切り順
+  // 自分の担当タスク：見られるプロジェクトのものだけ、締め切りで分ける
   const projectById = new Map(projects.map((p) => [p.id, p]));
-  const tasks = myTasks
-    .filter((t) => projectById.has(t.projectId))
-    .filter((t) => (t.startDate !== null ? t.startDate <= sunday : t.dueDate !== null && t.dueDate <= sunday))
-    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.id - b.id);
-  const overdueCount = tasks.filter((t) => t.dueDate !== null && t.dueDate < today).length;
+  const tasks = myTasks.filter((t) => projectById.has(t.projectId));
+  const groups = groupByDeadline(tasks, today);
+  const overdueCount = groups.find((g) => g.group === "overdue")?.items.length ?? 0;
+
+  // 今月締め切りのタスク（中止は数えない）
+  const monthTasks = dueThisMonth.filter((t) => projectById.has(t.projectId) && t.status !== "canceled");
+  const monthDone = monthTasks.filter((t) => t.status === "done").length;
+  const monthRow = monthly?.rows.find((r) => r.month === thisMonth) ?? null;
 
   // 参加プロジェクトのステータス件数
   const joinedIds = new Set(participation.map((p) => p.projectId));
@@ -76,12 +83,19 @@ export default async function HomePage() {
 
   // 職制ごとの財布（pl.view の職制だけ）
   const walletTargets = shokuseiRows.filter((s) => can(actor, "pl.view", { shokuseiId: s.id }));
-  const wallets: { id: number; name: string; wallet: Wallet; unapprovedHours: number }[] = [];
+  const wallets: { id: number; name: string; wallet: Wallet; unapprovedHours: number; thisMonth: MonthlyRow | null }[] = [];
   if (period) {
     for (const s of walletTargets) {
       try {
         const r = await getShokuseiPl(s.id, period.id, { today });
-        wallets.push({ id: s.id, name: s.name, wallet: r.wallet, unapprovedHours: r.unapproved.hours });
+        const monthlyPl = await getShokuseiMonthly(s.id, period, r);
+        wallets.push({
+          id: s.id,
+          name: s.name,
+          wallet: r.wallet,
+          unapprovedHours: r.unapproved.hours,
+          thisMonth: monthlyPl?.rows.find((m) => m.month === thisMonth) ?? null,
+        });
       } catch (err) {
         if (!(err instanceof Error && err.message.startsWith("社内時間単価が未登録"))) throw err;
       }
@@ -89,6 +103,14 @@ export default async function HomePage() {
   }
   const activeWallets = wallets.filter((w) => w.wallet.budget !== 0 || w.wallet.used !== 0 || w.wallet.committed !== 0);
   const quietCount = wallets.length - activeWallets.length;
+  const shokuseiName = new Map(shokuseiRows.map((s) => [s.id, s.name]));
+  // 担当が自分のオーダーは自分のタスクの行に添える。担当が決まっていないものだけを「受けたオーダー」に出す
+  const orderNoteByTask = new Map(
+    orders
+      .filter((o) => o.task.assigneeMemberId === actor.id)
+      .map((o) => [o.task.id, `${shokuseiName.get(o.project.shokuseiId) ?? "—"}からのオーダー・${o.task.orderAmount !== null ? man(o.task.orderAmount) : "金額未定"}`]),
+  );
+  const unassignedOrders = orders.filter((o) => o.task.assigneeMemberId === null);
 
   return (
     <>
@@ -107,12 +129,19 @@ export default async function HomePage() {
           href="/log"
         />
         <Tile
+          label={`今月（${monthLabel(thisMonth)}）の時間（承認済み）`}
+          value={monthRow ? formatHours(monthRow.approved.hours) : "—"}
+          sub={[
+            monthRow ? `コスト ${monthRow.approved.missingRate ? "単価未登録あり" : man(monthRow.approved.cost)}` : "今期の外の月",
+            monthTasks.length > 0 ? `今月締め切り 完了 ${monthDone} / ${monthTasks.length}` : "今月締め切りのタスクなし",
+          ].join("・")}
+        />
+        <Tile
           label="今期の時間（承認済み）"
           value={my ? formatHours(my.hours) : "—"}
-          sub={my && my.unapprovedHours > 0 ? `ほかに未承認 ${formatHours(my.unapprovedHours)}` : "台帳と同じ数字"}
+          sub={my ? `コスト ${man(my.cost)}${my.unapprovedHours > 0 ? `・ほかに未承認 ${formatHours(my.unapprovedHours)}` : ""}` : undefined}
           href="/ledger"
         />
-        <Tile label="今期のコスト" value={my ? man(my.cost) : "—"} sub={my ? `${formatYen(my.cost)}（時間 × 職制の単価）` : undefined} href="/ledger" />
         {pending.length > 0 ? (
           <Tile label="承認待ちのログ" value={`${pending.length} 行`} sub={`合計 ${formatHours(sumHours(pending.map((p) => p.hours)))}`} tone="warning" href="/log" />
         ) : (
@@ -123,46 +152,46 @@ export default async function HomePage() {
       <div className="mb-12 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
         <section>
           <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h3>今週のタスク</h3>
+            <h3>自分のタスク</h3>
             {overdueCount > 0 ? (
               <span className="flex items-center gap-1 text-sm text-error">
                 <Warning size={16} />
                 遅れ {overdueCount} 件
               </span>
-            ) : null}
+            ) : (
+              <span className="text-sm text-muted">終わっていない担当タスク {tasks.length} 件</span>
+            )}
           </div>
           {tasks.length === 0 ? (
-            <EmptyState icon={<CheckCircle size={32} />} title="今週の担当タスクはありません" />
+            <EmptyState icon={<CheckCircle size={32} />} title="終わっていない担当タスクはありません" />
           ) : (
-            <Table
-              head={
-                <tr>
-                  <Th>締め切り</Th>
-                  <Th>タスク</Th>
-                  <Th>仕事</Th>
-                  <Th>状態</Th>
-                </tr>
-              }
-            >
-              {tasks.map((t) => {
-                const late = t.dueDate !== null && t.dueDate < today;
+            <div className="flex flex-col gap-4">
+              {groups.map((g) => {
+                const head = g.items.slice(0, COLLAPSIBLE.has(g.group) ? COLLAPSE_AFTER : g.items.length);
+                const rest = g.items.slice(head.length);
+                const table = (rows: typeof g.items) => (
+                  <TaskTable rows={rows} today={today} orderNote={(id) => orderNoteByTask.get(id) ?? null} projectName={(id) => projectById.get(id)?.name ?? ""} companyName={(id) => {
+                    const cid = projectById.get(id)?.companyId;
+                    return cid ? companyNames.get(cid) ?? null : null;
+                  }} />
+                );
                 return (
-                  <tr key={t.id}>
-                    <Td className={`num whitespace-nowrap ${late ? "font-semibold text-error" : ""}`}>
-                      {formatDate(t.dueDate)}
-                      {late ? <span className="ml-1 text-xs">遅れ</span> : null}
-                    </Td>
-                    <Td className={late ? "font-semibold" : ""}>{t.title}</Td>
-                    <Td>
-                      <Link href={`/p/${t.projectId}`}>{projectById.get(t.projectId)?.name}</Link>
-                    </Td>
-                    <Td>
-                      <Badge tone={TASK_STATUS[t.status].tone}>{TASK_STATUS[t.status].label}</Badge>
-                    </Td>
-                  </tr>
+                  <div key={g.group}>
+                    <h4 className={`mb-2 flex items-baseline gap-2 text-sm font-semibold ${g.group === "overdue" ? "text-error" : ""}`}>
+                      {DEADLINE_GROUP_LABEL[g.group]}
+                      <span className="num font-normal text-muted">{g.items.length} 件</span>
+                    </h4>
+                    {table(head)}
+                    {rest.length > 0 ? (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-sm text-muted">ほか {rest.length} 件を見る</summary>
+                        <div className="mt-2">{table(rest)}</div>
+                      </details>
+                    ) : null}
+                  </div>
                 );
               })}
-            </Table>
+            </div>
           )}
           <div className="mt-3">
             <ButtonLink href="/log" size="sm" icon={<NotePencil size={16} />}>
@@ -200,11 +229,15 @@ export default async function HomePage() {
         </section>
       </div>
 
+      {unassignedOrders.length > 0 ? <ReceivedOrders orders={unassignedOrders} today={today} shokuseiName={(id) => shokuseiName.get(id) ?? "—"} /> : null}
+
+      {monthly && period ? <Monthly monthly={monthly} thisMonth={thisMonth} months={periodMonths(period.startDate, period.endDate)} /> : null}
+
       {wallets.length > 0 ? (
         <section>
           <div className="mb-3 flex items-baseline gap-3">
             <h3>職制の財布</h3>
-            <span className="text-sm text-muted">使える残り = 予算 − 使った − 約束済み（人件費の約束済みは見込み）</span>
+            <span className="text-sm text-muted">使える残り = 予算 − 使った − 約束済み（人件費の約束済みは見込み）。今月の利益は PL の月別と同じ数え方</span>
           </div>
           <Table
             head={
@@ -215,6 +248,7 @@ export default async function HomePage() {
                 <Th num>使った</Th>
                 <Th num>約束済み</Th>
                 <Th num>使える残り</Th>
+                <Th num>今月の利益（計画）</Th>
               </tr>
             }
           >
@@ -229,6 +263,16 @@ export default async function HomePage() {
                 <Td num>{man(w.wallet.used)}</Td>
                 <Td num>{man(w.wallet.committed)}</Td>
                 <Td num className={`font-semibold ${w.wallet.remaining < 0 ? "text-error" : ""}`}>{man(w.wallet.remaining)}</Td>
+                <Td num>
+                  {w.thisMonth ? (
+                    <Link href={`/pl?shokusei=${w.id}&period=${period!.id}#monthly`} className="no-underline">
+                      <span className={w.thisMonth.actual.profit < 0 ? "text-error" : ""}>{man(w.thisMonth.actual.profit)}</span>
+                      <span className="ml-1 text-xs text-muted">（{w.thisMonth.plan ? man(w.thisMonth.plan.profit) : "計画なし"}）</span>
+                    </Link>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </Td>
               </tr>
             ))}
           </Table>
@@ -241,6 +285,135 @@ export default async function HomePage() {
         </section>
       ) : null}
     </>
+  );
+}
+
+function TaskTable({
+  rows,
+  today,
+  orderNote,
+  projectName,
+  companyName,
+}: {
+  rows: { id: number; title: string; projectId: number; dueDate: string | null; status: keyof typeof TASK_STATUS }[];
+  today: string;
+  orderNote: (taskId: number) => string | null;
+  projectName: (projectId: number) => string;
+  companyName: (projectId: number) => string | null;
+}) {
+  return (
+    <Table
+      head={
+        <tr>
+          <Th className="w-[88px]">締め切り</Th>
+          <Th>タスク</Th>
+          <Th>仕事</Th>
+          <Th className="w-[96px]">状態</Th>
+        </tr>
+      }
+    >
+      {rows.map((t) => {
+        const late = t.dueDate !== null && t.dueDate < today;
+        const company = companyName(t.projectId);
+        return (
+          <tr key={t.id}>
+            <Td className={`tabular-nums whitespace-nowrap ${late ? "font-semibold text-error" : ""}`}>{formatDate(t.dueDate)}</Td>
+            <Td className={late ? "font-semibold" : ""}>
+              {t.title}
+              {orderNote(t.id) ? <div className="text-xs font-normal text-muted">{orderNote(t.id)}</div> : null}
+            </Td>
+            <Td>
+              <Link href={`/p/${t.projectId}`}>{projectName(t.projectId)}</Link>
+              {company ? <div className="text-xs text-muted">{company}</div> : null}
+            </Td>
+            <Td>
+              <Badge tone={TASK_STATUS[t.status].tone}>{TASK_STATUS[t.status].label}</Badge>
+            </Td>
+          </tr>
+        );
+      })}
+    </Table>
+  );
+}
+
+function ReceivedOrders({ orders, today, shokuseiName }: { orders: MyReceivedOrder[]; today: string; shokuseiName: (id: number) => string }) {
+  return (
+    <section className="mb-12">
+      <div className="mb-3 flex items-baseline gap-3">
+        <h3>受けたオーダー</h3>
+        <span className="text-sm text-muted">他の職制から頼まれ、担当がまだ決まっていないもの {orders.length} 件（担当が自分のものは上の自分のタスクにあります）</span>
+      </div>
+      <Table
+        head={
+          <tr>
+            <Th>依頼元職制</Th>
+            <Th>タスク</Th>
+            <Th>仕事</Th>
+            <Th>締め切り</Th>
+            <Th num>合意金額</Th>
+          </tr>
+        }
+      >
+        {orders.map(({ task: t, project: p }) => (
+          <tr key={t.id}>
+            <Td className="whitespace-nowrap">{shokuseiName(p.shokuseiId)}</Td>
+            <Td>{t.title}</Td>
+            <Td>
+              <Link href={`/p/${p.id}`}>{p.name}</Link>
+            </Td>
+            <Td className={`tabular-nums whitespace-nowrap ${t.dueDate !== null && t.dueDate < today ? "font-semibold text-error" : ""}`}>{formatDate(t.dueDate, { withYear: true })}</Td>
+            <Td num title={t.orderAmount !== null ? formatYen(t.orderAmount) : undefined}>{t.orderAmount !== null ? man(t.orderAmount) : "未定"}</Td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}
+
+function Monthly({ monthly, thisMonth, months }: { monthly: PersonalMonthly; thisMonth: string; months: string[] }) {
+  const cost = (c: { cost: number; missingRate: boolean }) => (c.missingRate ? `${man(c.cost)}＋単価未登録` : man(c.cost));
+  const hoursOrDash = (h: number | null) => (h === null ? "—" : formatHours(h));
+  return (
+    <section className="mb-12">
+      <div className="mb-3 flex items-baseline gap-3">
+        <h3>月ベース（自分の月別）</h3>
+        <span className="text-sm text-muted">ログは週の月曜が入る月に数えます（期に入るかどうかと同じ決め方）。前年は前年同月の承認済み時間</span>
+      </div>
+      <Table
+        head={
+          <tr>
+            <Th>月</Th>
+            <Th num>時間（承認済み）</Th>
+            <Th num>未承認</Th>
+            <Th num>コスト</Th>
+            <Th num>前年同月の時間</Th>
+          </tr>
+        }
+      >
+        {monthly.rows.map((r) => {
+          const cur = r.month === thisMonth ? "!bg-surface-3 font-semibold" : "";
+          return (
+            <tr key={r.month}>
+              <Td className={cur}>
+                {monthLabel(r.month)}
+                {r.month === thisMonth ? <span className="ml-2 text-xs font-normal text-muted">今月</span> : null}
+              </Td>
+              <Td num className={cur}>{formatHours(r.approved.hours)}</Td>
+              <Td num className={`${cur} ${r.pendingHours > 0 ? "text-warning" : "text-muted"}`}>{r.pendingHours > 0 ? formatHours(r.pendingHours) : "—"}</Td>
+              <Td num className={cur}>{cost(r.approved)}</Td>
+              <Td num className={`${cur} text-muted`} title={shiftMonth(r.month, -12)}>{hoursOrDash(r.prevYearHours)}</Td>
+            </tr>
+          );
+        })}
+        <tr>
+          <Td className="!bg-surface-2 font-semibold">半期計（{monthLabel(months[0])}〜{monthLabel(months[months.length - 1])}）</Td>
+          <Td num className="!bg-surface-2 font-semibold">{formatHours(monthly.total.approved.hours)}</Td>
+          <Td num className="!bg-surface-2 font-semibold">{monthly.total.pendingHours > 0 ? formatHours(monthly.total.pendingHours) : "—"}</Td>
+          <Td num className="!bg-surface-2 font-semibold">{cost(monthly.total.approved)}</Td>
+          <Td num className="!bg-surface-2 font-semibold">{hoursOrDash(monthly.total.prevYearHours)}</Td>
+        </tr>
+      </Table>
+    </section>
   );
 }
 

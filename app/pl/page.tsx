@@ -15,8 +15,10 @@ import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "
 import { can } from "@/lib/authz";
 import { withBasePath } from "@/lib/base-path";
 import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatYen } from "@/lib/format";
-import { diff, NO_COMPANY, planResult } from "@/lib/pl";
-import { getShokuseiPl } from "@/lib/pl/queries";
+import { diff, monthOf, NO_COMPANY, pl } from "@/lib/pl";
+import { getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
+import { todayIso } from "@/lib/dates";
+import { MonthlyPl, parseMonthlyItem } from "./_components/MonthlyPl";
 import { requireActorPage } from "@/lib/session";
 import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
@@ -32,7 +34,7 @@ const cell = (v: PlRowValue | null) => (v === null ? "" : v === "unset" ? "未�
 export default async function PlPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shokusei?: string | string[]; period?: string | string[] }>;
+  searchParams: Promise<{ shokusei?: string | string[]; period?: string | string[]; m?: string | string[] }>;
 }) {
   const actor = await requireActorPage();
   const sp = await searchParams;
@@ -57,7 +59,8 @@ export default async function PlPage({
     }
     throw err;
   }
-  const [plan, companies, expenseRows, projects, members] = await Promise.all([
+  const monthlyItem = parseMonthlyItem(sp.m);
+  const [plan, companies, expenseRows, projects, members, monthly] = await Promise.all([
     getPlanSnapshot(shokusei.id, period.id),
     db.select({ id: schema.companies.id, name: schema.companies.name, archivedAt: schema.companies.archivedAt }).from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
     db
@@ -71,6 +74,7 @@ export default async function PlPage({
       .where(and(eq(schema.projects.shokuseiId, shokusei.id), isNull(schema.projects.archivedAt)))
       .orderBy(asc(schema.projects.sortOrder)),
     db.select({ id: schema.members.id, name: schema.members.name }).from(schema.members),
+    getShokuseiMonthly(shokusei.id, period, result),
   ]);
   const companyName = (id: number | typeof NO_COMPANY | null) =>
     id === null || id === NO_COMPANY ? "会社なし" : (companies.find((c) => c.id === id)?.name ?? `会社 ${id}`);
@@ -84,7 +88,7 @@ export default async function PlPage({
   const w = result.wallet;
   const canConfirm = can(actor, "pl.confirmPlan", { shokuseiId: shokusei.id });
   const canAddExpense = can(actor, "expense.create", { shokuseiId: shokusei.id });
-  const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, planResult({ version: 1, lines: c.lines, byCompany: [] })]));
+  const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, pl(c.lines)]));
 
   return (
     <>
@@ -229,6 +233,24 @@ export default async function PlPage({
             </Td>
           </tr>
         </Table>
+      </section>
+
+      {/* ── 月別 ── */}
+      <section id="monthly" className="mb-12 scroll-mt-8">
+        <div className="mb-4 flex items-baseline gap-3">
+          <h3>月別</h3>
+          <span className="text-sm text-muted">月ごとの計画・実績・前年（職制 PL 雛形のスプレッドシートと同じ見方）</span>
+        </div>
+        {monthly ? (
+          <MonthlyPl
+            monthly={monthly}
+            item={monthlyItem}
+            currentMonth={monthOf(todayIso())}
+            hrefFor={(m) => `/pl${q({})}&m=${m}#monthly`}
+          />
+        ) : (
+          <EmptyState title="この期は 6 か月ではないため、月別に分けられません" description="期は上期（4〜9 月）か下期（10〜3 月）の 6 か月で登録してください。" />
+        )}
       </section>
 
       {/* ── 会社別内訳 ── */}

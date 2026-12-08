@@ -3,8 +3,10 @@
  * 未ログイン 401 / 権限外（他職制）403 / 不正な指定 400。
  */
 import { csvResponse, type CsvCell } from "@/lib/csv";
-import { NO_COMPANY } from "@/lib/pl";
-import { getShokuseiPl } from "@/lib/pl/queries";
+import { monthLabel, monthOf, NO_COMPANY, type PlResult } from "@/lib/pl";
+import { getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
+import { todayIso } from "@/lib/dates";
+import { MONTHLY_ITEMS } from "../_components/MonthlyPl";
 import { requireActor } from "@/lib/session";
 import { db, schema } from "@/db/client";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "../_lib/context";
@@ -45,6 +47,24 @@ export async function GET(req: Request) {
   for (const c of result.byCompany) {
     const name = c.companyId === NO_COMPANY ? "会社なし" : (companies.find((x) => x.id === c.companyId)?.name ?? String(c.companyId));
     rows.push([name, c.budget, c.internalSales, c.laborCost, c.internalOrders, c.externalSpend, c.expense, c.profit]);
+  }
+
+  // 月別（職制 PL 雛形のスプレッドシートと同じ並び：項目 × 月ごとの計画・実績・前年 → 半期計 → 通期計）
+  const monthly = await getShokuseiMonthly(ctx.shokusei.id, ctx.period, result);
+  if (monthly) {
+    const current = monthOf(todayIso());
+    const groups: { label: string; plan: PlResult | null; actual: PlResult | null; lastYear: PlResult | null }[] = [
+      ...monthly.rows.map((r) => ({ label: monthLabel(r.month), plan: r.plan, actual: r.month > current ? null : r.actual, lastYear: r.lastYear })),
+      { ...monthly.half, label: `${monthly.half.label}計` },
+      ...(monthly.fullYear ? [{ ...monthly.fullYear, label: "通期計" }] : []),
+    ];
+    rows.push([]);
+    rows.push(["月別（円）", ...groups.flatMap((g) => [`${g.label} 計画`, `${g.label} 実績`, `${g.label} 前年`])]);
+    const order = ["budget", "internalSales", "income", "laborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
+    for (const key of order) {
+      const label = MONTHLY_ITEMS.find((i) => i.key === key)!.label;
+      rows.push([label, ...groups.flatMap((g) => [g.plan?.[key] ?? null, g.actual?.[key] ?? null, g.lastYear?.[key] ?? null])]);
+    }
   }
   return csvResponse(rows, `職制PL_${ctx.shokusei.name}_${ctx.period.code}.csv`);
 }

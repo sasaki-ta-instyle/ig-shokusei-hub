@@ -31,11 +31,15 @@ export function pl(lines: PlLines): PlResult {
   return { ...lines, income, expense, profit: income - expense };
 }
 
-/** plan_snapshots.data の形（期初に確定した計画）。 */
+/**
+ * plan_snapshots.data の形（期初に確定した計画）。
+ * version 2 は月別の計画（byMonth、期の 6 か月）を持つ。version 1 は月別が無い（byMonth = null）。
+ */
 export type PlPlanSnapshot = {
-  version: 1;
+  version: 1 | 2;
   lines: PlLines;
   byCompany: { companyId: CompanyKey; lines: PlLines }[];
+  byMonth: { month: string; lines: PlLines }[] | null;
 };
 
 export type CompanyPl = { companyId: CompanyKey } & PlResult;

@@ -9,7 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { ActionFormResult } from "@/components/ui";
 import { assertCan } from "@/lib/authz";
-import { planSnapshotFrom } from "@/lib/pl";
+import { monthlyPlanLines, PERIOD_MONTHS, periodMonths, planSnapshotFrom } from "@/lib/pl";
 import { getShokuseiPl } from "@/lib/pl/queries";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
@@ -49,11 +49,17 @@ export async function confirmPlan(_prev: ActionFormResult, fd: FormData): Promis
   return run(async () => {
     await shokuseiExists(shokuseiId);
     const periodId = v.id(fd, "periodId", "期");
-    await periodOf(periodId);
+    const period = await periodOf(periodId);
     const overwrite = v.bool(fd, "overwrite");
 
     const result = await getShokuseiPl(shokuseiId, periodId);
-    const data = planSnapshotFrom(result);
+    const months = periodMonths(period.startDate, period.endDate);
+    if (months.length !== PERIOD_MONTHS) throw new v.ValidationError("6 か月でない期は計画を月別に分けられません。期の日付を見直してください");
+    const monthly = monthlyPlanLines(result.input, result, months);
+    const data = planSnapshotFrom(
+      result,
+      months.map((month, i) => ({ month, lines: monthly[i] })),
+    );
     const [existing] = await db
       .select({ id: schema.planSnapshots.id })
       .from(schema.planSnapshots)
