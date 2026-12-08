@@ -96,7 +96,7 @@ export type Resources = {
   "talent.writeLeadNote": MemberRef;
   /** 上長メモを直す・消す。書いた本人か管理者（どちらもメモを見られること）。 */
   "talent.editLeadNote": { about: MemberRef; authorId: number };
-  /** タレントの入力（入社日・グレード・報酬・指標の値と定義・CSV 取り込み）。 */
+  /** タレントの入力（入社日・生年月日・MBTI・グレード・報酬・指標の値と定義・CSV 取り込み）。 */
   "talent.edit": null;
 };
 

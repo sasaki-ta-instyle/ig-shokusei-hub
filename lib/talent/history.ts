@@ -50,3 +50,12 @@ export function tenure(hireDate: string | null, today: string): { years: number;
   if (td < hd) total -= 1;
   return { years: Math.floor(total / 12), months: total % 12 };
 }
+
+/** today 時点の満年齢。生年月日が無い・未来なら null。2/29 生まれは平年の 3/1 に 1 つ上がる。 */
+export function ageOn(birthDate: string | null, today: string): number | null {
+  if (!birthDate || birthDate > today) return null;
+  const [by, bm, bd] = birthDate.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const hadBirthday = tm > bm || (tm === bm && td >= bd);
+  return ty - by - (hadBirthday ? 0 : 1);
+}

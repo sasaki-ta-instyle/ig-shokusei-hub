@@ -10,8 +10,20 @@ import { computeEditLeadNote, computeTalentAccess, computeTalentEdit } from "@/l
 import { parseBasicCsv, parseMetricsCsv, type ImportContext } from "@/lib/talent/csv-import";
 import { compareGrades, GRADES, gradeMonthlySalary, isGrade } from "@/lib/talent/grades";
 import { handleOf, isReservedHandle, RESERVED_HANDLES } from "@/lib/talent/handle";
-import { currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
-import { canSeeMetric, isPeriodKey, parseMetricValue, periodKeyOf, periodLabel, visibleLevels } from "@/lib/talent/metrics";
+import { ageOn, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
+import { parseMbti } from "@/lib/talent/mbti";
+import {
+  canSeeMetric,
+  comparableValue,
+  formatMetricValue,
+  isPeriodKey,
+  parseMetricValue,
+  periodKeyOf,
+  periodLabel,
+  previousHalfKey,
+  summarizeHalf,
+  visibleLevels,
+} from "@/lib/talent/metrics";
 
 const PR = 2;
 const CR = 1;
@@ -253,36 +265,39 @@ describe("talent: csv", () => {
 
   it("基本情報：空のセルは触らない。グレードと適用日、報酬 3 つは揃えて入れる", () => {
     const csv = [
-      "email,hire_date,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
-      "e-san@instyle.group,2024-04-01,e,2024-04-01,350000,4200000,2024-04-01",
-      "f-san@instyle.group,,T',2026-10-01,,,",
-      "e-san@instyle.group,,,,\"370,000\",4440000,2026-10-01",
+      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
+      "e-san@instyle.group,2024-04-01,1995-07-20,intj-a,e,2024-04-01,350000,4200000,2024-04-01",
+      "f-san@instyle.group,,,,T',2026-10-01,,,",
+      "e-san@instyle.group,,,,,,\"370,000\",4440000,2026-10-01",
     ].join("\n");
     const r = parseBasicCsv(csv, ctx);
     expect(r).toEqual({
       ok: true,
       rows: [
-        { memberId: 13, hireDate: "2024-04-01", grade: { grade: "e", effectiveOn: "2024-04-01" }, salary: { monthly: 350000, annual: 4200000, effectiveOn: "2024-04-01" } },
-        { memberId: 14, hireDate: null, grade: { grade: "T'", effectiveOn: "2026-10-01" }, salary: null },
-        { memberId: 13, hireDate: null, grade: null, salary: { monthly: 370000, annual: 4440000, effectiveOn: "2026-10-01" } },
+        { memberId: 13, hireDate: "2024-04-01", birthDate: "1995-07-20", mbti: "INTJ-A", grade: { grade: "e", effectiveOn: "2024-04-01" }, salary: { monthly: 350000, annual: 4200000, effectiveOn: "2024-04-01" } },
+        { memberId: 14, hireDate: null, birthDate: null, mbti: null, grade: { grade: "T'", effectiveOn: "2026-10-01" }, salary: null },
+        { memberId: 13, hireDate: null, birthDate: null, mbti: null, grade: null, salary: { monthly: 370000, annual: 4440000, effectiveOn: "2026-10-01" } },
       ],
     });
   });
 
   it("基本情報：揃っていない・知らないグレード・日付の誤り・空の行はエラー", () => {
     const csv = [
-      "email,hire_date,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
-      "e-san@instyle.group,,S,,,,",
-      "e-san@instyle.group,,X,2026-10-01,,,",
-      "e-san@instyle.group,2026/04/01,,,,,",
-      "e-san@instyle.group,,,,350000,,2026-10-01",
-      "e-san@instyle.group,,,,-1,100,2026-10-01",
-      "f-san@instyle.group,,,,,,x",
+      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
+      "e-san@instyle.group,,,,S,,,,",
+      "e-san@instyle.group,,,,X,2026-10-01,,,",
+      "e-san@instyle.group,2026/04/01,,,,,,,",
+      "e-san@instyle.group,,,,,,350000,,2026-10-01",
+      "e-san@instyle.group,,,,,,-1,100,2026-10-01",
+      "f-san@instyle.group,,,,,,,,x",
+      "f-san@instyle.group,,2026-02-30,,,,,,",
+      "f-san@instyle.group,,,INTP-X,,,,,",
     ].join("\n");
     const r = parseBasicCsv(csv, ctx);
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.map((e) => e.slice(0, 4))).toEqual(["2 行目", "3 行目", "4 行目", "5 行目", "6 行目", "7 行目"]);
+    expect(r.errors.map((e) => e.slice(0, 4))).toEqual(["2 行目", "3 行目", "4 行目", "5 行目", "6 行目", "7 行目", "8 行目", "9 行目"]);
+    expect(r.errors[7]).toMatch(/MBTI は/);
   });
 });
 
@@ -378,5 +393,64 @@ describe("talent: authz", () => {
     expect(computeTalentEdit(admin, "open")).toBe(false);
     expect(computeEditLeadNote(admin, e, 1, "open")).toBe(false);
     expect(computeTalentEdit(admin, "google")).toBe(true);
+  });
+});
+
+// ─── 年齢・MBTI ───────────────────────────────────────────────────────
+
+describe("talent: 年齢・MBTI", () => {
+  it("ageOn：誕生日の前日までは 1 つ下。未来・空は null", () => {
+    expect(ageOn("1990-12-08", "2026-12-08")).toBe(36);
+    expect(ageOn("1990-12-09", "2026-12-08")).toBe(35);
+    expect(ageOn("2000-02-29", "2026-02-28")).toBe(25);
+    expect(ageOn("2000-02-29", "2026-03-01")).toBe(26);
+    expect(ageOn("2027-01-01", "2026-12-08")).toBeNull();
+    expect(ageOn(null, "2026-12-08")).toBeNull();
+  });
+
+  it("parseMbti：大文字に直し、4 文字＋任意の -A/-T だけ通す。空は消す", () => {
+    expect(parseMbti(" intj-a ")).toEqual({ ok: true, value: "INTJ-A" });
+    expect(parseMbti("ESFP")).toEqual({ ok: true, value: "ESFP" });
+    expect(parseMbti("")).toEqual({ ok: true, value: null });
+    for (const bad of ["INTX", "INTJ-X", "INTJA", "XNTJ", "INT"]) expect(parseMbti(bad).ok).toBe(false);
+  });
+});
+
+// ─── 今期・前期 ───────────────────────────────────────────────────────
+
+describe("talent: 今期・前期のまとめ", () => {
+  const late = { unit: "count", granularity: "month" } as const;
+  const dinner = { unit: "percent", granularity: "month" } as const;
+  const leave = { unit: "percent", granularity: "half" } as const;
+  const v = (periodKey: string, value: number) => ({ periodKey, value, note: null });
+
+  it("previousHalfKey：下期 → 同じ年度の上期、上期 → 前の年度の下期", () => {
+    expect(previousHalfKey("2026H2")).toBe("2026H1");
+    expect(previousHalfKey("2026H1")).toBe("2025H2");
+    expect(() => previousHalfKey("2026-11")).toThrow();
+  });
+
+  it("月ごとの回数は半期の月を合計し、比べるときは月平均（下期は 10 月〜翌 3 月）", () => {
+    const vals = [v("2026-12", 1), v("2026-11", 0), v("2026-10", 2), v("2026-09", 3), v("2026-04", 3), v("2027-03", 1)];
+    const now = summarizeHalf(late, vals, "2026H2");
+    expect(now).toEqual({ value: 4, months: 4, summed: true, note: null });
+    const prev = summarizeHalf(late, vals, "2026H1");
+    expect(prev).toEqual({ value: 6, months: 2, summed: true, note: null });
+    expect(comparableValue(now!)).toBe(1);
+    expect(comparableValue(prev!)).toBe(3);
+  });
+
+  it("月ごとの％は平均、半期ごとはその半期の値。無ければ null", () => {
+    expect(summarizeHalf(dinner, [v("2026-10", 80), v("2026-11", 100)], "2026H2")).toEqual({ value: 90, months: 2, summed: false, note: null });
+    expect(summarizeHalf(leave, [v("2026H1", 40), v("2026H2", 55)], "2026H2")).toEqual({ value: 55, months: 1, summed: false, note: null });
+    expect(summarizeHalf(leave, [v("2026H1", 40)], "2026H2")).toBeNull();
+    expect(summarizeHalf(late, [], "2026H2")).toBeNull();
+  });
+
+  it("時間：小数 2 桁まで、表示は「時間」", () => {
+    expect(parseMetricValue("hours", "12.5")).toEqual({ ok: true, value: "12.5" });
+    expect(parseMetricValue("hours", "-1").ok).toBe(false);
+    expect(parseMetricValue("hours", "1.234").ok).toBe(false);
+    expect(formatMetricValue("hours", 12.5)).toBe("12.5 時間");
   });
 });

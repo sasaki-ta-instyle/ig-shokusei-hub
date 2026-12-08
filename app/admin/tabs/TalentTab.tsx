@@ -1,5 +1,6 @@
 /**
- * 管理 → タレント：指標の定義（足す・表示名・見られる範囲・並び順・アーカイブ）と CSV 取り込み。
+ * 管理 → タレント：指標の定義（足す・表示名・見られる範囲・前期と比べるか・並び順・アーカイブ）と CSV 取り込み。
+ * 「前期と比べる」は人のページで今期と前期を並べる（遅刻・残業など）。外すと今期だけを出し、過去の値は畳む。
  * 管理者として見ているときだけ出す（lib/talent/access の canEditTalent。AUTH_MODE=open では出さない）。
  * キー・単位・区切りは作ったあと変えない（入っている値と CSV の意味が変わるため）。
  */
@@ -27,6 +28,7 @@ export async function TalentTab() {
               <Th>単位</Th>
               <Th>区切り</Th>
               <Th>見られる範囲</Th>
+              <Th>前期と比べる</Th>
               <Th num>並び順</Th>
               <Th num>値の数</Th>
               <Th>アーカイブ</Th>
@@ -43,6 +45,7 @@ export async function TalentTab() {
                 <Td className="whitespace-nowrap">{UNIT_LABEL[m.unit]}</Td>
                 <Td className="whitespace-nowrap">{GRANULARITY_LABEL[m.granularity]}</Td>
                 <Td><Select form={f} name="visibility" defaultValue={m.visibility} options={VISIBILITY_OPTIONS} /></Td>
+                <Td><input form={f} type="checkbox" name="comparePrevious" defaultChecked={m.comparePrevious} aria-label="前期と比べる" /></Td>
                 <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={m.sortOrder} className="w-20 text-right" /></Td>
                 <Td num>{counts.get(m.id) ?? 0}</Td>
                 <Td><input form={f} type="checkbox" name="archived" defaultChecked={m.archivedAt !== null} aria-label="アーカイブ" /></Td>
@@ -64,6 +67,10 @@ export async function TalentTab() {
             <Select label="単位" name="unit" options={talentUnitEnum.enumValues.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} />
             <Select label="区切り" name="granularity" options={talentGranularityEnum.enumValues.map((g) => ({ value: g, label: GRANULARITY_LABEL[g] }))} />
             <Select label="見られる範囲" name="visibility" defaultValue="line" options={VISIBILITY_OPTIONS} />
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <input type="checkbox" name="comparePrevious" />
+              前期と比べる
+            </label>
             <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={Math.max(0, ...metrics.map((m) => m.sortOrder)) + 10} required className="w-20" />
           </ActionForm>
         </div>

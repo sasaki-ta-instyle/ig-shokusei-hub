@@ -1,7 +1,7 @@
 "use server";
 /**
  * 人のページ（/<handle>）の保存。入口で requireActor → lib/talent/access の判定（拒否は 403）→ 入力検証（lib/validate）の順に通す。
- * - 入社日・グレード・報酬・指標の値：管理者として見ているときだけ（AUTH_MODE=open では誰もできない）
+ * - 入社日・生年月日・MBTI・グレード・報酬・指標の値：管理者として見ているときだけ（AUTH_MODE=open では誰もできない）
  * - 上長メモ：その人の上長ラインと管理者。本人は書けない・見られない。直す・消すのは書いた人か管理者
  */
 import { revalidatePath } from "next/cache";
@@ -13,6 +13,8 @@ import * as v from "@/lib/validate";
 import { assertTalent, canEditLeadNote, canEditTalent, talentAccess } from "@/lib/talent/access";
 import { isGrade } from "@/lib/talent/grades";
 import { isPeriodKey, parseMetricValue } from "@/lib/talent/metrics";
+import { parseMbti } from "@/lib/talent/mbti";
+import { todayIso } from "@/lib/dates";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -20,6 +22,7 @@ const SCENE_MAX = 40;
 const FACT_MAX = 2000;
 const NOTE_MAX = 200;
 const SALARY_MAX = 2_000_000_000;
+const BIRTH_MIN = "1900-01-01";
 
 async function run(fn: () => Promise<string>): Promise<ActionResult> {
   try {
@@ -52,15 +55,26 @@ async function editTarget(fd: FormData) {
   return { actor, memberId };
 }
 
-// ─── 入社日・グレード・報酬・指標（管理者） ─────────────────────────────
+// ─── 入社日・生年月日・MBTI・グレード・報酬・指標（管理者） ─────────────────────────────
 
-export async function saveHireDate(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+function optionalDate(fd: FormData, name: string, label: string): string | null {
+  const raw = v.optionalText(fd, name, label, { max: 10 });
+  return raw === null ? null : v.isoDate(fd, name, label);
+}
+
+/** 入社日・生年月日・MBTI（空にした項目は消す）。 */
+export async function saveProfile(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const { memberId } = await editTarget(fd);
-    const raw = v.optionalText(fd, "hireDate", "入社日", { max: 10 });
-    const hireDate = raw === null ? null : v.isoDate(fd, "hireDate", "入社日");
-    await db.update(schema.members).set({ hireDate }).where(eq(schema.members.id, memberId));
-    return hireDate ? "入社日を保存しました" : "入社日を消しました";
+    const hireDate = optionalDate(fd, "hireDate", "入社日");
+    const birthDate = optionalDate(fd, "birthDate", "生年月日");
+    if (birthDate !== null && (birthDate > todayIso() || birthDate < BIRTH_MIN)) {
+      throw new v.ValidationError("生年月日が正しくありません");
+    }
+    const mbti = parseMbti(v.optionalText(fd, "mbti", "MBTI", { max: 10 }) ?? "");
+    if (!mbti.ok) throw new v.ValidationError(mbti.error);
+    await db.update(schema.members).set({ hireDate, birthDate, mbti: mbti.value }).where(eq(schema.members.id, memberId));
+    return "プロフィールを保存しました";
   });
 }
 

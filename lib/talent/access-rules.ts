@@ -15,7 +15,7 @@ export type TalentAccess = {
   notes: boolean;
   /** 上長メモを書く。 */
   writeNote: boolean;
-  /** 入社日・グレード・報酬・指標の入力（管理者として見ているときだけ）。 */
+  /** 入社日・生年月日・MBTI・グレード・報酬・指標の入力（管理者として見ているときだけ）。 */
   edit: boolean;
 };
 

@@ -3,13 +3,14 @@
  * 1 行でも誤りがあれば何も返さず、行番号つきの誤りの一覧を返す（全部入るか、何も入らないか）。
  *
  * 指標    : email,metric_key,period,value,note
- * 基本情報: email,hire_date,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on
+ * 基本情報: email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on
  *           空のセルは「そこは触らない」。grade と grade_effective_on、月収・年収と salary_effective_on は揃えて入れる。
  */
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
 import { parseCsv } from "@/lib/csv";
 import { isIsoDate } from "@/lib/dates";
 import { isGrade } from "./grades";
+import { parseMbti } from "./mbti";
 import { isPeriodKey, parseMetricValue } from "./metrics";
 
 export const CSV_KINDS = ["metrics", "basic"] as const;
@@ -17,10 +18,10 @@ export type CsvKind = (typeof CSV_KINDS)[number];
 
 export const CSV_HEADERS: Record<CsvKind, readonly string[]> = {
   metrics: ["email", "metric_key", "period", "value", "note"],
-  basic: ["email", "hire_date", "grade", "grade_effective_on", "monthly_salary", "annual_salary", "salary_effective_on"],
+  basic: ["email", "hire_date", "birth_date", "mbti", "grade", "grade_effective_on", "monthly_salary", "annual_salary", "salary_effective_on"],
 };
 
-export const CSV_KIND_LABEL: Record<CsvKind, string> = { metrics: "指標", basic: "基本情報（入社日・グレード・報酬）" };
+export const CSV_KIND_LABEL: Record<CsvKind, string> = { metrics: "指標", basic: "基本情報（入社日・生年月日・MBTI・グレード・報酬）" };
 
 export type ImportContext = {
   /** 在籍中のメンバー（email は小文字で照合する）。 */
@@ -32,6 +33,8 @@ export type MetricRow = { memberId: number; metricId: number; periodKey: string;
 export type BasicRow = {
   memberId: number;
   hireDate: string | null;
+  birthDate: string | null;
+  mbti: string | null;
   grade: { grade: string; effectiveOn: string } | null;
   salary: { monthly: number; annual: number; effectiveOn: string } | null;
 };
@@ -140,7 +143,9 @@ export function parseBasicCsv(text: string, ctx: ImportContext): ImportResult<Ba
   const seenGrade = new Set<string>();
   const seenSalary = new Set<string>();
   const seenHire = new Set<number>();
-  for (const [line, [email, hireDate, grade, gradeOn, monthly, annual, salaryOn]] of table.rows) {
+  const seenBirth = new Set<number>();
+  const seenMbti = new Set<number>();
+  for (const [line, [email, hireDate, birthDate, mbtiRaw, grade, gradeOn, monthly, annual, salaryOn]] of table.rows) {
     const at = `${line} 行目`;
     const before = errors.length;
     const mid = memberId(email);
@@ -152,6 +157,17 @@ export function parseBasicCsv(text: string, ctx: ImportContext): ImportResult<Ba
     if (hireDate !== "") {
       if (seenHire.has(mid)) errors.push(`${at}：同じ人の入社日がほかの行にもあります`);
       seenHire.add(mid);
+    }
+    if (birthDate !== "") {
+      if (!isIsoDate(birthDate) || birthDate < "1900-01-01") errors.push(`${at}：生年月日は 1990-04-01 の形で入れてください`);
+      if (seenBirth.has(mid)) errors.push(`${at}：同じ人の生年月日がほかの行にもあります`);
+      seenBirth.add(mid);
+    }
+    const mbti = parseMbti(mbtiRaw);
+    if (!mbti.ok) errors.push(`${at}：${mbti.error}`);
+    if (mbtiRaw !== "") {
+      if (seenMbti.has(mid)) errors.push(`${at}：同じ人の MBTI がほかの行にもあります`);
+      seenMbti.add(mid);
     }
 
     let g: BasicRow["grade"] = null;
@@ -182,10 +198,17 @@ export function parseBasicCsv(text: string, ctx: ImportContext): ImportResult<Ba
       if (m !== null && a !== null) sal = { monthly: m, annual: a, effectiveOn: salaryOn };
     }
 
-    if (hireDate === "" && g === null && sal === null && errors.length === before) {
+    if (hireDate === "" && birthDate === "" && mbtiRaw === "" && g === null && sal === null && errors.length === before) {
       errors.push(`${at}：入れる値がありません`);
     }
-    if (errors.length === before) rows.push({ memberId: mid, hireDate: hireDate === "" ? null : hireDate, grade: g, salary: sal });
+    if (errors.length === before) rows.push({
+        memberId: mid,
+        hireDate: hireDate === "" ? null : hireDate,
+        birthDate: birthDate === "" ? null : birthDate,
+        mbti: mbti.ok ? mbti.value : null,
+        grade: g,
+        salary: sal,
+      });
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, rows };
 }

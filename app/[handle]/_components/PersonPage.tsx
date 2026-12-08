@@ -1,5 +1,6 @@
 /**
  * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → タレント（報酬・指標）→ 上長メモ → ダッシュボード。
+ * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
  */
@@ -11,21 +12,30 @@ import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYen } from "@/lib/format";
 import { canEditLeadNote, talentAccess } from "@/lib/talent/access";
-import { currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
-import { formatMetricValue, periodKeyOf, periodLabel, visibleLevels } from "@/lib/talent/metrics";
+import { ageOn, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
+import { MBTI_EXAMPLE } from "@/lib/talent/mbti";
+import {
+  comparableValue,
+  formatMetricValue,
+  periodKeyOf,
+  periodLabel,
+  previousHalfKey,
+  summarizeHalf,
+  visibleLevels,
+  type HalfSummary,
+} from "@/lib/talent/metrics";
+import type { TalentGranularity, TalentUnit, TalentVisibility } from "@/db/schema";
 import {
   loadCompensation,
   loadGradeChanges,
   loadGradeHistoryDetail,
   loadLeadNotes,
   loadMetricsFor,
+  loadPersonalDetail,
   loadTalentBasic,
 } from "@/lib/talent/queries";
-import { deleteCompensation, deleteGradeChange, saveHireDate } from "../actions";
+import { deleteCompensation, deleteGradeChange, saveProfile } from "../actions";
 import { CompensationForm, GradeChangeForm, LeadNoteEditForm, LeadNoteForm, MetricValueForm } from "./TalentForms";
-
-/** 指標カードに並べる過去の数（最新を除く）。 */
-const HISTORY_COUNT = { month: 5, half: 3 } as const;
 
 export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId: number }) {
   const [subject] = await loadMemberRefs([memberId]);
@@ -36,9 +46,10 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
 
-  const [basic, changes, gradeHistory, compensation, metrics, notes] = await Promise.all([
+  const [basic, changes, personal, gradeHistory, compensation, metrics, notes] = await Promise.all([
     loadTalentBasic(memberId),
     loadGradeChanges([memberId]),
+    access.detail ? loadPersonalDetail(memberId) : Promise.resolve(null),
     access.detail ? loadGradeHistoryDetail(memberId) : Promise.resolve(null),
     access.detail ? loadCompensation(memberId) : Promise.resolve(null),
     loadMetricsFor(memberId, visibleLevels(access)),
@@ -50,6 +61,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const lastChange = access.detail ? lastPromotionOrDemotion(changes, today) : null;
   const comp = compensation ? currentCompensation(compensation, today) : null;
   const t = tenure(basic.hireDate, today);
+  const age = personal ? ageOn(personal.birthDate, today) : null;
+  const currentHalf = periodKeyOf("half", today);
   const shokuseiLabel = [basic.primaryShokuseiName, ...basic.extraShokuseiNames].filter(Boolean).join("・") || "—";
 
   return (
@@ -61,7 +74,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       />
 
       {/* プロフィール */}
-      <section className="mb-8 grid grid-cols-4 gap-3" aria-label="プロフィール">
+      <section className="mb-8 grid grid-cols-3 gap-3" aria-label="プロフィール">
         <Fact label="職制" value={shokuseiLabel} />
         <Fact label="グレード" value={grade ?? "未登録"} />
         <Fact
@@ -75,6 +88,16 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
             value={lastChange ? formatDate(lastChange.date, { withYear: true }) : "なし"}
             sub={lastChange ? `${lastChange.kind}（${lastChange.from} → ${lastChange.to}）` : undefined}
           />
+        ) : null}
+        {personal ? (
+          <>
+            <Fact
+              label="年齢"
+              value={age !== null ? `${age} 歳` : "未登録"}
+              sub={personal.birthDate ? `${formatDate(personal.birthDate, { withYear: true })}生まれ` : undefined}
+            />
+            <Fact label="MBTI" value={personal.mbti ?? "未登録"} />
+          </>
         ) : null}
       </section>
 
@@ -91,36 +114,14 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
 
           {metrics.metrics.length > 0 ? (
             <div className="grid grid-cols-3 gap-3">
-              {metrics.metrics.map((m) => {
-                const vals = metrics.values.filter((x) => x.metricId === m.id);
-                const [latest, ...rest] = vals;
-                return (
-                  <Card key={m.id} className="!p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <div className="text-xs text-muted">{m.label}</div>
-                      {m.visibility === "lead_only" ? <Badge tone="warning">上長ラインだけ</Badge> : null}
-                    </div>
-                    {latest ? (
-                      <>
-                        <div className="tabular-nums mt-1 font-display text-2xl font-semibold">{formatMetricValue(m.unit, latest.value)}</div>
-                        <div className="text-xs text-muted">{periodLabel(latest.periodKey)}{latest.note ? `・${latest.note}` : ""}</div>
-                        {rest.length > 0 ? (
-                          <ul className="mt-3 flex flex-col gap-1 text-sm">
-                            {rest.slice(0, HISTORY_COUNT[m.granularity]).map((x) => (
-                              <li key={x.periodKey} className="flex justify-between gap-2">
-                                <span className="text-muted">{periodLabel(x.periodKey)}</span>
-                                <span className="tabular-nums">{formatMetricValue(m.unit, x.value)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </>
-                    ) : (
-                      <div className="mt-1 text-sm text-muted">まだ値がありません</div>
-                    )}
-                  </Card>
-                );
-              })}
+              {metrics.metrics.map((m) => (
+                <MetricCard
+                  key={m.id}
+                  metric={m}
+                  values={metrics.values.filter((x) => x.metricId === m.id)}
+                  currentHalf={currentHalf}
+                />
+              ))}
             </div>
           ) : null}
 
@@ -181,9 +182,12 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
             <details className="mt-6 rounded-[var(--r)] bg-surface p-4">
               <summary className="cursor-pointer font-semibold">入力する（管理者）</summary>
               <div className="mt-4 flex flex-col gap-6">
-                <ActionForm action={saveHireDate} submitLabel="入社日を保存" className="flex-wrap items-end">
+                <ActionForm action={saveProfile} submitLabel="プロフィールを保存" className="flex-wrap items-end">
                   <input type="hidden" name="memberId" value={memberId} />
-                  <Input label="入社日（空にすると消す）" name="hireDate" type="date" defaultValue={basic.hireDate ?? ""} />
+                  <Input label="入社日" name="hireDate" type="date" defaultValue={basic.hireDate ?? ""} />
+                  <Input label="生年月日" name="birthDate" type="date" defaultValue={personal?.birthDate ?? ""} />
+                  <Input label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={personal?.mbti ?? ""} />
+                  <span className="text-xs text-muted">空にした項目は消えます</span>
                 </ActionForm>
                 <GradeChangeForm memberId={memberId} today={today} currentGrade={grade} />
                 <CompensationForm memberId={memberId} today={today} currentGrade={grade} />
@@ -246,6 +250,84 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       ) : null}
     </>
   );
+}
+
+type MetricDef = { id: number; label: string; unit: TalentUnit; granularity: TalentGranularity; visibility: TalentVisibility; comparePrevious: boolean };
+type MetricValue = { periodKey: string; value: number; note: string | null };
+
+/** 指標カード：今期の値。comparePrevious なら前期と並べて差を出す。過去の値は「これまでの値」に畳む。 */
+function MetricCard({ metric, values, currentHalf }: { metric: MetricDef; values: readonly MetricValue[]; currentHalf: string }) {
+  const prevHalf = previousHalfKey(currentHalf);
+  const now = summarizeHalf(metric, values, currentHalf);
+  const prev = metric.comparePrevious ? summarizeHalf(metric, values, prevHalf) : null;
+  return (
+    <Card className="!p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="text-xs text-muted">{metric.label}</div>
+        {metric.visibility === "lead_only" ? <Badge tone="warning">上長ラインだけ</Badge> : null}
+      </div>
+      {metric.comparePrevious ? (
+        <>
+          <div className="mt-1 grid grid-cols-2 gap-3">
+            <HalfValue title={`今期（${periodLabel(currentHalf)}）`} unit={metric.unit} summary={now} strong />
+            <HalfValue title={`前期（${periodLabel(prevHalf)}）`} unit={metric.unit} summary={prev} />
+          </div>
+          {now && prev ? <div className="mt-2 text-xs text-muted">{changeText(metric.unit, now, prev)}</div> : null}
+        </>
+      ) : (
+        <HalfValue title={`今期（${periodLabel(currentHalf)}）`} unit={metric.unit} summary={now} strong />
+      )}
+      {values.length > 0 ? (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs text-muted">これまでの値（{values.length}）</summary>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {values.map((x) => (
+              <li key={x.periodKey} className="flex justify-between gap-2">
+                <span className="text-muted">{periodLabel(x.periodKey)}</span>
+                <span className="tabular-nums">{formatMetricValue(metric.unit, x.value)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </Card>
+  );
+}
+
+function HalfValue({ title, unit, summary, strong }: { title: string; unit: TalentUnit; summary: HalfSummary | null; strong?: boolean }) {
+  return (
+    <div>
+      <div className="mt-1 text-xs text-muted">{title}</div>
+      {summary ? (
+        <>
+          <div className={`tabular-nums font-display font-semibold ${strong ? "text-2xl" : "text-xl text-muted"}`}>{formatMetricValue(unit, summary.value)}</div>
+          <div className="text-xs text-muted">
+            {summaryNote(unit, summary)}
+            {summary.note ? `・${summary.note}` : ""}
+          </div>
+        </>
+      ) : (
+        <div className="mt-1 text-sm text-muted">まだ値がありません</div>
+      )}
+    </div>
+  );
+}
+
+/** 月ごとの指標をまとめたときの添え書き。 */
+function summaryNote(unit: TalentUnit, s: HalfSummary): string {
+  if (s.months <= 1 && !s.summed) return "";
+  if (s.summed && s.months === 1) return "1 か月分";
+  if (s.summed) return `${s.months} か月の合計・月平均 ${formatMetricValue(unit, s.value / s.months)}`;
+  return `${s.months} か月の平均`;
+}
+
+/** 前期との差。合計した指標は月平均どうしで比べる（今期が途中でも比べられるように）。 */
+function changeText(unit: TalentUnit, now: HalfSummary, prev: HalfSummary): string {
+  const diff = comparableValue(now) - comparableValue(prev);
+  const basis = now.summed ? "月平均で" : "";
+  if (Math.abs(diff) < 0.005) return `前期と${basis}同じ`;
+  const word = now.summed || unit === "count" || unit === "days" || unit === "hours" ? (diff > 0 ? "多い" : "少ない") : diff > 0 ? "高い" : "低い";
+  return `前期より${basis} ${formatMetricValue(unit, Math.abs(diff))} ${word}`;
 }
 
 function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {

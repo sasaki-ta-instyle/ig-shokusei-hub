@@ -55,7 +55,7 @@ export const expenseKindEnum = pgEnum("expense_kind", [
 ]);
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
 /** タレント指標の単位・数える区切り・見られる範囲（表示名と判定は lib/talent/metrics.ts）。 */
-export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days"]);
+export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days", "hours"]);
 export const talentGranularityEnum = pgEnum("talent_granularity", ["month", "half"]);
 export const talentVisibilityEnum = pgEnum("talent_visibility", ["all", "line", "lead_only"]);
 
@@ -207,6 +207,10 @@ export const members = pgTable(
   sortOrder: integer("sort_order").notNull().default(0),
   /** 入社日（タレント：基本情報）。 */
   hireDate: date("hire_date"),
+  /** 生年月日（タレント：詳細。画面には年齢として出す）。 */
+  birthDate: date("birth_date"),
+  /** MBTI（タレント：詳細）。INTJ / INTJ-A の形（lib/talent/mbti.ts）。 */
+  mbti: text("mbti"),
   archivedAt: archivedAt(),
   },
   // Google ログインは lower(email) で照合するので、大文字・小文字違いの重複を DB で止める
@@ -488,6 +492,8 @@ export const talentMetrics = pgTable(
     unit: talentUnitEnum("unit").notNull(),
     granularity: talentGranularityEnum("granularity").notNull(),
     visibility: talentVisibilityEnum("visibility").notNull().default("line"),
+    /** 人のページで今期と前期を並べて比べる（遅刻・残業など）。false は今期だけを出し、過去は畳んでおく。 */
+    comparePrevious: boolean("compare_previous").notNull().default(false),
     sortOrder: integer("sort_order").notNull().default(0),
     archivedAt: archivedAt(),
   },

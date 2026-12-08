@@ -115,6 +115,16 @@ export async function loadGradeHistoryDetail(memberId: number) {
     .orderBy(desc(schema.gradeChanges.effectiveOn));
 }
 
+/** 生年月日・MBTI。detail のときだけ。 */
+export async function loadPersonalDetail(memberId: number): Promise<{ birthDate: string | null; mbti: string | null }> {
+  const [m] = await db
+    .select({ birthDate: schema.members.birthDate, mbti: schema.members.mbti })
+    .from(schema.members)
+    .where(eq(schema.members.id, memberId))
+    .limit(1);
+  return m ?? { birthDate: null, mbti: null };
+}
+
 /** 報酬の履歴。detail のときだけ。 */
 export async function loadCompensation(memberId: number) {
   return db

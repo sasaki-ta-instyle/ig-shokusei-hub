@@ -28,6 +28,7 @@ export async function saveTalentMetric(_prev: ActionResult, fd: FormData): Promi
       label: v.text(fd, "label", "表示名", { max: 60 }),
       visibility: v.oneOf(fd, "visibility", "見られる範囲", talentVisibilityEnum.enumValues),
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
+      comparePrevious: v.bool(fd, "comparePrevious"),
     };
     const archived = v.bool(fd, "archived");
     if (metricId) {
@@ -107,12 +108,20 @@ export async function importTalentCsv(_prev: ImportResultState, fd: FormData): P
 
   const r = parseBasicCsv(text, ctx);
   if (!r.ok) return { ok: false, errors: r.errors };
-  const counts = { hire: 0, grade: 0, salary: 0 };
+  const counts = { hire: 0, birth: 0, mbti: 0, grade: 0, salary: 0 };
   await db.transaction(async (tx) => {
     for (const row of r.rows) {
       if (row.hireDate) {
         await tx.update(schema.members).set({ hireDate: row.hireDate }).where(eq(schema.members.id, row.memberId));
         counts.hire++;
+      }
+      if (row.birthDate) {
+        await tx.update(schema.members).set({ birthDate: row.birthDate }).where(eq(schema.members.id, row.memberId));
+        counts.birth++;
+      }
+      if (row.mbti) {
+        await tx.update(schema.members).set({ mbti: row.mbti }).where(eq(schema.members.id, row.memberId));
+        counts.mbti++;
       }
       if (row.grade) {
         await tx
@@ -145,6 +154,6 @@ export async function importTalentCsv(_prev: ImportResultState, fd: FormData): P
   revalidatePath("/", "layout");
   return {
     ok: true,
-    message: `${r.rows.length} 行を取り込みました（入社日 ${counts.hire}・グレード ${counts.grade}・報酬 ${counts.salary}。同じ人・同じ適用日は上書き）`,
+    message: `${r.rows.length} 行を取り込みました（入社日 ${counts.hire}・生年月日 ${counts.birth}・MBTI ${counts.mbti}・グレード ${counts.grade}・報酬 ${counts.salary}。同じ人・同じ適用日は上書き）`,
   };
 }
