@@ -57,7 +57,7 @@ export async function loadShokuseiSorted(periodId: number | null, q: Q = db) {
   ]);
   const rows = list.map((s) => {
     const rate = rates.find((r) => r.shokuseiId === s.id);
-    return { ...s, hourlyRate: rate?.hourlyRate ?? null, baseSalary: rate?.baseSalary ?? null };
+    return { ...s, hourlyRate: rate?.hourlyRate ?? null };
   });
   const getters: Getters<(typeof rows)[number]> = {
     code: (r) => r.code,

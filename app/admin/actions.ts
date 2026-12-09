@@ -95,8 +95,8 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
         savedId = row.id;
         if (from) {
           await tx.execute(sql`
-            insert into shokusei_rates (shokusei_id, period_id, hourly_rate, base_salary)
-            select shokusei_id, ${savedId}, hourly_rate, base_salary from shokusei_rates where period_id = ${from.id}
+            insert into shokusei_rates (shokusei_id, period_id, hourly_rate)
+            select shokusei_id, ${savedId}, hourly_rate from shokusei_rates where period_id = ${from.id}
             on conflict do nothing`);
           await tx.execute(sql`
             insert into ratios (business_type, shokusei_id, period_id, ratio_pct, media_pct)
@@ -113,7 +113,7 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
         .where(eq(schema.periods.isCurrent, true));
       if (n !== 1) throw new v.ValidationError("「今の期」はちょうど 1 つにしてください");
     });
-    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・給与の合計・比率・予算の出し方を引き継ぎました）";
+    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・比率・予算の出し方を引き継ぎました）";
   });
 }
 
@@ -133,10 +133,6 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
       archivedAt: v.bool(fd, "archived") ? new Date() : null,
     };
     const hourlyRate = v.int(fd, "hourlyRate", "社内時間単価", { min: 0, max: 1_000_000 });
-    // 給与の合計（予算を今の人件費から出すときに使う）。空欄 = 未登録。欄が無いフォームからは変えない
-    const baseSalary = fd.has("baseSalary")
-      ? v.optionalInt(fd, "baseSalary", "給与の合計", { min: 0, max: 2_000_000_000 })
-      : undefined;
 
     await db.transaction(async (tx) => {
       let sid: number;
@@ -153,10 +149,10 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
       }
       await tx
         .insert(schema.shokuseiRates)
-        .values({ shokuseiId: sid, periodId, hourlyRate, ...(baseSalary !== undefined ? { baseSalary } : {}) })
+        .values({ shokuseiId: sid, periodId, hourlyRate })
         .onConflictDoUpdate({
           target: [schema.shokuseiRates.shokuseiId, schema.shokuseiRates.periodId],
-          set: { hourlyRate, ...(baseSalary !== undefined ? { baseSalary } : {}) },
+          set: { hourlyRate },
         });
     });
     await applyGlobalOrder("shokusei", periodId); // 覚えている並び（名前順など）に新しい行・変えた値を合わせる

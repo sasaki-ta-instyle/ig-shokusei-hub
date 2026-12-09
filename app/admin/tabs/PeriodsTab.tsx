@@ -12,7 +12,7 @@ const BASIS_OPTIONS = [
 
 /**
  * 期。「今の期」は 1 つだけ。新しい期は今の期の単価・比率・予算の出し方を引き継いで作る。
- * 予算の出し方（design.md §4-8 の仮説）：一般比率から = 売上予算 × 一般比率／今の人件費から = 給与の合計 ×（1 ＋ 法定福利費の率）÷ 人件費の割合。
+ * 予算の出し方（design.md §4-8 の仮説）：一般比率から = 売上予算 × 一般比率／今の人件費から = 給与の合計（メンバーの月収から自動）×（1 ＋ 法定福利費の率）÷ 人件費の割合。
  */
 export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sort: SortSpec; readOnly: boolean }) {
   const sp = { action: setAdminSort, table: "periods", sort, readOnly } as const;
@@ -73,7 +73,7 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
         })}
       </Table>
       <p className="text-xs text-muted">
-        予算の出し方は仮説（数字は仮）。「今の人件費から」の期は、職制の予算 ＝ 給与の合計（管理 → 職制と単価）×（1 ＋ 法定福利費の率）÷ 人件費の割合。どの会社の分かはログの時間の比で分けます。一般比率の予算は PL に並べて出し、差を見ます。
+        予算の出し方は仮説（数字は仮）。「今の人件費から」の期は、職制の予算 ＝ 給与の合計（主な職制がその職制のメンバーの月収を月ごとに足した額。兼務・代理の人は主な職制で数える）×（1 ＋ 法定福利費の率）÷ 人件費の割合。どの会社の分かはログの時間の比で分けます。一般比率の予算は PL に並べて出し、差を見ます。
       </p>
 
       {readOnly ? null : (

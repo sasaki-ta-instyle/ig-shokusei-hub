@@ -120,13 +120,10 @@ export const shokuseiRates = pgTable(
       .notNull()
       .references(() => periods.id),
     hourlyRate: integer("hourly_rate").notNull(),
-    /** その期の職制の給与の合計（円、法定福利費を含まない）。予算を今の人件費から出すときに使う。管理者だけが見る。 */
-    baseSalary: integer("base_salary"),
   },
   (t) => [
     unique("shokusei_rates_shokusei_period_uq").on(t.shokuseiId, t.periodId),
     check("shokusei_rates_rate_nonneg", sql`${t.hourlyRate} >= 0`),
-    check("shokusei_rates_base_salary_nonneg", sql`${t.baseSalary} is null or ${t.baseSalary} >= 0`),
   ],
 );
 

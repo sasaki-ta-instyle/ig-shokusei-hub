@@ -26,7 +26,7 @@ type Summary = {
   name: string;
   canDetail: boolean;
   data:
-    | { ok: true; budget: number; idealBudget: number; gapToRatio: number | null; missingSalary: boolean; internalSales: number; profit: number; remaining: number; planDiff: number | null }
+    | { ok: true; budget: number; idealBudget: number; gapToRatio: number | null; missingSalary: boolean; shortOfLabor: number | null; internalSales: number; profit: number; remaining: number; planDiff: number | null }
     | { ok: false; reason: string };
 };
 
@@ -64,6 +64,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
           idealBudget: r.basis.ratio.total,
           gapToRatio: r.basis.gapToRatio,
           missingSalary: r.basis.missingSalary,
+          shortOfLabor: r.basis.shortOfLabor,
           internalSales: r.actual.internalSales,
           profit: r.actual.profit,
           remaining: r.wallet.remaining,
@@ -152,7 +153,10 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
               <Td className="font-medium">{s.name}</Td>
               {s.data.ok ? (
                 <>
-                  <Td num>{s.data.missingSalary ? <span className="text-warning">給与の合計が未登録</span> : man(s.data.budget)}</Td>
+                  <Td num>
+                    {s.data.missingSalary ? <span className="text-warning">報酬が未登録</span> : man(s.data.budget)}
+                    {s.data.shortOfLabor ? <span className="block text-xs text-error">人件費より {man(s.data.shortOfLabor)} 少ない</span> : null}
+                  </Td>
                   {laborBasis ? (
                     <Td num className="text-muted">
                       {man(s.data.idealBudget)}{s.data.gapToRatio === null ? "" : `・${formatDiffMan(s.data.gapToRatio)}`}

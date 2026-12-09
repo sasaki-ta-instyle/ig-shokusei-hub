@@ -75,20 +75,29 @@ export function shokuseiBudget(input: {
 /** 予算の出し方の入力。どちらの出し方でも、もう片方は比べる数字として出す。 */
 export type BudgetBasisIn = {
   kind: "ratio" | "labor";
-  /** その期の職制の給与の合計（円、法定福利費を含まない）。未登録は null。 */
-  baseSalary: number | null;
+  /**
+   * 期の 6 か月それぞれの職制の給与の合計（円、法定福利費を含まない）。メンバーの報酬から自動で出す（lib/pl/payroll.ts）。
+   * 報酬の付いた人が 1 人もいなければ null（未登録）。
+   */
+  salaryByMonth: readonly number[] | null;
   /** 法定福利費の率（%）。 */
   welfarePct: number;
   /** 人件費の割合（%、0 より大きい）。 */
   laborSharePct: number;
 };
 
+/** 1 か月分の人件費。 */
+export type LaborMonth = { salary: number; welfare: number; laborWithWelfare: number };
+
 export type LaborBudget = ShokuseiBudget & {
+  /** 期の給与の合計。 */
   baseSalary: number;
   /** 法定福利費（会社負担分）。 */
   welfare: number;
-  /** 人件費（法定福利費込み）= 給与 ＋ 法定福利費。 */
+  /** 人件費（法定福利費込み）= 給与 ＋ 法定福利費。予算はこれを下回らないように持つ（最低限の額）。 */
   laborWithWelfare: number;
+  /** 月ごと（期の 6 か月の順）。法定福利費は月ごとに丸め、期の値はその合計。 */
+  byMonth: LaborMonth[];
 };
 
 /**
@@ -103,14 +112,20 @@ export function laborBudget(input: {
   logs: readonly { shokuseiId: number; companyId: number | null; hours: number }[];
   shokuseiId: number;
 }): LaborBudget | null {
-  const { baseSalary, welfarePct, laborSharePct } = input.basis;
-  if (baseSalary === null) return null;
-  if (!Number.isFinite(baseSalary) || baseSalary < 0) throw new Error(`laborBudget: invalid baseSalary ${baseSalary}`);
+  const { salaryByMonth, welfarePct, laborSharePct } = input.basis;
+  if (salaryByMonth === null) return null;
+  if (salaryByMonth.length !== PERIOD_MONTHS) throw new Error(`laborBudget: salaryByMonth must have ${PERIOD_MONTHS} months (got ${salaryByMonth.length})`);
+  for (const v of salaryByMonth) if (!Number.isInteger(v) || v < 0) throw new Error(`laborBudget: invalid monthly salary ${v}`);
   if (!Number.isFinite(welfarePct) || welfarePct < 0 || welfarePct > 100) throw new Error(`laborBudget: invalid welfarePct ${welfarePct}`);
   if (!Number.isFinite(laborSharePct) || laborSharePct <= 0 || laborSharePct > 100) {
     throw new Error(`laborBudget: invalid laborSharePct ${laborSharePct}`);
   }
-  const welfare = Math.round((baseSalary * welfarePct) / 100);
+  const byMonth: LaborMonth[] = salaryByMonth.map((salary) => {
+    const welfare = Math.round((salary * welfarePct) / 100);
+    return { salary, welfare, laborWithWelfare: salary + welfare };
+  });
+  const baseSalary = byMonth.reduce((s, m) => s + m.salary, 0);
+  const welfare = byMonth.reduce((s, m) => s + m.welfare, 0);
   const laborWithWelfare = baseSalary + welfare;
   const total = Math.round((laborWithWelfare * 100) / laborSharePct);
 
@@ -141,5 +156,6 @@ export function laborBudget(input: {
     baseSalary,
     welfare,
     laborWithWelfare,
+    byMonth,
   };
 }

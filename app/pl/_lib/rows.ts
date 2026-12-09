@@ -7,7 +7,7 @@ import { diff, planResult, type BudgetBasisResult, type PlPlanSnapshot, type PlR
 /** 予算の行の「中身」。期の予算の出し方（design.md §4-8 の仮説）で変わる。 */
 export function budgetNote(basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">): string {
   if (basis.kind === "ratio") return "担当会社の売上予算 × 一般比率の合計";
-  if (basis.missingSalary) return "今の人件費から出す期だが、給与の合計が未登録（0 で表示）";
+  if (basis.missingSalary) return "今の人件費から出す期だが、メンバーの報酬が未登録（0 で表示）";
   return `今の人件費（法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
 }
 

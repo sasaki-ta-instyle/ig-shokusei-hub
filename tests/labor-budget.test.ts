@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { computeShokuseiPl, laborBudget, monthlyBudget, periodMonths, shokuseiBudget, type ShokuseiPlInput, type WorkLogIn } from "@/lib/pl";
+import { monthlyPayroll, type PayrollMemberIn } from "@/lib/pl/payroll";
 
 const MAN = 10_000;
 const PR = 2;
@@ -16,7 +17,7 @@ function input(over: Partial<ShokuseiPlInput> = {}): ShokuseiPlInput {
   return {
     shokuseiId: PR,
     hourlyRate: 5000,
-    basis: { kind: "labor", baseSalary: 1_920 * MAN, welfarePct: 15, laborSharePct: 50 },
+    basis: { kind: "labor", salaryByMonth: [320, 320, 320, 320, 320, 320].map((v) => v * MAN), welfarePct: 15, laborSharePct: 50 },
     // 一般比率の予算 = 8 億 × 6% = 4,800 万（§4-8 の表の PR の一般比率の予算）
     companies: [
       { id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN },
@@ -74,7 +75,7 @@ describe("laborBudget（予算 = 人件費（法定福利費込み）÷ 人件�
   });
 
   it("給与の合計が未登録なら null（勝手に 0 や比率の予算にしない）", () => {
-    const i = input({ basis: { kind: "labor", baseSalary: null, welfarePct: 15, laborSharePct: 50 } });
+    const i = input({ basis: { kind: "labor", salaryByMonth: null, welfarePct: 15, laborSharePct: 50 } });
     expect(laborBudget({ basis: i.basis, ratioBudget: shokuseiBudget(i), logs: [], shokuseiId: PR })).toBeNull();
   });
 
@@ -100,7 +101,7 @@ describe("computeShokuseiPl の予算の出し方", () => {
   });
 
   it("ratio の期は一般比率の予算を使い、給与があれば人件費から出した額も比べる数字として出す", () => {
-    const r = computeShokuseiPl(input({ basis: { kind: "ratio", baseSalary: 1_920 * MAN, welfarePct: 15, laborSharePct: 50 } }));
+    const r = computeShokuseiPl(input({ basis: { kind: "ratio", salaryByMonth: [320, 320, 320, 320, 320, 320].map((v) => v * MAN), welfarePct: 15, laborSharePct: 50 } }));
     expect(r.actual.budget).toBe(4_800 * MAN);
     expect(r.basis.labor!.total).toBe(4_416 * MAN);
   });
@@ -108,7 +109,7 @@ describe("computeShokuseiPl の予算の出し方", () => {
   it("labor の期で給与の合計が未登録なら予算 0・missingSalary（媒体費の預かり分はそのまま）", () => {
     const r = computeShokuseiPl(
       input({
-        basis: { kind: "labor", baseSalary: null, welfarePct: 15, laborSharePct: 50 },
+        basis: { kind: "labor", salaryByMonth: null, welfarePct: 15, laborSharePct: 50 },
         ratios: [{ businessType: "cosme", ratioPct: 6, mediaPct: 1 }],
       }),
     );
@@ -117,10 +118,75 @@ describe("computeShokuseiPl の予算の出し方", () => {
     expect(r.media.budget).toBe(800 * MAN);
   });
 
-  it("labor の期の月別の予算は 6 か月に均等に割り、合計は期の予算と一致する", () => {
+  it("labor の期の月別の予算は毎月の人件費の比で割り、毎月同じ給与なら均等。合計は期の予算と一致する", () => {
     const months = periodMonths("2026-10-01", "2027-03-31");
     const m = monthlyBudget(input(), months);
     expect(m).toEqual(Array(6).fill(736 * MAN));
     expect(m.reduce((s, v) => s + v, 0)).toBe(4_416 * MAN);
+  });
+
+  it("月ごとの人件費が違えば（入社・昇給の月から）その比で割る", () => {
+    const months = periodMonths("2026-10-01", "2027-03-31");
+    const salaryByMonth = [300, 300, 300, 400, 400, 400].map((v) => v * MAN);
+    const i = input({ basis: { kind: "labor", salaryByMonth, welfarePct: 15, laborSharePct: 50 } });
+    const r = computeShokuseiPl(i);
+    // 給与 2,100 万 → 込み 2,415 万 → 予算 4,830 万
+    expect(r.basis.labor!.byMonth.map((m) => m.laborWithWelfare)).toEqual([345, 345, 345, 460, 460, 460].map((v) => v * MAN));
+    expect(r.actual.budget).toBe(4_830 * MAN);
+    expect(monthlyBudget(i, months)).toEqual([690, 690, 690, 920, 920, 920].map((v) => v * MAN));
+  });
+
+  it("予算が人件費（法定福利費込み）を下回れば、その額を shortOfLabor に出す（数字は変えない）", () => {
+    const low = computeShokuseiPl(
+      input({ basis: { kind: "ratio", salaryByMonth: Array(6).fill(1_000 * MAN), welfarePct: 15, laborSharePct: 50 } }),
+    );
+    // 一般比率の予算 4,800 万 < 人件費（込み）6,900 万
+    expect(low.actual.budget).toBe(4_800 * MAN);
+    expect(low.basis.shortOfLabor).toBe(2_100 * MAN);
+    expect(computeShokuseiPl(input()).basis.shortOfLabor).toBe(0);
+    expect(computeShokuseiPl(input({ basis: { kind: "ratio", salaryByMonth: null, welfarePct: 15, laborSharePct: 50 } })).basis.shortOfLabor).toBeNull();
+  });
+});
+
+describe("monthlyPayroll（職制の給与の月別をメンバーの報酬から出す）", () => {
+  const months = periodMonths("2026-10-01", "2027-03-31");
+  const member = (over: Partial<PayrollMemberIn>): PayrollMemberIn => ({
+    id: 1,
+    primaryShokuseiId: PR,
+    hireDate: null,
+    archivedOn: null,
+    compensation: [],
+    ...over,
+  });
+
+  it("主な職制の人だけを数え、兼務・代理の人（主な職制が別）は数えない。月末時点の報酬を使う", () => {
+    const r = monthlyPayroll({
+      shokuseiId: PR,
+      months,
+      members: [
+        member({ id: 1, compensation: [{ effectiveOn: "2026-04-01", monthlySalary: 300_000 }, { effectiveOn: "2027-01-15", monthlySalary: 330_000 }] }),
+        member({ id: 2, primaryShokuseiId: 99, compensation: [{ effectiveOn: "2026-04-01", monthlySalary: 500_000 }] }),
+        member({ id: 3, hireDate: "2026-12-10", compensation: [{ effectiveOn: "2026-12-10", monthlySalary: 250_000 }] }),
+      ],
+    });
+    expect(r!.map((m) => m.salary)).toEqual([300_000, 300_000, 550_000, 580_000, 580_000, 580_000]);
+    expect(r!.map((m) => m.headcount)).toEqual([1, 1, 2, 2, 2, 2]);
+  });
+
+  it("アーカイブした月の次の月からは数えない。報酬の無い人（グレード I など）は 0", () => {
+    const r = monthlyPayroll({
+      shokuseiId: PR,
+      months,
+      members: [
+        member({ id: 1, archivedOn: "2026-11-20", compensation: [{ effectiveOn: "2026-04-01", monthlySalary: 400_000 }] }),
+        member({ id: 2 }),
+      ],
+    });
+    expect(r!.map((m) => m.salary)).toEqual([400_000, 400_000, 0, 0, 0, 0]);
+  });
+
+  it("報酬の付いた人が 1 人もいなければ null（未登録。勝手に 0 にしない）", () => {
+    expect(monthlyPayroll({ shokuseiId: PR, months, members: [member({})] })).toBeNull();
+    expect(monthlyPayroll({ shokuseiId: PR, months, members: [] })).toBeNull();
   });
 });

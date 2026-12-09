@@ -15,6 +15,7 @@ import { laborCost, logHours } from "./labor";
 import { PERIOD_MONTHS } from "./budget";
 import { monthlyActual, sumPl } from "./monthly";
 import { halfOf, periodMonths, shiftMonth } from "./months";
+import { monthlyPayroll } from "./payroll";
 import { parsePlanSnapshot } from "./plan";
 import { computeShokuseiPl, pl, type CompanyPl, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 import type { CompanyIn, TaskIn } from "./types";
@@ -53,15 +54,60 @@ export async function getHourlyRate(shokuseiId: number, periodId: number): Promi
   return (await getRateRow(shokuseiId, periodId)).hourlyRate;
 }
 
-/** 職制×期の単価の行（社内時間単価と給与の合計）。未登録なら投げる。 */
-async function getRateRow(shokuseiId: number, periodId: number): Promise<{ hourlyRate: number; baseSalary: number | null }> {
+/** 職制×期の社内時間単価の行。未登録なら投げる。 */
+async function getRateRow(shokuseiId: number, periodId: number): Promise<{ hourlyRate: number }> {
   const [r] = await db
-    .select({ hourlyRate: schema.shokuseiRates.hourlyRate, baseSalary: schema.shokuseiRates.baseSalary })
+    .select({ hourlyRate: schema.shokuseiRates.hourlyRate })
     .from(schema.shokuseiRates)
     .where(and(eq(schema.shokuseiRates.shokuseiId, shokuseiId), eq(schema.shokuseiRates.periodId, periodId)))
     .limit(1);
   if (!r) throw new Error(`社内時間単価が未登録です（shokusei=${shokuseiId}, period=${periodId}）`);
   return r;
+}
+
+/**
+ * 期の 6 か月それぞれの職制の給与の合計（主な職制がこの職制のメンバーの報酬から。lib/pl/payroll.ts）。
+ * 報酬の付いた人がいなければ null。アーカイブした人もアーカイブした月までは数える。
+ */
+export async function loadSalaryByMonth(shokuseiId: number, period: { startDate: string; endDate: string }): Promise<number[] | null> {
+  const members = await db
+    .select({
+      id: schema.members.id,
+      primaryShokuseiId: schema.members.primaryShokuseiId,
+      hireDate: schema.members.hireDate,
+      archivedAt: schema.members.archivedAt,
+    })
+    .from(schema.members)
+    .where(eq(schema.members.primaryShokuseiId, shokuseiId));
+  if (members.length === 0) return null;
+  const comps = await db
+    .select({
+      memberId: schema.compensationRecords.memberId,
+      effectiveOn: schema.compensationRecords.effectiveOn,
+      monthlySalary: schema.compensationRecords.monthlySalary,
+    })
+    .from(schema.compensationRecords)
+    .where(
+      and(
+        inArray(
+          schema.compensationRecords.memberId,
+          members.map((m) => m.id),
+        ),
+        lte(schema.compensationRecords.effectiveOn, period.endDate),
+      ),
+    );
+  const payroll = monthlyPayroll({
+    shokuseiId,
+    months: periodMonths(period.startDate, period.endDate),
+    members: members.map((m) => ({
+      id: m.id,
+      primaryShokuseiId: m.primaryShokuseiId,
+      hireDate: m.hireDate,
+      archivedOn: m.archivedAt ? todayIso(m.archivedAt) : null,
+      compensation: comps.filter((c) => c.memberId === m.id),
+    })),
+  });
+  return payroll ? payroll.map((p) => p.salary) : null;
 }
 
 /** 期の会社一覧（売上予算付き。未登録は 0）。 */
@@ -95,8 +141,9 @@ export async function loadShokuseiPlInput(
   const period = await getPeriod(periodId);
   const today = options.today ?? todayIso();
 
-  const [rate, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
+  const [rate, salaryByMonth, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
     getRateRow(shokuseiId, periodId),
+    loadSalaryByMonth(shokuseiId, period),
     loadCompanies(periodId),
     db
       .select()
@@ -159,7 +206,7 @@ export async function loadShokuseiPlInput(
     hourlyRate: rate.hourlyRate,
     basis: {
       kind: period.budgetBasis,
-      baseSalary: rate.baseSalary,
+      salaryByMonth,
       welfarePct: Number(period.welfarePct),
       laborSharePct: Number(period.laborSharePct),
     },

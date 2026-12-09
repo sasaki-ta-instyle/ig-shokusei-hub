@@ -196,7 +196,12 @@ export default async function PlPage({
         </div>
         {basis.missingSalary ? (
           <p className="notice notice-error mb-3">
-            この期は予算を今の人件費から出す設定ですが、この職制の給与の合計が未登録です（予算は 0 で表示）。管理 → 職制と単価で入れてください。
+            この期は予算を今の人件費から出す設定ですが、この職制のメンバー（主な職制がこの職制の人）に報酬が 1 件も登録されていません（予算は 0 で表示）。人のページか メンバー台帳の CSV で月収を入れてください。
+          </p>
+        ) : null}
+        {basis.shortOfLabor ? (
+          <p className="notice notice-error mb-3">
+            予算が人件費（法定福利費込み）を {man(basis.shortOfLabor)} 下回っています。予算は最低でも人件費を持つ必要があります。
           </p>
         ) : null}
         <div className="grid grid-cols-3 gap-3">
@@ -208,14 +213,14 @@ export default async function PlPage({
                 ? [
                     ...(showSalary
                       ? ([
-                          ["給与の合計", basis.labor.baseSalary],
+                          ["給与の合計（メンバーの月収から自動・6 か月）", basis.labor.baseSalary],
                           [`法定福利費（${basis.welfarePct}%）`, basis.labor.welfare],
                         ] as [string, number][])
                       : []),
                     ["人件費（法定福利費込み）", basis.labor.laborWithWelfare],
                     [`÷ 人件費の割合 ${basis.laborSharePct}%`, null],
                   ]
-                : [["給与の合計が未登録", null]]
+                : [["メンバーの報酬が未登録", null]]
             }
             emphasis={basis.kind === "labor"}
           />
@@ -231,7 +236,7 @@ export default async function PlPage({
             lines={[
               [
                 basis.gapToRatio === null
-                  ? "給与の合計が入ると出ます"
+                  ? "メンバーの報酬が入ると出ます"
                   : basis.gapToRatio > 0
                     ? "理想より人が多め。採用を控えるか、外に出せる仕事を増やして寄せる"
                     : "理想より人が少なめ。採用か社内外注で寄せる",

@@ -56,7 +56,7 @@ export type MediaFrame = {
 export type ShokuseiPlInput = {
   shokuseiId: number;
   hourlyRate: number;
-  /** 予算の出し方（期の設定と、この職制の給与の合計）。 */
+  /** 予算の出し方（期の設定と、この職制の月ごとの給与の合計）。 */
   basis: BudgetBasisIn;
   companies: readonly CompanyIn[];
   ratios: readonly RatioIn[];
@@ -83,10 +83,12 @@ export type BudgetBasisResult = {
   labor: LaborBudget | null;
   welfarePct: number;
   laborSharePct: number;
-  /** labor で出す期なのに、給与の合計が未登録（予算は 0 になっている）。 */
+  /** labor で出す期なのに、メンバーの報酬が未登録（予算は 0 になっている）。 */
   missingSalary: boolean;
   /** 今の人件費から出した予算 − 一般比率の予算（理想とのずれ。半期ごとに寄せていく）。labor が null なら null。 */
   gapToRatio: number | null;
+  /** 使っている予算が人件費（法定福利費込み）を下回っている額（下回っていなければ 0、給与が未登録なら null）。予算は最低でも人件費を持つ。 */
+  shortOfLabor: number | null;
 };
 
 /**
@@ -111,6 +113,7 @@ export function selectBudget(input: ShokuseiPlInput): { budget: ShokuseiBudget; 
       laborSharePct: input.basis.laborSharePct,
       missingSalary,
       gapToRatio: labor ? labor.total - ratio.total : null,
+      shortOfLabor: labor ? Math.max(0, labor.laborWithWelfare - budget.total) : null,
     },
   };
 }
