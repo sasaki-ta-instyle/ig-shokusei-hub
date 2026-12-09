@@ -173,9 +173,20 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                     {compensation.map((c) => (
                       <tr key={c.id}>
                         <Td className="tabular-nums whitespace-nowrap">{formatDate(c.effectiveOn, { withYear: true })}</Td>
-                        <Td num>{formatYen(c.monthlySalary)}</Td>
-                        <Td num>{formatYen(c.annualSalary)}</Td>
-                        <Td num>{c.lastBonus !== null ? formatYen(c.lastBonus) : "-"}</Td>
+                        {/* その日にグレード I（報酬を明かさない）だった行は、上のカードと同じく一律「-」 */}
+                        {isPayUndisclosed(currentGrade(changes, c.effectiveOn)) ? (
+                          <>
+                            <Td num>-</Td>
+                            <Td num>-</Td>
+                            <Td num>-</Td>
+                          </>
+                        ) : (
+                          <>
+                            <Td num>{formatYen(c.monthlySalary)}</Td>
+                            <Td num>{formatYen(c.annualSalary)}</Td>
+                            <Td num>{c.lastBonus !== null ? formatYen(c.lastBonus) : "-"}</Td>
+                          </>
+                        )}
                         {access.edit ? (
                           <Td>
                             <ActionForm action={deleteCompensation} submitLabel="消す" submitVariant="secondary" confirmMessage="この報酬の行を消します。よろしいですか？">
@@ -194,21 +205,31 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
 
           {access.edit ? (
             <details className="mt-6 rounded-[var(--r)] bg-surface p-4">
-              <summary className="cursor-pointer font-semibold">入力する（管理者）</summary>
+              <summary className="cursor-pointer font-semibold">入力・訂正する（管理者）</summary>
               <div className="mt-4 flex flex-col gap-6">
-                <ActionForm action={saveProfile} submitLabel="プロフィールを保存" className="flex-wrap items-end">
-                  <input type="hidden" name="memberId" value={memberId} />
-                  <Input label="入社日" name="hireDate" type="date" defaultValue={basic.hireDate ?? ""} />
-                  <Input label="生年月日" name="birthDate" type="date" defaultValue={personal?.birthDate ?? ""} />
-                  <Input label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={personal?.mbti ?? ""} />
-                  <span className="text-xs text-muted">空にした項目は消えます</span>
-                </ActionForm>
-                <GradeChangeForm memberId={memberId} today={today} currentGrade={grade} />
-                <CompensationForm memberId={memberId} today={today} currentGrade={grade} />
-                <MetricValueForm
-                  memberId={memberId}
-                  metrics={metrics.metrics.map((m) => ({ id: m.id, label: m.label, unit: m.unit, granularity: m.granularity, currentKey: periodKeyOf(m.granularity, today) }))}
-                />
+                <EditBlock title="プロフィール" how="今の値を書き換えます。空にした項目は消えます">
+                  <ActionForm action={saveProfile} submitLabel="プロフィールを保存" className="flex-wrap items-end">
+                    <input type="hidden" name="memberId" value={memberId} />
+                    <Input id="profile-hireDate" label="入社日" name="hireDate" type="date" defaultValue={basic.hireDate ?? ""} />
+                    <Input id="profile-birthDate" label="生年月日" name="birthDate" type="date" defaultValue={personal?.birthDate ?? ""} />
+                    <Input id="profile-mbti" label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={personal?.mbti ?? ""} />
+                  </ActionForm>
+                  <p className="mt-2 text-xs text-muted">
+                    名前・職制・役割・上長・三人組は <Link href="/admin?tab=members">管理 → メンバー</Link> で直します
+                  </p>
+                </EditBlock>
+                <EditBlock title="グレード" how="適用日ごとに履歴へ足します。間違えた行は上の「グレードの履歴」で消してから入れ直します">
+                  <GradeChangeForm memberId={memberId} today={today} currentGrade={grade} />
+                </EditBlock>
+                <EditBlock title="報酬" how="適用日ごとに履歴へ足します。間違えた行は上の「報酬の履歴」で消してから入れ直します">
+                  <CompensationForm memberId={memberId} today={today} currentGrade={grade} />
+                </EditBlock>
+                <EditBlock title="指標" how="同じ指標・同じ期間の値は上書きします">
+                  <MetricValueForm
+                    memberId={memberId}
+                    metrics={metrics.metrics.map((m) => ({ id: m.id, label: m.label, unit: m.unit, granularity: m.granularity, currentKey: periodKeyOf(m.granularity, today) }))}
+                  />
+                </EditBlock>
               </div>
             </details>
           ) : null}
@@ -382,6 +403,19 @@ function TrioSection({ memberId, members, handles }: { memberId: number; members
         })}
       </div>
     </section>
+  );
+}
+
+/** 入力パネルの 1 まとまり：何を入れるか（見出し）と、保存したら何が起きるか（how）を先に見せる。 */
+function EditBlock({ title, how, children }: { title: string; how: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-baseline gap-3">
+        <h4 className="text-sm font-semibold">{title}</h4>
+        <span className="text-xs text-muted">{how}</span>
+      </div>
+      {children}
+    </div>
   );
 }
 
