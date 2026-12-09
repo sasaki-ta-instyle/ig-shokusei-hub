@@ -72,7 +72,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     <>
       <PageHeader
         eyebrow={self ? "HOME" : "MEMBER"}
-        title={self ? `${basic.name}さんのホーム` : `${basic.name}さん`}
+        title={self ? `${basic.name}のホーム` : basic.name}
         actions={self && access.detail ? <Badge tone="muted">報酬・指標は本人と上長ラインだけに見えています</Badge> : null}
       />
 
