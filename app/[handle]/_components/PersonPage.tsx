@@ -61,9 +61,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const grade = currentGrade(changes, today);
   const lastChange = access.detail ? lastPromotionOrDemotion(changes, today) : null;
   const comp = compensation ? currentCompensation(compensation, today) : null;
-  // グレード I は月収・年収を明かさず、ボーナスも出ない：空は「未登録」ではなく「-」
+  // グレード I は月収・年収を明かさず、ボーナスも出ない：記録の有無にかかわらず一律「-」
   const payUndisclosed = isPayUndisclosed(grade);
-  const noPay = payUndisclosed ? "-" : "未登録";
   const t = tenure(basic.hireDate, today);
   const age = personal ? ageOn(personal.birthDate, today) : null;
   const currentHalf = periodKeyOf("half", today);
@@ -111,8 +110,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           <h3 className="mb-3">タレント</h3>
           {access.detail ? (
             <div className="mb-6 grid grid-cols-4 gap-3">
-              <Fact label="月収" value={comp ? formatYen(comp.monthlySalary) : noPay} sub={comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
-              <Fact label="年収" value={comp ? formatYen(comp.annualSalary) : noPay} sub={comp?.note ?? undefined} />
+              <Fact label="月収" value={payUndisclosed ? "-" : comp ? formatYen(comp.monthlySalary) : "未登録"} sub={!payUndisclosed && comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
+              <Fact label="年収" value={payUndisclosed ? "-" : comp ? formatYen(comp.annualSalary) : "未登録"} sub={payUndisclosed ? undefined : (comp?.note ?? undefined)} />
               <Fact label="前回ボーナス" value={payUndisclosed ? "-" : comp ? (comp.lastBonus !== null ? formatYen(comp.lastBonus) : "-") : "未登録"} />
             </div>
           ) : null}
