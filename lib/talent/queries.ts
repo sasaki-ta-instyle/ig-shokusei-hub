@@ -3,7 +3,7 @@
  * ここには「見てよい人だけが呼ぶ」関数と、誰が見てもよい基本情報の関数を分けて置く。
  */
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { TalentVisibility } from "@/db/schema";
 import { handleOf, isHandleShape, isReservedHandle } from "./handle";
@@ -117,6 +117,45 @@ export async function loadPeople() {
     .leftJoin(schema.shokusei, eq(schema.shokusei.id, schema.members.primaryShokuseiId))
     .where(isNull(schema.members.archivedAt))
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
+}
+
+/**
+ * 職制の所属メンバー（職制 DB の「メンバー」タブ）。主な職制がこの職制の人を先に、兼務の人を後に並べる。
+ * 出すのは全員が見てよい基本情報だけ（名前・役割・上長・入社日。グレードは呼ぶ側が loadGradeChanges で足す）。
+ */
+export async function loadShokuseiMembers(shokuseiId: number) {
+  const extra = await db
+    .select({ memberId: schema.memberShokusei.memberId })
+    .from(schema.memberShokusei)
+    .where(eq(schema.memberShokusei.shokuseiId, shokuseiId));
+  const extraIds = extra.map((e) => e.memberId);
+  const rows = await db
+    .select({
+      id: schema.members.id,
+      name: schema.members.name,
+      role: schema.members.role,
+      hireDate: schema.members.hireDate,
+      primaryShokuseiId: schema.members.primaryShokuseiId,
+      leadMemberId: schema.members.leadMemberId,
+    })
+    .from(schema.members)
+    .where(
+      and(
+        isNull(schema.members.archivedAt),
+        extraIds.length > 0
+          ? or(eq(schema.members.primaryShokuseiId, shokuseiId), inArray(schema.members.id, extraIds))
+          : eq(schema.members.primaryShokuseiId, shokuseiId),
+      ),
+    )
+    .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
+  const leadIds = [...new Set(rows.map((r) => r.leadMemberId).filter((id): id is number => id !== null))];
+  const leads = leadIds.length > 0 ? await db.select({ id: schema.members.id, name: schema.members.name }).from(schema.members).where(inArray(schema.members.id, leadIds)) : [];
+  const withKind = rows.map((r) => ({
+    ...r,
+    kind: r.primaryShokuseiId === shokuseiId ? ("primary" as const) : ("extra" as const),
+    leadName: leads.find((l) => l.id === r.leadMemberId)?.name ?? null,
+  }));
+  return [...withKind.filter((r) => r.kind === "primary"), ...withKind.filter((r) => r.kind === "extra")];
 }
 
 // ─── 詳細（detail のときだけ呼ぶ） ───────────────────────────────────

@@ -1,5 +1,6 @@
 /**
- * 職制 DB（spec §5 /db/[code]）。タブ：表／ボード／ガント／カレンダー／受けたオーダー（?tab=）。
+ * 職制 DB（spec §5 /db/[code]）。タブ：表／ボード／ガント／カレンダー／受けたオーダー／メンバー（?tab=）。
+ * メンバーは所属（主な職制 → 兼務の順）。全員が見てよい基本情報だけ（/people と同じ範囲）。
  * 絞り込み：ステータス（既定はアーカイブ以外）・会社・メンバー（URL に保持）。
  * 一覧に出すのは can(actor, "project.view") が true のものだけ（非公開を漏らさない）。新規作成は project.create の人だけ。
  * 表の見出しで並べ替えられる。並びは人ごとに覚え（lib/user-sort.ts）、同じ並びをボード・ガントにも使う。
@@ -11,7 +12,10 @@ import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
-import { Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td } from "@/components/ui";
+import { Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td, Th } from "@/components/ui";
+import { currentGrade } from "@/lib/talent/history";
+import { loadGradeChanges, loadPageHandles, loadShokuseiMembers } from "@/lib/talent/queries";
+import type { MemberRole } from "@/db/schema";
 import { setUserSort } from "@/lib/actions/user-sort";
 import { getUserSort } from "@/lib/user-sort";
 import { sortRows, type SortSpec } from "@/lib/table-sort";
@@ -36,6 +40,7 @@ const TABS = [
   { key: "gantt", label: "ガント" },
   { key: "calendar", label: "カレンダー" },
   { key: "orders", label: "受けたオーダー" },
+  { key: "members", label: "メンバー" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 const TAB_KEYS: ReadonlySet<string> = new Set(TABS.map((t) => t.key));
@@ -82,7 +87,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
   const memberName = (id: number | null) => masters.members.find((m) => m.id === id)?.name ?? null;
   const projectSort = await getUserSort("dbProjects", actor.id);
   const projects =
-    tab === "orders"
+    tab === "orders" || tab === "members"
       ? []
       : sortRows(
           await loadVisibleProjects(actor, filter),
@@ -124,7 +129,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
         />
         <div className="flex flex-col gap-4">
           <Tabs ariaLabel="表示の切り替え" active={tab} items={TABS.map((t) => ({ key: t.key, label: t.label, href: keep({ tab: t.key }) }))} />
-          {tab !== "orders" ? (
+          {tab !== "orders" && tab !== "members" ? (
             <Filters
               fields={[
                 {
@@ -230,6 +235,52 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
       ) : null}
 
       {tab === "orders" ? <OrdersTab actor={actor} shokuseiId={s.id} masters={masters} /> : null}
+
+      {tab === "members" ? <MembersTab shokuseiId={s.id} today={today} /> : null}
+    </div>
+  );
+}
+
+const ROLE_LABEL: Record<MemberRole, string> = { chief: "職制長", lead: "上長", member: "メンバー" };
+
+async function MembersTab({ shokuseiId, today }: { shokuseiId: number; today: string }) {
+  const [members, handles] = await Promise.all([loadShokuseiMembers(shokuseiId), loadPageHandles()]);
+  if (members.length === 0) {
+    return <EmptyState title="所属メンバーがいません" description="管理 → メンバー で主な職制か兼務にこの職制を入れると並びます。" />;
+  }
+  const changes = await loadGradeChanges(members.map((m) => m.id));
+  const primaryCount = members.filter((m) => m.kind === "primary").length;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted">
+        {members.length} 人（主な職制 {primaryCount} 人・兼務 {members.length - primaryCount} 人）。人件費は主な職制の人だけで数えます。
+      </p>
+      <Table
+        head={
+          <tr>
+            <Th>名前</Th>
+            <Th>所属</Th>
+            <Th>役割</Th>
+            <Th>上長</Th>
+            <Th>グレード</Th>
+            <Th>入社日</Th>
+          </tr>
+        }
+      >
+        {members.map((m) => {
+          const handle = handles.get(m.id);
+          return (
+            <tr key={m.id}>
+              <Td className="font-medium">{handle ? <Link href={`/${handle}`}>{m.name}</Link> : m.name}</Td>
+              <Td>{m.kind === "primary" ? "主な職制" : "兼務"}</Td>
+              <Td>{ROLE_LABEL[m.role]}</Td>
+              <Td>{m.leadName ?? "—"}</Td>
+              <Td>{currentGrade(changes.filter((c) => c.memberId === m.id), today) ?? "—"}</Td>
+              <Td className="tabular-nums">{formatDate(m.hireDate, { withYear: true })}</Td>
+            </tr>
+          );
+        })}
+      </Table>
     </div>
   );
 }
