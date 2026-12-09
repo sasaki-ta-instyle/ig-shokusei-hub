@@ -17,6 +17,7 @@ export type MemberRow = {
   isAdmin: boolean;
   primaryShokuseiId: number | null;
   leadMemberId: number | null;
+  inTrio: boolean;
   sortOrder: number;
   archived: boolean;
   extraShokuseiIds: number[];
@@ -135,6 +136,13 @@ function MemberForm({
         <Select label="上長（三人組の長）" name="leadMemberId" defaultValue={member?.leadMemberId ?? ""} placeholder="なし" options={leadOptions} />
         <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={member?.sortOrder ?? (members.length + 1) * 10} required />
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="inTrio" defaultChecked={member?.inTrio ?? true} className="mt-1" />
+        <span>
+          上長の三人組に入れる
+          <span className="block text-xs text-muted">外すと上長はそのまま（ログの承認・見られる範囲は変わらない）で、三人組の欄にだけ出なくなる</span>
+        </span>
+      </label>
       <fieldset>
         <legend className="field-label">兼務している職制</legend>
         <div className="grid grid-cols-3 gap-2">

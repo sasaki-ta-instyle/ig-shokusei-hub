@@ -211,8 +211,13 @@ export const members = pgTable(
   /** 管理者（マスタ編集・全職制の閲覧）。管理者の人は「管理者として見る ⇄ 役割で見る」を切り替えられる（lib/session.ts）。 */
   isAdmin: boolean("is_admin").notNull().default(false),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
-  /** 三人組の長（上長）。 */
+  /** 上長（ログの承認・台帳とタレントを見る上長ライン。三人組の長もこの人）。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),
+  /**
+   * 上長の三人組に入っているか。上長がいても三人組には入らない人（上長ラインだけの人）は false。
+   * 三人組の見え方（lib/talent/trio.ts）だけに効き、上長ライン（承認・見られる範囲）は lead_member_id のまま。
+   */
+  inTrio: boolean("in_trio").notNull().default(true),
   passwordHash: text("password_hash").notNull(),
   /** 予定を Google カレンダー等に出す iCal フィードの秘密トークン（/api/calendar/feed/<token>）。null = 未発行。 */
   calendarFeedToken: text("calendar_feed_token").unique(),

@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN "in_trio" boolean DEFAULT true NOT NULL;

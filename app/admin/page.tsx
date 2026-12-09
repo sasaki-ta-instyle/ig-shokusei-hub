@@ -134,6 +134,7 @@ async function MembersTabLoader({ readOnly }: { readOnly: boolean }) {
         isAdmin: m.isAdmin,
         primaryShokuseiId: m.primaryShokuseiId,
         leadMemberId: m.leadMemberId,
+        inTrio: m.inTrio,
         sortOrder: m.sortOrder,
         archived: m.archivedAt !== null,
         extraShokuseiIds: m.extraShokuseiIds,

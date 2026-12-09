@@ -53,6 +53,7 @@ export async function loadTrioMembers() {
       id: schema.members.id,
       name: schema.members.name,
       leadMemberId: schema.members.leadMemberId,
+      inTrio: schema.members.inTrio,
       primaryShokuseiName: schema.shokusei.name,
     })
     .from(schema.members)
