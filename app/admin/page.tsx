@@ -5,10 +5,12 @@
  * タブ・期は URL（?tab= / ?period=）に持つ。
  */
 import { asc } from "drizzle-orm";
+import { DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
 import { Badge, PageHeader, Tabs } from "@/components/ui";
 import { assertCan, can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
+import { withBasePath } from "@/lib/base-path";
 import { AssignmentsTab } from "./tabs/AssignmentsTab";
 import { CompaniesTab } from "./tabs/CompaniesTab";
 import { MembersTab } from "./tabs/MembersTab";
@@ -85,6 +87,18 @@ export default async function AdminPage({
           />
         ) : null}
       </div>
+
+      {readOnly ? null : (
+        <div className="mb-6 flex flex-wrap items-center gap-4">
+          <a href={withBasePath("/admin/export")} className="btn btn-secondary btn-sm" download>
+            <DownloadSimple size={16} />
+            全データを CSV で書き出す（zip）
+          </a>
+          <p className="text-sm text-muted">
+            表ごとの CSV を zip でまとめます。期末の記録や中身の確認に使います。パスワードなどは入りません。
+          </p>
+        </div>
+      )}
 
       {tab === "periods" ? <PeriodsTabLoader readOnly={readOnly} /> : null}
       {PERIOD_TABS.has(tab) && !period ? (
