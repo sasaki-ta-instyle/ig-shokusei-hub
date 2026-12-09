@@ -356,23 +356,22 @@ function TrioSection({ memberId, members, handles }: { memberId: number; members
       <div className="flex flex-col gap-3">
         {groups.map((g) => {
           const leader = byId.get(g.leaderId)!;
-          const people = [g.leaderId, ...g.memberIds].map((id) => byId.get(id)!);
+          const size = 1 + g.memberIds.length;
+          // 本人は並べない（組の人数は本人を含めて数える）
+          const people = [g.leaderId, ...g.memberIds].filter((id) => id !== memberId).map((id) => byId.get(id)!);
           return (
             <div key={g.leaderId} className="rounded-[var(--r)] bg-surface px-4 py-3">
               <div className="mb-2 text-xs text-muted">
-                上長 {leader.name} の組（{people.length} 人）
+                {g.leaderId === memberId ? "上長として持っている組" : `上長 ${leader.name} の組`}（{size} 人）
               </div>
               <ul className="flex flex-wrap gap-2">
                 {people.map((p) => {
                   const handle = handles.get(p.id);
-                  const isSelf = p.id === memberId;
                   return (
-                    <li key={p.id} className={`rounded-[var(--r-sm)] px-3 py-2 ${isSelf ? "bg-surface-3" : "bg-surface-2"}`}>
-                      <div className="text-sm font-semibold">
-                        {handle && !isSelf ? <Link href={`/${handle}`}>{p.name}</Link> : p.name}
-                      </div>
+                    <li key={p.id} className="rounded-[var(--r-sm)] bg-surface-2 px-3 py-2">
+                      <div className="text-sm font-semibold">{handle ? <Link href={`/${handle}`}>{p.name}</Link> : p.name}</div>
                       <div className="text-xs text-muted">
-                        {[p.id === g.leaderId ? "上長" : null, isSelf ? "本人" : null, p.primaryShokuseiName].filter(Boolean).join("・")}
+                        {[p.id === g.leaderId ? "上長" : null, p.primaryShokuseiName].filter(Boolean).join("・")}
                       </div>
                     </li>
                   );
