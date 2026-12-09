@@ -4,6 +4,7 @@
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
  */
+import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { ActionForm, Badge, Budoux, Card, EmptyState, Input, PageHeader, Table, Td, Th } from "@/components/ui";
 import { HomeDashboard } from "@/app/_components/HomeDashboard";
@@ -14,6 +15,7 @@ import { formatDate, formatYen } from "@/lib/format";
 import { canEditLeadNote, talentAccess } from "@/lib/talent/access";
 import { ageOn, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
+import { trioGroupsOf } from "@/lib/talent/trio";
 import { MBTI_EXAMPLE } from "@/lib/talent/mbti";
 import {
   comparableValue,
@@ -32,8 +34,10 @@ import {
   loadGradeHistoryDetail,
   loadLeadNotes,
   loadMetricsFor,
+  loadPageHandles,
   loadPersonalDetail,
   loadTalentBasic,
+  loadTrioMembers,
 } from "@/lib/talent/queries";
 import { deleteCompensation, deleteGradeChange, saveProfile } from "../actions";
 import { CompensationForm, GradeChangeForm, LeadNoteEditForm, LeadNoteForm, MetricValueForm } from "./TalentForms";
@@ -47,7 +51,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
 
-  const [basic, changes, personal, gradeHistory, compensation, metrics, notes] = await Promise.all([
+  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles] = await Promise.all([
     loadTalentBasic(memberId),
     loadGradeChanges([memberId]),
     access.detail ? loadPersonalDetail(memberId) : Promise.resolve(null),
@@ -55,6 +59,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     access.detail ? loadCompensation(memberId) : Promise.resolve(null),
     loadMetricsFor(memberId, visibleLevels(access)),
     access.notes ? loadLeadNotes(memberId) : Promise.resolve(null),
+    loadTrioMembers(),
+    loadPageHandles(),
   ]);
   if (!basic) notFound();
 
@@ -103,6 +109,9 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           </>
         ) : null}
       </section>
+
+      {/* 三人組（人数は組による） */}
+      <TrioSection memberId={memberId} members={trioMembers} handles={handles} />
 
       {/* タレント：報酬・指標 */}
       {access.detail || metrics.metrics.length > 0 ? (
@@ -333,6 +342,48 @@ function changeText(unit: TalentUnit, now: HalfSummary, prev: HalfSummary): stri
   if (Math.abs(diff) < 0.005) return `前期と${basis}同じ`;
   const word = now.summed || unit === "count" || unit === "days" || unit === "hours" ? (diff > 0 ? "多い" : "少ない") : diff > 0 ? "高い" : "低い";
   return `前期より${basis} ${formatMetricValue(unit, Math.abs(diff))} ${word}`;
+}
+
+type TrioMember = Awaited<ReturnType<typeof loadTrioMembers>>[number];
+
+function TrioSection({ memberId, members, handles }: { memberId: number; members: TrioMember[]; handles: Map<number, string> }) {
+  const groups = trioGroupsOf(memberId, members);
+  if (groups.length === 0) return null;
+  const byId = new Map(members.map((m) => [m.id, m]));
+  return (
+    <section className="mb-8" aria-label="三人組">
+      <h3 className="mb-3">三人組</h3>
+      <div className="flex flex-col gap-3">
+        {groups.map((g) => {
+          const leader = byId.get(g.leaderId)!;
+          const people = [g.leaderId, ...g.memberIds].map((id) => byId.get(id)!);
+          return (
+            <div key={g.leaderId} className="rounded-[var(--r)] bg-surface px-4 py-3">
+              <div className="mb-2 text-xs text-muted">
+                上長 {leader.name} の組（{people.length} 人）
+              </div>
+              <ul className="flex flex-wrap gap-2">
+                {people.map((p) => {
+                  const handle = handles.get(p.id);
+                  const isSelf = p.id === memberId;
+                  return (
+                    <li key={p.id} className={`rounded-[var(--r-sm)] px-3 py-2 ${isSelf ? "bg-surface-3" : "bg-surface-2"}`}>
+                      <div className="text-sm font-semibold">
+                        {handle && !isSelf ? <Link href={`/${handle}`}>{p.name}</Link> : p.name}
+                      </div>
+                      <div className="text-xs text-muted">
+                        {[p.id === g.leaderId ? "上長" : null, isSelf ? "本人" : null, p.primaryShokuseiName].filter(Boolean).join("・")}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {
