@@ -48,6 +48,21 @@ describe("parseMemberCsv", () => {
     expect(r.ok && r.plans[0]).toMatchObject({ memberId: 1, set: {}, extraShokuseiIds: null, lead: { kind: "keep" }, talent: null, changes: [] });
   });
 
+  it("前回ボーナスは報酬と同じ行で入れ、空ならもらっていない（null）", () => {
+    const r = parseMemberCsv(
+      csv(
+        row({ name: "山田", monthly_salary: "400000", annual_salary: "5600000", last_bonus: "800000", salary_effective_on: "2026-04-01" }),
+        row({ name: "佐々木", monthly_salary: "500000", annual_salary: "6000000", salary_effective_on: "2026-04-01" }),
+      ),
+      ctx,
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.plans[0].talent?.salary).toEqual({ monthly: 400000, annual: 5600000, lastBonus: 800000, effectiveOn: "2026-04-01" });
+    expect(r.plans[1].talent?.salary).toEqual({ monthly: 500000, annual: 6000000, lastBonus: null, effectiveOn: "2026-04-01" });
+    expect(r.plans[1].changes).toEqual(["報酬"]);
+  });
+
   it("「-」で兼務・上長を外す（今あるときだけ変更になる）", () => {
     const c: MemberCsvContext = {
       ...ctx,

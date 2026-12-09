@@ -3,13 +3,15 @@
  * 1 行でも誤りがあれば何も返さず、行番号つきの誤りの一覧を返す（全部入るか、何も入らないか）。
  *
  * 指標    : email,metric_key,period,value,note
- * 基本情報: email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on
+ * 基本情報: email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on
  *           空のセルは「そこは触らない」。grade と grade_effective_on、月収・年収と salary_effective_on は揃えて入れる。
+ *           last_bonus（前回ボーナス）は報酬の行の一部：報酬を入れる行で空なら「もらっていない」（null、画面は「-」）。報酬の無い行には入れられない。
+ *           グレード I（isPayUndisclosed）は月収・年収を明かさないので報酬は空のままでよく、ボーナスは出ないので last_bonus は入れられない。
  */
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
 import { parseCsv } from "@/lib/csv";
 import { isIsoDate } from "@/lib/dates";
-import { isGrade } from "./grades";
+import { isGrade, isPayUndisclosed } from "./grades";
 import { parseMbti } from "./mbti";
 import { isPeriodKey, parseMetricValue } from "./metrics";
 
@@ -18,7 +20,7 @@ export type CsvKind = (typeof CSV_KINDS)[number];
 
 export const CSV_HEADERS: Record<CsvKind, readonly string[]> = {
   metrics: ["email", "metric_key", "period", "value", "note"],
-  basic: ["email", "hire_date", "birth_date", "mbti", "grade", "grade_effective_on", "monthly_salary", "annual_salary", "salary_effective_on"],
+  basic: ["email", "hire_date", "birth_date", "mbti", "grade", "grade_effective_on", "monthly_salary", "annual_salary", "last_bonus", "salary_effective_on"],
 };
 
 export const CSV_KIND_LABEL: Record<CsvKind, string> = { metrics: "指標", basic: "基本情報（入社日・生年月日・MBTI・グレード・報酬）" };
@@ -36,7 +38,8 @@ export type BasicRow = {
   birthDate: string | null;
   mbti: string | null;
   grade: { grade: string; effectiveOn: string } | null;
-  salary: { monthly: number; annual: number; effectiveOn: string } | null;
+  /** lastBonus = 前回ボーナス。null はもらっていない。 */
+  salary: { monthly: number; annual: number; lastBonus: number | null; effectiveOn: string } | null;
 };
 
 export type ImportResult<T> = { ok: true; rows: T[] } | { ok: false; errors: string[] };
@@ -143,6 +146,7 @@ export type TalentCells = {
   gradeOn: string;
   monthly: string;
   annual: string;
+  bonus: string;
   salaryOn: string;
 };
 
@@ -198,16 +202,21 @@ export function parseTalentCells(at: string, who: string, c: TalentCells, seen: 
   const salaryCells = [c.monthly, c.annual, c.salaryOn];
   if (salaryCells.some((x) => x !== "") && salaryCells.some((x) => x === "")) {
     errors.push(`${at}：月収・年収・salary_effective_on は 3 つとも入れるか、3 つとも空にしてください`);
+  } else if (c.monthly === "" && c.bonus !== "") {
+    errors.push(`${at}：前回ボーナスは 月収・年収・salary_effective_on と同じ行に入れてください`);
   } else if (c.monthly !== "") {
     const m = salary(c.monthly);
     const a = salary(c.annual);
+    const b = c.bonus === "" ? null : salary(c.bonus);
     if (m === null) errors.push(`${at}：月収は 0 以上の整数（円）で入れてください`);
     if (a === null) errors.push(`${at}：年収は 0 以上の整数（円）で入れてください`);
+    if (c.bonus !== "" && b === null) errors.push(`${at}：前回ボーナスは 0 以上の整数（円）で入れてください（もらっていなければ空）`);
+    if (c.bonus !== "" && isPayUndisclosed(c.grade)) errors.push(`${at}：グレード ${c.grade} はボーナスが出ないので、前回ボーナスは空にしてください`);
     if (!isIsoDate(c.salaryOn)) errors.push(`${at}：salary_effective_on は 2026-04-01 の形で入れてください`);
     const k = `${who}:${c.salaryOn}`;
     if (seen.salary.has(k)) errors.push(`${at}：同じ人・同じ日の報酬がほかの行にもあります`);
     seen.salary.add(k);
-    if (m !== null && a !== null) sal = { monthly: m, annual: a, effectiveOn: c.salaryOn };
+    if (m !== null && a !== null) sal = { monthly: m, annual: a, lastBonus: b, effectiveOn: c.salaryOn };
   }
   if (errors.length !== before) return null;
   return {
@@ -226,14 +235,14 @@ export function parseBasicCsv(text: string, ctx: ImportContext): ImportResult<Ba
   const errors: string[] = [];
   const rows: BasicRow[] = [];
   const seen = newTalentSeen();
-  for (const [line, [email, hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, salaryOn]] of table.rows) {
+  for (const [line, [email, hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, bonus, salaryOn]] of table.rows) {
     const at = `${line} 行目`;
     const mid = memberId(email);
     if (mid === null) {
       errors.push(`${at}：メール ${email || "（空）"} のメンバーがいません`);
       continue;
     }
-    const cells: TalentCells = { hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, salaryOn };
+    const cells: TalentCells = { hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, bonus, salaryOn };
     if (isTalentEmpty(cells)) {
       errors.push(`${at}：入れる値がありません`);
       continue;

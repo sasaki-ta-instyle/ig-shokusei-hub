@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { ActionForm, Input, Select, Textarea } from "@/components/ui";
 import { formatYen } from "@/lib/format";
-import { GRADES, gradeMonthlySalary } from "@/lib/talent/grades";
+import { GRADES, gradeMonthlySalary, isPayUndisclosed } from "@/lib/talent/grades";
 import { GRANULARITY_LABEL, UNIT_LABEL } from "@/lib/talent/metrics";
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
 import { addCompensation, addGradeChange, addLeadNote, deleteLeadNote, saveMetricValue, updateLeadNote } from "../actions";
@@ -63,6 +63,9 @@ export function CompensationForm({ memberId, today, currentGrade }: { memberId: 
         required
         className="w-40 text-right"
       />
+      {isPayUndisclosed(currentGrade) ? null : (
+        <Input label="前回ボーナス（円・任意）" name="lastBonus" type="number" min={0} step={1} placeholder="なしなら空" className="w-40 text-right" />
+      )}
       <Input label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
       <Input label="メモ（任意）" name="note" className="w-48" />
       <span className="pb-2 text-xs text-muted">{ref !== null ? `現グレード ${currentGrade} の目安から入れています` : "現グレードの目安がありません"}</span>

@@ -28,6 +28,7 @@ export const MEMBER_CSV_HEADER = [
   "grade_effective_on",
   "monthly_salary",
   "annual_salary",
+  "last_bonus",
   "salary_effective_on",
 ] as const;
 
@@ -47,6 +48,7 @@ export const MEMBER_CSV_HELP: Record<(typeof MEMBER_CSV_HEADER)[number], string>
   grade_effective_on: "グレードの適用日",
   monthly_salary: "月収（円）",
   annual_salary: "年収（円）",
+  last_bonus: "前回ボーナス（円）。もらっていない人は空（画面は「-」）。月収・年収と同じ行に",
   salary_effective_on: "報酬の適用日（月収・年収と揃えて）",
 };
 
@@ -148,7 +150,7 @@ export function parseMemberCsv(text: string, ctx: MemberCsvContext): MemberCsvRe
     }
     const c = rawCells.map((x) => x.trim());
     const [name, emailRaw, roleRaw, adminRaw, primaryRaw, extraRaw, leadRaw] = c;
-    const [hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, salaryOn] = c.slice(7);
+    const [hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, bonus, salaryOn] = c.slice(7);
     const email = emailRaw.toLowerCase();
     const before = errors.length;
 
@@ -264,7 +266,7 @@ export function parseMemberCsv(text: string, ctx: MemberCsvContext): MemberCsvRe
       plan.extraShokuseiIds = curExtra;
     }
     // 入社日〜報酬
-    const talentCells: TalentCells = { hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, salaryOn };
+    const talentCells: TalentCells = { hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, bonus, salaryOn };
     if (!isTalentEmpty(talentCells)) {
       plan.talent = parseTalentCells(at, existing ? `m${existing.id}` : `n${plan.key}`, talentCells, seenTalent, errors);
       if (plan.talent) {

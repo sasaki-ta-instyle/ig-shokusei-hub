@@ -9,11 +9,13 @@ export type GradeInfo = {
   tier: string;
   /** 目安の月給（円）。I は無し。 */
   monthlySalary: number | null;
+  /** 月収・年収を明かさず、ボーナスも出ないグレード（I）。人のページは報酬が空なら「-」、前回ボーナスは常に「-」。 */
+  payUndisclosed?: true;
 };
 
 /** 高い順の 25 グレード。 */
 export const GRADES: readonly GradeInfo[] = [
-  { key: "I", tier: "I", monthlySalary: null },
+  { key: "I", tier: "I", monthlySalary: null, payUndisclosed: true },
   { key: "N", tier: "N", monthlySalary: 1_170_000 },
   { key: "N'", tier: "N", monthlySalary: 1_110_000 },
   { key: "n", tier: "N", monthlySalary: 1_055_000 },
@@ -52,6 +54,11 @@ export function compareGrades(a: string, b: string): number {
   const rb = RANK.get(b);
   if (ra === undefined || rb === undefined) throw new Error(`compareGrades: unknown grade ${ra === undefined ? a : b}`);
   return ra - rb;
+}
+
+/** 月収・年収を明かさず、ボーナスも出ないグレードか（I）。知らないグレード・null は false。 */
+export function isPayUndisclosed(grade: string | null): boolean {
+  return grade !== null && GRADES.find((g) => g.key === grade)?.payUndisclosed === true;
 }
 
 /** 目安の月給（円）。I と知らないグレードは null。 */

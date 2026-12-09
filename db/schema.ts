@@ -488,6 +488,8 @@ export const compensationRecords = pgTable(
     effectiveOn: date("effective_on").notNull(),
     monthlySalary: integer("monthly_salary").notNull(),
     annualSalary: integer("annual_salary").notNull(),
+    /** 前回のボーナス（円）。条件によってもらっていない人は null（画面は「-」）。 */
+    lastBonus: integer("last_bonus"),
     note: text("note"),
     createdBy: integer("created_by")
       .notNull()
@@ -496,7 +498,7 @@ export const compensationRecords = pgTable(
   },
   (t) => [
     unique("compensation_records_member_effective_uq").on(t.memberId, t.effectiveOn),
-    check("compensation_records_nonneg", sql`${t.monthlySalary} >= 0 and ${t.annualSalary} >= 0`),
+    check("compensation_records_nonneg", sql`${t.monthlySalary} >= 0 and ${t.annualSalary} >= 0 and (${t.lastBonus} is null or ${t.lastBonus} >= 0)`),
   ],
 );
 

@@ -1,0 +1,3 @@
+ALTER TABLE "compensation_records" DROP CONSTRAINT "compensation_records_nonneg";--> statement-breakpoint
+ALTER TABLE "compensation_records" ADD COLUMN "last_bonus" integer;--> statement-breakpoint
+ALTER TABLE "compensation_records" ADD CONSTRAINT "compensation_records_nonneg" CHECK ("compensation_records"."monthly_salary" >= 0 and "compensation_records"."annual_salary" >= 0 and ("compensation_records"."last_bonus" is null or "compensation_records"."last_bonus" >= 0));

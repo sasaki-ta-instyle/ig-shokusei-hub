@@ -41,10 +41,10 @@ export async function writeTalentFields(tx: Tx, memberId: number, f: TalentField
   if (f.salary) {
     await tx
       .insert(schema.compensationRecords)
-      .values({ memberId, monthlySalary: f.salary.monthly, annualSalary: f.salary.annual, effectiveOn: f.salary.effectiveOn, createdBy: actorId })
+      .values({ memberId, monthlySalary: f.salary.monthly, annualSalary: f.salary.annual, lastBonus: f.salary.lastBonus, effectiveOn: f.salary.effectiveOn, createdBy: actorId })
       .onConflictDoUpdate({
         target: [schema.compensationRecords.memberId, schema.compensationRecords.effectiveOn],
-        set: { monthlySalary: f.salary.monthly, annualSalary: f.salary.annual },
+        set: { monthlySalary: f.salary.monthly, annualSalary: f.salary.annual, lastBonus: f.salary.lastBonus },
       });
     counts.salary++;
   }

@@ -47,6 +47,7 @@ export async function GET() {
       "",
       "",
       "",
+      "",
     ]);
   }
   return csvResponse(rows, `members_${todayIso()}.csv`);

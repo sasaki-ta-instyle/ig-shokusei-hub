@@ -8,7 +8,7 @@ import { can, type Actor, type MemberRef } from "@/lib/authz";
 import { parseCsv } from "@/lib/csv";
 import { computeEditLeadNote, computeTalentAccess, computeTalentEdit } from "@/lib/talent/access-rules";
 import { parseBasicCsv, parseMetricsCsv, type ImportContext } from "@/lib/talent/csv-import";
-import { compareGrades, GRADES, gradeMonthlySalary, isGrade } from "@/lib/talent/grades";
+import { compareGrades, GRADES, gradeMonthlySalary, isGrade, isPayUndisclosed } from "@/lib/talent/grades";
 import { handleOf, isReservedHandle, RESERVED_HANDLES } from "@/lib/talent/handle";
 import { ageOn, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { parseMbti } from "@/lib/talent/mbti";
@@ -263,41 +263,75 @@ describe("talent: csv", () => {
     expect(parseMetricsCsv("email,metric_key,period,value,note\n", ctx)).toEqual({ ok: false, errors: ["取り込む行がありません"] });
   });
 
-  it("基本情報：空のセルは触らない。グレードと適用日、報酬 3 つは揃えて入れる", () => {
+  it("基本情報：空のセルは触らない。グレードと適用日、報酬 3 つは揃えて入れる。前回ボーナスが空ならもらっていない（null）", () => {
     const csv = [
-      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
-      "e-san@instyle.group,2024-04-01,1995-07-20,intj-a,e,2024-04-01,350000,4200000,2024-04-01",
-      "f-san@instyle.group,,,,T',2026-10-01,,,",
-      "e-san@instyle.group,,,,,,\"370,000\",4440000,2026-10-01",
+      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on",
+      "e-san@instyle.group,2024-04-01,1995-07-20,intj-a,e,2024-04-01,350000,4200000,,2024-04-01",
+      "f-san@instyle.group,,,,T',2026-10-01,,,,",
+      "e-san@instyle.group,,,,,,\"370,000\",4440000,\"700,000\",2026-10-01",
     ].join("\n");
     const r = parseBasicCsv(csv, ctx);
     expect(r).toEqual({
       ok: true,
       rows: [
-        { memberId: 13, hireDate: "2024-04-01", birthDate: "1995-07-20", mbti: "INTJ-A", grade: { grade: "e", effectiveOn: "2024-04-01" }, salary: { monthly: 350000, annual: 4200000, effectiveOn: "2024-04-01" } },
+        { memberId: 13, hireDate: "2024-04-01", birthDate: "1995-07-20", mbti: "INTJ-A", grade: { grade: "e", effectiveOn: "2024-04-01" }, salary: { monthly: 350000, annual: 4200000, lastBonus: null, effectiveOn: "2024-04-01" } },
         { memberId: 14, hireDate: null, birthDate: null, mbti: null, grade: { grade: "T'", effectiveOn: "2026-10-01" }, salary: null },
-        { memberId: 13, hireDate: null, birthDate: null, mbti: null, grade: null, salary: { monthly: 370000, annual: 4440000, effectiveOn: "2026-10-01" } },
+        { memberId: 13, hireDate: null, birthDate: null, mbti: null, grade: null, salary: { monthly: 370000, annual: 4440000, lastBonus: 700000, effectiveOn: "2026-10-01" } },
       ],
     });
   });
 
   it("基本情報：揃っていない・知らないグレード・日付の誤り・空の行はエラー", () => {
     const csv = [
-      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,salary_effective_on",
-      "e-san@instyle.group,,,,S,,,,",
-      "e-san@instyle.group,,,,X,2026-10-01,,,",
-      "e-san@instyle.group,2026/04/01,,,,,,,",
-      "e-san@instyle.group,,,,,,350000,,2026-10-01",
-      "e-san@instyle.group,,,,,,-1,100,2026-10-01",
-      "f-san@instyle.group,,,,,,,,x",
-      "f-san@instyle.group,,2026-02-30,,,,,,",
-      "f-san@instyle.group,,,INTP-X,,,,,",
+      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on",
+      "e-san@instyle.group,,,,S,,,,,",
+      "e-san@instyle.group,,,,X,2026-10-01,,,,",
+      "e-san@instyle.group,2026/04/01,,,,,,,,",
+      "e-san@instyle.group,,,,,,350000,,,2026-10-01",
+      "e-san@instyle.group,,,,,,-1,100,,2026-10-01",
+      "f-san@instyle.group,,,,,,,,,x",
+      "f-san@instyle.group,,2026-02-30,,,,,,,",
+      "f-san@instyle.group,,,INTP-X,,,,,,",
     ].join("\n");
     const r = parseBasicCsv(csv, ctx);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.errors.map((e) => e.slice(0, 4))).toEqual(["2 行目", "3 行目", "4 行目", "5 行目", "6 行目", "7 行目", "8 行目", "9 行目"]);
     expect(r.errors[7]).toMatch(/MBTI は/);
+  });
+
+  it("基本情報：前回ボーナスは報酬と同じ行だけ。負の数・形の誤りはエラー", () => {
+    const csv = [
+      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on",
+      "e-san@instyle.group,2024-04-01,,,,,,,500000,",
+      "e-san@instyle.group,,,,,,350000,4200000,-1,2026-10-01",
+      "f-san@instyle.group,,,,,,350000,4200000,abc,2026-10-01",
+      "f-san@instyle.group,,,,,,350000,4200000,0,2026-04-01",
+      "e-san@instyle.group,,,,I,2027-04-01,0,0,100000,2027-04-01",
+    ].join("\n");
+    const r = parseBasicCsv(csv, ctx);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors).toEqual([
+      "2 行目：前回ボーナスは 月収・年収・salary_effective_on と同じ行に入れてください",
+      "3 行目：前回ボーナスは 0 以上の整数（円）で入れてください（もらっていなければ空）",
+      "4 行目：前回ボーナスは 0 以上の整数（円）で入れてください（もらっていなければ空）",
+      "6 行目：グレード I はボーナスが出ないので、前回ボーナスは空にしてください",
+    ]);
+  });
+
+  it("グレード I は月収・年収を明かさない：報酬を空のままグレードだけ入れられる", () => {
+    const csv = [
+      "email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on",
+      "f-san@instyle.group,,,,I,2026-10-01,,,,",
+    ].join("\n");
+    expect(parseBasicCsv(csv, ctx)).toEqual({
+      ok: true,
+      rows: [{ memberId: 14, hireDate: null, birthDate: null, mbti: null, grade: { grade: "I", effectiveOn: "2026-10-01" }, salary: null }],
+    });
+    expect(isPayUndisclosed("I")).toBe(true);
+    expect(isPayUndisclosed("N")).toBe(false);
+    expect(isPayUndisclosed(null)).toBe(false);
   });
 });
 

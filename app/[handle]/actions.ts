@@ -108,9 +108,10 @@ export async function addCompensation(_prev: ActionResult, fd: FormData): Promis
     const { actor, memberId } = await editTarget(fd);
     const monthlySalary = v.int(fd, "monthlySalary", "月収", { min: 0, max: SALARY_MAX });
     const annualSalary = v.int(fd, "annualSalary", "年収", { min: 0, max: SALARY_MAX });
+    const lastBonus = v.optionalInt(fd, "lastBonus", "前回ボーナス", { min: 0, max: SALARY_MAX });
     const effectiveOn = v.isoDate(fd, "effectiveOn", "適用日");
     const note = v.optionalText(fd, "note", "メモ", { max: NOTE_MAX });
-    await db.insert(schema.compensationRecords).values({ memberId, monthlySalary, annualSalary, effectiveOn, note, createdBy: actor.id });
+    await db.insert(schema.compensationRecords).values({ memberId, monthlySalary, annualSalary, lastBonus, effectiveOn, note, createdBy: actor.id });
     return "報酬を記録しました";
   });
 }

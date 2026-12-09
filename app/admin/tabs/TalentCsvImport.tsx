@@ -77,7 +77,7 @@ export function TalentCsvImport({ metricKeys }: { metricKeys: { key: string; lab
             </ul>
           </>
         ) : (
-          <p className="text-muted">空のセルは「そこは触らない」。グレードと grade_effective_on、月収・年収と salary_effective_on は揃えて入れます。日付は 2026-04-01 の形、金額は円の整数。同じ人・同じ適用日は上書きします。</p>
+          <p className="text-muted">空のセルは「そこは触らない」。グレードと grade_effective_on、月収・年収と salary_effective_on は揃えて入れます。last_bonus（前回ボーナス）は報酬と同じ行に入れ、もらっていない人は空にします（画面は「-」）。日付は 2026-04-01 の形、金額は円の整数。同じ人・同じ適用日は上書きします。</p>
         )}
       </div>
     </div>

@@ -133,6 +133,7 @@ export async function loadCompensation(memberId: number) {
       effectiveOn: schema.compensationRecords.effectiveOn,
       monthlySalary: schema.compensationRecords.monthlySalary,
       annualSalary: schema.compensationRecords.annualSalary,
+      lastBonus: schema.compensationRecords.lastBonus,
       note: schema.compensationRecords.note,
     })
     .from(schema.compensationRecords)
