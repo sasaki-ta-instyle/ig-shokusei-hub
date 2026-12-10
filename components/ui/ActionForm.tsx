@@ -8,7 +8,7 @@
  *     <input type="hidden" name="id" value={3} />
  *   </ActionForm>
  */
-import { startTransition, useActionState, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useRef, type ReactNode } from "react";
 
 export type ActionFormResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -21,6 +21,7 @@ export function ActionForm({
   confirmMessage,
   className,
   disabled,
+  onSuccess,
 }: {
   action: (prev: ActionFormResult, fd: FormData) => Promise<ActionFormResult>;
   id?: string;
@@ -31,8 +32,17 @@ export function ActionForm({
   confirmMessage?: string;
   className?: string;
   disabled?: boolean;
+  /** 保存が通ったあとに呼ぶ（行の編集を閉じるなど）。 */
+  onSuccess?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
+  const onSuccessRef = useRef(onSuccess);
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  });
+  useEffect(() => {
+    if (state?.ok) onSuccessRef.current?.();
+  }, [state]);
   return (
     <form
       id={id}

@@ -220,6 +220,7 @@ export async function loadMetricsFor(memberId: number, levels: readonly TalentVi
   if (metrics.length === 0) return { metrics, values: [] };
   const values = await db
     .select({
+      id: schema.talentMetricValues.id,
       metricId: schema.talentMetricValues.metricId,
       periodKey: schema.talentMetricValues.periodKey,
       value: schema.talentMetricValues.value,

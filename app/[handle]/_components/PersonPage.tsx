@@ -39,8 +39,17 @@ import {
   loadTalentBasic,
   loadTrioMembers,
 } from "@/lib/talent/queries";
-import { deleteCompensation, deleteGradeChange, saveProfile } from "../actions";
-import { CompensationForm, GradeChangeForm, LeadNoteEditForm, LeadNoteForm, MetricValueForm } from "./TalentForms";
+import { deleteGradeChange, saveProfile } from "../actions";
+import {
+  CompensationForm,
+  CompensationHistory,
+  GradeChangeForm,
+  LeadNoteEditForm,
+  LeadNoteForm,
+  MetricValueForm,
+  MetricValueItem,
+  type CompensationRow,
+} from "./TalentForms";
 
 export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId: number }) {
   const [subject] = await loadMemberRefs([memberId]);
@@ -130,6 +139,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
               {metrics.metrics.map((m) => (
                 <MetricCard
                   key={m.id}
+                  memberId={memberId}
+                  editable={access.edit}
                   metric={m}
                   values={metrics.values.filter((x) => x.metricId === m.id)}
                   currentHalf={currentHalf}
@@ -169,35 +180,16 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 {compensation.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th>適用日</Th><Th num>月収</Th><Th num>年収</Th><Th num>前回ボーナス</Th>{access.edit ? <Th /> : null}</tr>}>
-                    {compensation.map((c) => (
-                      <tr key={c.id}>
-                        <Td className="tabular-nums whitespace-nowrap">{formatDate(c.effectiveOn, { withYear: true })}</Td>
-                        {/* その日にグレード I（報酬を明かさない）だった行は、上のカードと同じく一律「-」 */}
-                        {isPayUndisclosed(currentGrade(changes, c.effectiveOn)) ? (
-                          <>
-                            <Td num>-</Td>
-                            <Td num>-</Td>
-                            <Td num>-</Td>
-                          </>
-                        ) : (
-                          <>
-                            <Td num>{formatYen(c.monthlySalary)}</Td>
-                            <Td num>{formatYen(c.annualSalary)}</Td>
-                            <Td num>{c.lastBonus !== null ? formatYen(c.lastBonus) : "-"}</Td>
-                          </>
-                        )}
-                        {access.edit ? (
-                          <Td>
-                            <ActionForm action={deleteCompensation} submitLabel="消す" submitVariant="secondary" confirmMessage="この報酬の行を消します。よろしいですか？">
-                              <input type="hidden" name="memberId" value={memberId} />
-                              <input type="hidden" name="id" value={c.id} />
-                            </ActionForm>
-                          </Td>
-                        ) : null}
-                      </tr>
-                    ))}
-                  </Table>
+                  <CompensationHistory
+                    memberId={memberId}
+                    editable={access.edit}
+                    // その日にグレード I（報酬を明かさない）だった行は、上のカードと同じく一律「-」。金額はクライアントへ渡さない
+                    rows={compensation.map((c): CompensationRow =>
+                      isPayUndisclosed(currentGrade(changes, c.effectiveOn))
+                        ? { id: c.id, effectiveOn: c.effectiveOn, hidden: true }
+                        : { ...c, hidden: false },
+                    )}
+                  />
                 )}
               </div>
             </div>
@@ -221,10 +213,10 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 <EditBlock title="グレード" how="適用日ごとに履歴へ足します。間違えた行は上の「グレードの履歴」で消してから入れ直します">
                   <GradeChangeForm memberId={memberId} today={today} currentGrade={grade} />
                 </EditBlock>
-                <EditBlock title="報酬" how="適用日ごとに履歴へ足します。間違えた行は上の「報酬の履歴」で消してから入れ直します">
+                <EditBlock title="報酬" how="適用日ごとに履歴へ足します。入れた行は上の「報酬の履歴」の「直す」「消す」で直せます">
                   <CompensationForm memberId={memberId} today={today} currentGrade={grade} />
                 </EditBlock>
-                <EditBlock title="指標" how="同じ指標・同じ期間の値は上書きします">
+                <EditBlock title="指標" how="同じ指標・同じ期間の値は上書きします。入れた値は各指標の「これまでの値」で直す・消すができます">
                   <MetricValueForm
                     memberId={memberId}
                     metrics={metrics.metrics.map((m) => ({ id: m.id, label: m.label, unit: m.unit, granularity: m.granularity, currentKey: periodKeyOf(m.granularity, today) }))}
@@ -288,10 +280,22 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
 }
 
 type MetricDef = { id: number; label: string; unit: TalentUnit; granularity: TalentGranularity; visibility: TalentVisibility; comparePrevious: boolean };
-type MetricValue = { periodKey: string; value: number; note: string | null };
+type MetricValue = { id: number; periodKey: string; value: number; note: string | null };
 
-/** 指標カード：今期の値。comparePrevious なら前期と並べて差を出す。過去の値は「これまでの値」に畳む。 */
-function MetricCard({ metric, values, currentHalf }: { metric: MetricDef; values: readonly MetricValue[]; currentHalf: string }) {
+/** 指標カード：今期の値。comparePrevious なら前期と並べて差を出す。過去の値は「これまでの値」に畳み、管理者はそこで 1 つずつ直す・消す。 */
+function MetricCard({
+  memberId,
+  metric,
+  values,
+  currentHalf,
+  editable,
+}: {
+  memberId: number;
+  metric: MetricDef;
+  values: readonly MetricValue[];
+  currentHalf: string;
+  editable: boolean;
+}) {
   const prevHalf = previousHalfKey(currentHalf);
   const now = summarizeHalf(metric, values, currentHalf);
   const prev = metric.comparePrevious ? summarizeHalf(metric, values, prevHalf) : null;
@@ -317,10 +321,7 @@ function MetricCard({ metric, values, currentHalf }: { metric: MetricDef; values
           <summary className="cursor-pointer text-xs text-muted">これまでの値（{values.length}）</summary>
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {values.map((x) => (
-              <li key={x.periodKey} className="flex justify-between gap-2">
-                <span className="text-muted">{periodLabel(x.periodKey)}</span>
-                <span className="tabular-nums">{formatMetricValue(metric.unit, x.value)}</span>
-              </li>
+              <MetricValueItem key={x.id} memberId={memberId} metric={{ id: metric.id, unit: metric.unit }} value={x} editable={editable} />
             ))}
           </ul>
         </details>

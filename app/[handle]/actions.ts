@@ -32,7 +32,7 @@ async function run(fn: () => Promise<string>): Promise<ActionResult> {
   } catch (err) {
     if (err instanceof v.ValidationError) return { ok: false, error: err.message };
     const code = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
-    if (code === "23505") return { ok: false, error: "同じ日付の行がすでにあります（消してから入れ直してください）" };
+    if (code === "23505") return { ok: false, error: "同じ日付の行がすでにあります（その行を直すか消してください）" };
     if (code === "23503") return { ok: false, error: "参照先が見つかりません" };
     if (code === "23514") return { ok: false, error: "値の範囲が正しくありません" };
     throw err;
@@ -103,16 +103,36 @@ export async function deleteGradeChange(_prev: ActionResult, fd: FormData): Prom
   });
 }
 
+function compensationValues(fd: FormData) {
+  return {
+    monthlySalary: v.int(fd, "monthlySalary", "月収", { min: 0, max: SALARY_MAX }),
+    annualSalary: v.int(fd, "annualSalary", "年収", { min: 0, max: SALARY_MAX }),
+    lastBonus: v.optionalInt(fd, "lastBonus", "前回ボーナス", { min: 0, max: SALARY_MAX }),
+    effectiveOn: v.isoDate(fd, "effectiveOn", "適用日"),
+    note: v.optionalText(fd, "note", "メモ", { max: NOTE_MAX }),
+  };
+}
+
 export async function addCompensation(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const { actor, memberId } = await editTarget(fd);
-    const monthlySalary = v.int(fd, "monthlySalary", "月収", { min: 0, max: SALARY_MAX });
-    const annualSalary = v.int(fd, "annualSalary", "年収", { min: 0, max: SALARY_MAX });
-    const lastBonus = v.optionalInt(fd, "lastBonus", "前回ボーナス", { min: 0, max: SALARY_MAX });
-    const effectiveOn = v.isoDate(fd, "effectiveOn", "適用日");
-    const note = v.optionalText(fd, "note", "メモ", { max: NOTE_MAX });
-    await db.insert(schema.compensationRecords).values({ memberId, monthlySalary, annualSalary, lastBonus, effectiveOn, note, createdBy: actor.id });
+    await db.insert(schema.compensationRecords).values({ memberId, ...compensationValues(fd), createdBy: actor.id });
     return "報酬を記録しました";
+  });
+}
+
+/** 報酬の行をその場で直す（適用日も直せる）。 */
+export async function updateCompensation(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { memberId } = await editTarget(fd);
+    const rowId = v.id(fd, "id", "id");
+    const r = await db
+      .update(schema.compensationRecords)
+      .set(compensationValues(fd))
+      .where(and(eq(schema.compensationRecords.id, rowId), eq(schema.compensationRecords.memberId, memberId)))
+      .returning({ id: schema.compensationRecords.id });
+    if (r.length === 0) throw new v.ValidationError("報酬の行が見つかりません");
+    return "報酬の行を直しました";
   });
 }
 
@@ -155,6 +175,20 @@ export async function saveMetricValue(_prev: ActionResult, fd: FormData): Promis
         set: { value: parsed.value, note, enteredBy: actor.id, updatedAt: new Date() },
       });
     return `${metric.label}を保存しました`;
+  });
+}
+
+/** 指標の値を 1 つ消す。 */
+export async function deleteMetricValue(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { memberId } = await editTarget(fd);
+    const rowId = v.id(fd, "id", "id");
+    const r = await db
+      .delete(schema.talentMetricValues)
+      .where(and(eq(schema.talentMetricValues.id, rowId), eq(schema.talentMetricValues.memberId, memberId)))
+      .returning({ id: schema.talentMetricValues.id });
+    if (r.length === 0) throw new v.ValidationError("指標の値が見つかりません");
+    return "値を消しました";
   });
 }
 

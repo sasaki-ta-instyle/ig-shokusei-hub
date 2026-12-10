@@ -4,12 +4,22 @@
  * グレード表の目安月給は会社の公開の表（目標シートと同じ）で、入力の初期値に使う。
  */
 import { useState } from "react";
-import { ActionForm, Input, Select, Textarea } from "@/components/ui";
-import { formatYen } from "@/lib/format";
+import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
+import { formatDate, formatYen } from "@/lib/format";
 import { GRADES, gradeMonthlySalary, isPayUndisclosed } from "@/lib/talent/grades";
-import { GRANULARITY_LABEL, UNIT_LABEL } from "@/lib/talent/metrics";
+import { GRANULARITY_LABEL, UNIT_LABEL, formatMetricValue, periodLabel } from "@/lib/talent/metrics";
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
-import { addCompensation, addGradeChange, addLeadNote, deleteLeadNote, saveMetricValue, updateLeadNote } from "../actions";
+import {
+  addCompensation,
+  addGradeChange,
+  addLeadNote,
+  deleteCompensation,
+  deleteLeadNote,
+  deleteMetricValue,
+  saveMetricValue,
+  updateCompensation,
+  updateLeadNote,
+} from "../actions";
 
 const GRADE_OPTIONS = GRADES.map((g) => ({ value: g.key, label: g.monthlySalary ? `${g.key}（目安 ${formatYen(g.monthlySalary)}）` : g.key }));
 
@@ -81,7 +91,116 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
   );
 }
 
-export type MetricOption = { id: number; label: string; unit: TalentUnit; granularity: TalentGranularity; currentKey: string };
+/**
+ * 報酬の履歴。管理者は行ごとに「直す」（その下に入力行が開く）と「消す」。
+ * その日にグレード I だった行（hidden）は金額を受け取らず「-」だけ出し、直すは出さない（消すだけ）。
+ */
+export type CompensationRow =
+  | { id: number; effectiveOn: string; hidden: true }
+  | { id: number; effectiveOn: string; hidden: false; monthlySalary: number; annualSalary: number; lastBonus: number | null; note: string | null };
+
+export function CompensationHistory({ memberId, rows, editable }: { memberId: number; rows: CompensationRow[]; editable: boolean }) {
+  return (
+    <Table dense head={<tr><Th>適用日</Th><Th num>月収</Th><Th num>年収</Th><Th num>前回ボーナス</Th>{editable ? <Th /> : null}</tr>}>
+      {rows.map((r) => (
+        <CompensationHistoryRow key={r.id} memberId={memberId} row={r} editable={editable} />
+      ))}
+    </Table>
+  );
+}
+
+function CompensationHistoryRow({ memberId, row, editable }: { memberId: number; row: CompensationRow; editable: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const f = `comp-row-${row.id}`;
+  return (
+    <>
+      <tr>
+        <Td className="tabular-nums whitespace-nowrap">{formatDate(row.effectiveOn, { withYear: true })}</Td>
+        <Td num>{row.hidden ? "-" : formatYen(row.monthlySalary)}</Td>
+        <Td num>{row.hidden ? "-" : formatYen(row.annualSalary)}</Td>
+        <Td num>{row.hidden || row.lastBonus === null ? "-" : formatYen(row.lastBonus)}</Td>
+        {editable ? (
+          <Td>
+            <div className="flex items-center justify-end gap-2">
+              {row.hidden ? null : (
+                <button type="button" className="btn btn-sm btn-ghost" aria-expanded={editing} onClick={() => setEditing((x) => !x)}>
+                  {editing ? "閉じる" : "直す"}
+                </button>
+              )}
+              <ActionForm action={deleteCompensation} submitLabel="消す" submitVariant="secondary" confirmMessage="この報酬の行を消します。よろしいですか？">
+                <input type="hidden" name="memberId" value={memberId} />
+                <input type="hidden" name="id" value={row.id} />
+              </ActionForm>
+            </div>
+          </Td>
+        ) : null}
+      </tr>
+      {editing && !row.hidden ? (
+        <tr>
+          <Td colSpan={5}>
+            <ActionForm id={f} action={updateCompensation} submitLabel="この行を直す" className="flex-wrap items-end" onSuccess={() => setEditing(false)}>
+              <input type="hidden" name="memberId" value={memberId} />
+              <input type="hidden" name="id" value={row.id} />
+              <Input id={`${f}-effectiveOn`} label="適用日" name="effectiveOn" type="date" defaultValue={row.effectiveOn} required />
+              <Input id={`${f}-monthlySalary`} label="月収（円）" name="monthlySalary" type="number" min={0} step={1} defaultValue={row.monthlySalary} required className="w-32 text-right" />
+              <Input id={`${f}-annualSalary`} label="年収（円）" name="annualSalary" type="number" min={0} step={1} defaultValue={row.annualSalary} required className="w-36 text-right" />
+              <Input id={`${f}-lastBonus`} label="前回ボーナス（任意）" name="lastBonus" type="number" min={0} step={1} defaultValue={row.lastBonus ?? ""} placeholder="なしなら空" className="w-32 text-right" />
+              <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={row.note ?? ""} className="w-40" />
+            </ActionForm>
+          </Td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+/** 指標カードの「これまでの値」の 1 行。管理者は値・メモを直す、値を消すができる（期間は変えない。変えるなら消して入れ直す）。 */
+export function MetricValueItem({
+  memberId,
+  metric,
+  value,
+  editable,
+}: {
+  memberId: number;
+  metric: { id: number; unit: TalentUnit };
+  value: { id: number; periodKey: string; value: number; note: string | null };
+  editable: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const f = `metric-${metric.id}-${value.periodKey}`;
+  return (
+    <li className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-muted">{periodLabel(value.periodKey)}</span>
+        <span className="flex items-center gap-2">
+          <span className="tabular-nums">{formatMetricValue(metric.unit, value.value)}</span>
+          {editable ? (
+            <button type="button" className="btn btn-sm btn-ghost" aria-expanded={editing} onClick={() => setEditing((x) => !x)}>
+              {editing ? "閉じる" : "直す"}
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {editable && editing ? (
+        <div className="flex flex-col gap-2 rounded-[var(--r-sm)] bg-surface-2 p-3">
+          <ActionForm id={f} action={saveMetricValue} submitLabel="直す" className="flex-wrap items-end" onSuccess={() => setEditing(false)}>
+            <input type="hidden" name="memberId" value={memberId} />
+            <input type="hidden" name="metricId" value={metric.id} />
+            <input type="hidden" name="periodKey" value={value.periodKey} />
+            <Input id={`${f}-value`} label={`値（${UNIT_LABEL[metric.unit]}）`} name="value" inputMode="decimal" defaultValue={String(value.value)} required className="w-24 text-right" />
+            <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={value.note ?? ""} className="w-36" />
+          </ActionForm>
+          <ActionForm action={deleteMetricValue} submitLabel="この値を消す" submitVariant="danger" confirmMessage={`${periodLabel(value.periodKey)}の値を消します。よろしいですか？`}>
+            <input type="hidden" name="memberId" value={memberId} />
+            <input type="hidden" name="id" value={value.id} />
+          </ActionForm>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+export type MetricOption ={ id: number; label: string; unit: TalentUnit; granularity: TalentGranularity; currentKey: string };
 
 export function MetricValueForm({ memberId, metrics }: { memberId: number; metrics: MetricOption[] }) {
   const [metricId, setMetricId] = useState(metrics[0]?.id ?? 0);
