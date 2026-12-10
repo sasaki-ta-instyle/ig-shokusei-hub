@@ -94,7 +94,7 @@ lead_notes         id, member_id→ cascade (誰についてか), author_id→, 
 - 会社（Notion の選択肢）：グループ(other) / メビウス(cosme) / バンプ(other) / Provision(other) / 焼鶏S(food) / マルゴット(food) / きぬ川(food) / カヌレ虓(food) / カミーユ(food) / テクベン(other) / Less(other)。※業態は仮
 - 比率：design.md §4-2 の表を業態ごとに投入（other は 0%）
 - メンバー：佐々木(admin) / 山田 / 町田 / 柏木 / 中野 / 田邉 / 堀内 / 近岡（member）。初期パスワードは env `SEED_INITIAL_PASSWORD` 必須（未設定なら seed を止める）
-- タレント指標の定義（visibility はすべて line）：review_360 360評価（score・half）/ dinner_attendance 食事会の出席率・event_attendance イベントの出席率・bento_order お弁当の注文率（percent・month）/ late_count 遅刻回数（count・month）/ flex_ticket_usage フレックス・テレワークチケットの使用率・paid_leave_usage 有休消化率（percent・half）
+- タレント指標の定義（visibility はすべて line）：review_360 360評価（score・half）/ dinner_attendance 食事会の出席率・event_attendance イベントの出席率・bento_order お弁当の注文率（percent・month）/ late_count 遅刻回数（count・month）/ flex_ticket_count フレックスチケットの使用回数・telework_ticket_count テレワークチケットの使用回数（count・half）/ paid_leave_usage 有休消化率（percent・half）
 - 予算・担当表・プロジェクトはサンプルを入れない（本番データと混ざるため）。テスト用 fixture は `db/fixtures.ts` に分け、開発 DB にだけ入れる（`pnpm fixtures`）。fixture は design.md §11・§16 の PR 職制の例を再現する
 
 ## 3. 権限（`lib/authz.ts` が唯一の判定場所）

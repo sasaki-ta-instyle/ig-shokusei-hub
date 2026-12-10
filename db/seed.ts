@@ -91,7 +91,8 @@ export const SEED_TALENT_METRICS: readonly {
   { key: "bento_order", label: "お弁当の注文率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
   { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "overtime_hours", label: "残業時間", unit: "hours", granularity: "month", visibility: "line", comparePrevious: true },
-  { key: "flex_ticket_usage", label: "フレックス・テレワークチケットの使用率", unit: "percent", granularity: "half", visibility: "line", comparePrevious: false },
+  { key: "flex_ticket_count", label: "フレックスチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
+  { key: "telework_ticket_count", label: "テレワークチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
   { key: "paid_leave_usage", label: "有休消化率", unit: "percent", granularity: "half", visibility: "line", comparePrevious: false },
 ];
 
