@@ -76,7 +76,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           authMode={authMode}
           actor={{ id: actor.id, name: actor.name, roleLabel: actor.role === "admin" ? ADMIN_LABEL : ROLE_LABEL[actor.role] }}
           members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${memberRoleLabel(m.role, m.isAdmin)}）` }))}
-          viewSwitch={actor.isAdmin ? { mode: actor.role === "admin" ? "admin" : "work", roleLabel: ROLE_LABEL[actor.baseRole] } : null}
+          viewSwitch={actor.isAdmin ? { current: actor.role, baseRole: actor.baseRole } : null}
         />
       </div>
     </aside>

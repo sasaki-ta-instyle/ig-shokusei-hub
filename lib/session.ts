@@ -15,8 +15,8 @@ import { effectiveRole, parseViewMode, VIEW_MODE_COOKIE, type ViewMode } from "@
 
 export type { Actor } from "@/lib/authz";
 
-/** mode は管理者の見え方（無指定は役割どおり＝"work"）。管理者でない人には効かない。 */
-export async function loadActor(memberId: number, mode: ViewMode = "work"): Promise<Actor | null> {
+/** mode は管理者の見え方（null は自分の役割）。管理者でない人には効かない。 */
+export async function loadActor(memberId: number, mode: ViewMode | null = null): Promise<Actor | null> {
   const [m] = await db
     .select({
       id: schema.members.id,
@@ -76,7 +76,7 @@ export function parseViewAs(raw: string | undefined): number | null {
  * 現在のメンバー。未ログインなら null。1 リクエスト内ではキャッシュされる。
  * - password モード：igsh_session のセッション
  * - open モード：igsh_viewas のメンバー（無い・無効なら管理者のうち並び順が先頭の人）。role・職制・三人組はそのメンバーのもの
- * どちらのモードでも authz の判定は同じ。管理者は cookie igsh_view（lib/view-mode.ts）で「管理者として見る」と「役割で見る」を切り替える（既定は役割）。
+ * どちらのモードでも authz の判定は同じ。管理者は cookie igsh_view（lib/view-mode.ts）で、管理者・職制長・上長・メンバーの見え方を切り替える（既定は自分の役割）。
  */
 export const getActor = cache(async (): Promise<Actor | null> => {
   const store = await cookies();
