@@ -115,3 +115,25 @@ export function idList(src: FormData, name: string, label: string): number[] {
   }
   return [...new Set(out)];
 }
+
+/** 時刻 'HH:MM'（00:00〜23:59）。 */
+export function hhmm(src: Src, name: string, label: string): string {
+  const v = raw(src, name);
+  const s = typeof v === "string" ? v.trim() : "";
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s);
+  if (!m) throw new ValidationError(`${label}は 10:00 の形（00:00〜23:59）で入力してください`);
+  return s;
+}
+
+/** 月日 'MM-DD'（その月にある日。2 月は 29 日まで）。 */
+export function monthDay(src: Src, name: string, label: string): string {
+  const v = raw(src, name);
+  const s = typeof v === "string" ? v.trim() : "";
+  const m = /^(\d{2})-(\d{2})$/.exec(s);
+  const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (!m) throw new ValidationError(`${label}は 12-29 の形（月-日）で入力してください`);
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  if (month < 1 || month > 12 || day < 1 || day > DAYS[month - 1]) throw new ValidationError(`${label}の月日がありません`);
+  return s;
+}

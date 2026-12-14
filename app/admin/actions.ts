@@ -15,6 +15,7 @@ import * as v from "@/lib/validate";
 import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
 import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
 import { handleOf, isReservedHandle } from "@/lib/talent/handle";
+import { parseWorkRule } from "./_lib/work-rule-input";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -132,7 +133,7 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
       archivedAt: v.bool(fd, "archived") ? new Date() : null,
     };
-    const hourlyRate = v.int(fd, "hourlyRate", "社内時間単価", { min: 0, max: 1_000_000 });
+    const hourlyRate = v.int(fd, "hourlyRate", "社内外注の単価", { min: 0, max: 1_000_000 });
 
     await db.transaction(async (tx) => {
       let sid: number;
@@ -387,5 +388,33 @@ export async function setAdminSort(input: { table: unknown; column: unknown; per
     await applyGlobalOrder(table, periodId);
     revalidatePath("/", "layout");
     return "並びを保存しました";
+  });
+}
+
+// ─── 勤務ルール ─────────────────────────────────────────────────────────
+// 時給（実際の給与 ÷ 月の時間）と残業の割増に使う。適用開始日ごとに 1 行（同じ日は 1 つだけ）。
+
+export async function saveWorkRule(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const ruleId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const values = parseWorkRule(fd);
+    if (ruleId) {
+      const r = await db.update(schema.workRules).set(values).where(eq(schema.workRules.id, ruleId)).returning({ id: schema.workRules.id });
+      if (r.length === 0) throw new v.ValidationError("勤務ルールが見つかりません");
+      return "保存しました";
+    }
+    await db.insert(schema.workRules).values(values);
+    return "追加しました";
+  });
+}
+
+export async function deleteWorkRule(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const ruleId = v.id(fd, "id", "id");
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.workRules);
+    if (n <= 1) throw new v.ValidationError("勤務ルールが 1 つも無くなると時給が出せません。先に別のルールを追加してください");
+    const r = await db.delete(schema.workRules).where(eq(schema.workRules.id, ruleId)).returning({ id: schema.workRules.id });
+    if (r.length === 0) throw new v.ValidationError("勤務ルールが見つかりません");
+    return "削除しました";
   });
 }

@@ -25,6 +25,10 @@ export type ProjectPropsData = {
   url: string | null;
   progressNote: string | null;
   isPrivate: boolean;
+  /** 予算時間。null = 未設定。 */
+  budgetHours: number | null;
+  /** 主（プロジェクトの責任者）。 */
+  ownerMemberId: number | null;
 };
 
 type Opt = { id: number; name: string };
@@ -189,6 +193,47 @@ export function ProjectProps({
         </select>
       ) : (
         nameOf(shokusei, p.shokuseiId)
+      ),
+    },
+    {
+      label: "主",
+      node: canEdit ? (
+        <select
+          aria-label="主"
+          className="select"
+          value={p.ownerMemberId ?? ""}
+          onChange={(e) => void save({ ownerMemberId: e.target.value ? Number(e.target.value) : null })}
+        >
+          <option value="">未設定</option>
+          {members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        nameOf(members, p.ownerMemberId)
+      ),
+    },
+    {
+      label: "予算時間",
+      node: canEdit ? (
+        <input
+          key={`budgetHours:${p.budgetHours ?? ""}`}
+          aria-label="予算時間"
+          type="number"
+          min={0}
+          step={0.5}
+          className="input num w-32 text-right"
+          defaultValue={p.budgetHours ?? ""}
+          placeholder="未設定"
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v !== (p.budgetHours === null ? "" : String(p.budgetHours))) void save({ budgetHours: v === "" ? null : v });
+          }}
+        />
+      ) : (
+        <span className="num text-left">{p.budgetHours === null ? "未設定" : `${p.budgetHours}h`}</span>
       ),
     },
     {

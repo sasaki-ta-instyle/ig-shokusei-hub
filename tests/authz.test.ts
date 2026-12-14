@@ -35,7 +35,7 @@ describe("authz", () => {
   it("RULES は Action を網羅している", () => {
     const actions: Action[] = [
       "master.view", "master.edit", "project.create", "project.editProps", "project.archive",
-      "project.editContent", "project.view", "log.write", "log.approve", "ledger.view",
+      "project.editContent", "project.view", "log.write", "log.approve", "ledger.view", "cost.viewTotal", "cost.viewByMember",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived",
       "talent.viewBasic", "talent.viewDetail", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
     ];
@@ -190,5 +190,36 @@ describe("authz", () => {
     expect(can(chief, "task.workReceived", { receiverShokuseiId: CR, assigneeMemberId: null })).toBe(false);
     expect(can(member, "task.workReceived", { receiverShokuseiId: PR, assigneeMemberId: member.id })).toBe(true);
     expect(can(member, "task.workReceived", { receiverShokuseiId: PR, assigneeMemberId: member.id + 1 })).toBe(false);
+  });
+
+  it("合計の円：admin・その職制の chief/lead・プロジェクトの主。member は主でなければ見ない", () => {
+    expect([admin, chief, lead, member].map((a) => can(a, "cost.viewTotal", { shokuseiId: PR, ownerMemberId: null }))).toEqual([true, true, true, false]);
+    // 他職制のプロジェクトは chief/lead でも見ない
+    expect([chief, lead, member].map((a) => can(a, "cost.viewTotal", { shokuseiId: CR, ownerMemberId: null }))).toEqual([false, false, false]);
+    // 主なら member でも、他職制のプロジェクトでも見る
+    expect(can(member, "cost.viewTotal", { shokuseiId: PR, ownerMemberId: member.id })).toBe(true);
+    expect(can(member, "cost.viewTotal", { shokuseiId: CR, ownerMemberId: member.id })).toBe(true);
+  });
+
+  it("プロジェクト A の主でも、別の職制のプロジェクト B の合計の円は見ない", () => {
+    const ownerOfA = actor("member", { id: 21 });
+    expect(can(ownerOfA, "cost.viewTotal", { shokuseiId: PR, ownerMemberId: 21 })).toBe(true); // A
+    expect(can(ownerOfA, "cost.viewTotal", { shokuseiId: CR, ownerMemberId: 22 })).toBe(false); // B（主は別の人）
+    expect(can(ownerOfA, "cost.viewTotal", { shokuseiId: CR, ownerMemberId: null })).toBe(false); // B の職制 PL
+  });
+
+  it("人ごとの円：admin と本人だけ。chief/lead も他人の分は見ない（台帳を見られても円は出さない）", () => {
+    const other = { memberId: 99 };
+    expect([admin, chief, lead, member].map((a) => can(a, "cost.viewByMember", other))).toEqual([true, false, false, false]);
+    expect([chief, lead, member].map((a) => can(a, "cost.viewByMember", { memberId: a.id }))).toEqual([true, true, true]);
+    // 上長は部下の台帳を見られるが、円は見ない
+    const sub = { memberId: 99, shokuseiIds: [PR], leadMemberId: lead.id, role: "member" as const };
+    expect(can(lead, "ledger.view", sub)).toBe(true);
+    expect(can(lead, "cost.viewByMember", { memberId: sub.memberId })).toBe(false);
+  });
+
+  it("管理者でも「メンバーとして見る」ときは他人の円を見ない", () => {
+    const adminAsMember = actor("member", { isAdmin: true });
+    expect(can(adminAsMember, "cost.viewByMember", { memberId: 99 })).toBe(false);
   });
 });

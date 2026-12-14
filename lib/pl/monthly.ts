@@ -5,7 +5,7 @@
  *   予算収入   = 会社ごとの予算を、担当表で担当している月に均等に割る（合計は期の予算と一致）。
  *                今の人件費から出す期（basis = labor）は、期の予算を各月の人件費（法定福利費込み）の比で割る
  *   社内売上・社内外注 = 検収日の月
- *   人件費     = ログの週の月曜の月（期に入れるかどうかと同じ基準）。円は期の人件費を時間の比で割る（合計が一致）
+ *   人件費     = ログの週の月曜の月（期に入れるかどうかと同じ基準）。円はその月のログ 1 行ずつのコストの合計（合計が期の人件費と一致）
  *   社外支出   = 支払日（予定日）の月。期の外の日付は最初か最後の月に寄せる
  *
  * 月別の計画（計画を確定したときに保存）：
@@ -17,7 +17,7 @@
  */
 import { PERIOD_MONTHS } from "./budget";
 import { externalSpend } from "./expenses";
-import { logHours } from "./labor";
+import { laborCost } from "./labor";
 import { internalOrders, internalSales, isInternalOrder } from "./orders";
 import { allocate, monthEnd, monthIndexClamped, monthOf, monthStart } from "./months";
 import { pl, selectBudget, type PlLines, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
@@ -55,15 +55,11 @@ function bucket<T>(items: readonly T[], months: readonly string[], dateOf: (t: T
   return out;
 }
 
-/** 人件費の月別：期の人件費 total を、その職制のログ時間の月別の比で割る。 */
+/** 人件費の月別：その月（ログの週の月曜の月）のログ 1 行ずつのコストの合計。足すと期の人件費 total と一致する。 */
 function monthlyLabor(input: ShokuseiPlInput, months: readonly string[], total: number): number[] {
-  const byMonth = bucket(input.logs, months, (l) => l.weekStart);
-  const halves = byMonth.map((logs) => Math.round(logHours(logs, input.shokuseiId) * 2));
-  if (halves.every((h) => h === 0)) {
-    if (total !== 0) throw new Error("monthlyLabor: labor cost without hours");
-    return months.map(() => 0);
-  }
-  return allocate(total, halves);
+  const out = bucket(input.logs, months, (l) => l.weekStart).map((logs) => laborCost(logs, input.shokuseiId, input.wageOf).cost);
+  if (out.reduce((s, v) => s + v, 0) !== total) throw new Error("monthlyLabor: monthly labor does not add up to the period");
+  return out;
 }
 
 /** 月別の実績（期の実績 result.actual と合計が一致する）。 */

@@ -1,6 +1,7 @@
 /**
  * プロジェクトページ（spec §5 /p/[id]、Notion のページ相当）。
- * プロパティ → 本文（BlockNote）→ タスク表（再依頼は親の下）→ お金の流れ → このプロジェクトのガント → 議事録 → 工数・コスト合計。
+ * プロパティ → 時間と予算（予算時間・使った時間・残業・KPI・メンバー別）→ 本文（BlockNote）→ タスク表（再依頼は親の下）→ お金の流れ → ガント → 議事録。
+ * 円は実際の給与の時給で数える。合計の円は cost.viewTotal（管理者・その職制の職制長と上長・主）、人ごとの円は cost.viewByMember（管理者・本人）だけに出す。
  * 閲覧は project.view、プロパティは project.editProps、本文・タスクの追加・議事録は project.editContent、
  * タスク 1 行ごとの編集・依頼・検収・再依頼は app/p/_lib/task-perms.ts。
  */
@@ -14,9 +15,11 @@ import { Gantt } from "@/components/gantt/Gantt";
 import { assertCan, can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
-import { formatDateTime, formatHours, formatMan } from "@/lib/format";
-import { idParam, loadMasters, loadMeetings, loadProject, loadProjectLogs, loadRateLookup, loadTasks, refOf } from "../_lib/data";
-import { actualsByMember, actualsByTask, projectOrderFlow, splitActuals, sumHours, type ActualSplit } from "@/lib/pl";
+import { formatDateTime, formatHours, formatMan, formatPct } from "@/lib/format";
+import { idParam, loadMasters, loadMeetings, loadOrderRates, loadProject, loadProjectLogs, loadTasks, refOf } from "../_lib/data";
+import { loadWageLookup } from "@/lib/pl/queries";
+import { actualsByMember, actualsByShokusei, actualsByTask, projectHoursSummary, projectOrderFlow, splitActuals, sumHours, type ActualSplit } from "@/lib/pl";
+import { JUDGEMENT_LABEL } from "@/lib/status";
 import { ganttRowsFor } from "../_lib/gantt";
 import { taskPerms } from "../_lib/task-perms";
 import { createMeetingAction } from "../_lib/actions";
@@ -36,13 +39,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${name} | 職制ハブ`, openGraph: { title: `${name} | 職制ハブ` } };
 }
 
-const toActual = (s: ActualSplit | undefined): TaskActual => ({
+/** タスク表の実績。showCost = false（合計の円を見られない人）なら円は null にして渡す（クライアントに送らない）。 */
+const toActual = (s: ActualSplit | undefined, showCost: boolean): TaskActual => ({
   approvedHours: s?.approved.hours ?? 0,
   pendingHours: s?.pending.hours ?? 0,
-  approvedCost: s?.approved.cost ?? 0,
-  pendingCost: s?.pending.cost ?? 0,
-  missingRate: (s?.approved.missingRate || s?.pending.missingRate) ?? false,
+  approvedCost: showCost ? (s?.approved.cost ?? 0) : null,
+  pendingCost: showCost ? (s?.pending.cost ?? 0) : null,
+  missingWage: showCost && ((s?.approved.missingWage || s?.pending.missingWage) ?? false),
 });
+
+const pct = (v: number | null) => (v === null ? "—" : formatPct(Math.round(v * 10) / 10));
 
 function nowJstLocal(): string {
   const d = new Date(Date.now() + 9 * 3600_000);
@@ -62,35 +68,51 @@ export default async function ProjectPage({ params }: Props) {
   const canEditContent = can(actor, "project.editContent", ref);
   const today = todayIso();
 
-  const [masters, tasks, logs, { rateOf, currentRates }, meetings] = await Promise.all([
+  const showTotal = can(actor, "cost.viewTotal", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
+  const [masters, tasks, logs, wageOf, orderRates, meetings] = await Promise.all([
     loadMasters(),
     loadTasks([p.id]),
     loadProjectLogs(p.id),
-    loadRateLookup(),
+    loadWageLookup(),
+    loadOrderRates(),
     loadMeetings([p.id]),
   ]);
   const shokuseiOf = masters.shokusei.find((s) => s.id === p.shokuseiId);
   const memberName = (mid: number | null) => masters.members.find((m) => m.id === mid)?.name ?? null;
   const companyName = (cid: number | null) => masters.companies.find((c) => c.id === cid)?.name ?? null;
 
-  const byTask = actualsByTask(logs, rateOf);
+  const byTask = actualsByTask(logs, wageOf);
   const taskLogs = logs.filter((l) => l.taskId !== null);
-  const all = splitActuals(logs, rateOf);
-  const byMember = actualsByMember(logs, rateOf);
-  const visibleMembers = [...byMember.entries()]
+  const all = splitActuals(logs, wageOf);
+  const summary = projectHoursSummary({
+    budgetHours: p.budgetHours === null ? null : Number(p.budgetHours),
+    logs,
+    tasks: tasks.map((t) => ({
+      kpi: t.kpi,
+      judgement: t.judgement,
+      status: t.status,
+      estimatedHours: t.estimatedHours === null ? null : Number(t.estimatedHours),
+    })),
+  });
+
+  // メンバー別：時間は台帳を見られる人と、合計の円を見られる人（主・職制長・上長・管理者）に出す。円は人ごとの円を見られる行だけ
+  const byMember = actualsByMember(logs, wageOf);
+  const memberRows = [...byMember.entries()]
     .map(([memberId, split]) => ({ m: masters.members.find((x) => x.id === memberId), memberId, split }))
     .filter(
       (x) =>
         x.m !== undefined &&
-        can(actor, "ledger.view", { memberId: x.memberId, shokuseiIds: x.m.shokuseiIds, leadMemberId: x.m.leadMemberId, role: x.m.role }),
-    );
-  const hiddenMembers = byMember.size - visibleMembers.length;
+        (showTotal ||
+          can(actor, "ledger.view", { memberId: x.memberId, shokuseiIds: x.m.shokuseiIds, leadMemberId: x.m.leadMemberId, role: x.m.role })),
+    )
+    .map((x) => ({ ...x, showYen: can(actor, "cost.viewByMember", { memberId: x.memberId }) }))
+    .sort((a, b) => (a.memberId === p.ownerMemberId ? -1 : b.memberId === p.ownerMemberId ? 1 : b.split.approved.hours - a.split.approved.hours));
+  const hiddenMembers = byMember.size - memberRows.length;
+  const anyYenColumn = memberRows.some((x) => x.showYen);
 
   // お金の流れ：依頼の木（何次受けか・依頼元）と、職制ごとの受け・出し・人件費（承認済みログ）
   const laborByShokusei = new Map<number, number>();
-  for (const sid of new Set(logs.map((l) => l.shokuseiId))) {
-    laborByShokusei.set(sid, splitActuals(logs.filter((l) => l.shokuseiId === sid), rateOf).approved.cost);
-  }
+  if (showTotal) for (const [sid, split] of actualsByShokusei(logs, wageOf)) laborByShokusei.set(sid, split.approved.cost);
   const flow = projectOrderFlow(
     p.shokuseiId,
     tasks.map((t) => ({
@@ -145,6 +167,8 @@ export default async function ProjectPage({ params }: Props) {
             url: p.url,
             progressNote: p.progressNote,
             isPrivate: p.isPrivate,
+            budgetHours: p.budgetHours === null ? null : Number(p.budgetHours),
+            ownerMemberId: p.ownerMemberId,
           }}
           canEdit={canEditProps}
           companies={masters.companies}
@@ -152,6 +176,98 @@ export default async function ProjectPage({ params }: Props) {
           members={masters.members}
         />
       </div>
+
+      <section className="hub-section" aria-label="時間と予算">
+        <h3>時間と予算</h3>
+        <div className="grid gap-3 md:grid-cols-4">
+          <Card tone="accent">
+            <div className="eyebrow mb-2">使った時間（承認済み）</div>
+            <div className="font-display text-2xl tabular-nums">
+              {formatHours(summary.usedHours)}
+              <span className="text-base text-muted"> / {summary.budgetHours === null ? "予算未設定" : formatHours(summary.budgetHours)}</span>
+            </div>
+            <div className="text-xs text-muted tabular-nums">
+              {summary.consumptionPct === null ? "" : `消化率 ${pct(summary.consumptionPct)}・`}
+              {summary.remainingHours === null ? "" : summary.remainingHours < 0 ? `予算を ${formatHours(-summary.remainingHours)} 超過` : `残り ${formatHours(summary.remainingHours)}`}
+              {summary.pendingHours > 0 ? `・未承認 ${formatHours(summary.pendingHours)}` : ""}
+            </div>
+          </Card>
+          <Card>
+            <div className="eyebrow mb-2">うち残業</div>
+            <div className="font-display text-2xl tabular-nums">{formatHours(summary.overtimeHours)}</div>
+            <div className="text-xs text-muted tabular-nums">
+              残業の比率 {summary.overtimeRatio === null ? "—" : pct(summary.overtimeRatio * 100)}・タスクの見込み合計 {formatHours(summary.estimatedHours)}
+            </div>
+          </Card>
+          <Card>
+            <div className="eyebrow mb-2">KPI 達成</div>
+            <div className="font-display text-2xl tabular-nums">
+              {summary.kpi.achievementRate === null ? "—" : pct(summary.kpi.achievementRate * 100)}
+            </div>
+            <div className="text-xs text-muted tabular-nums">
+              {JUDGEMENT_LABEL.above} {summary.kpi.above}・{JUDGEMENT_LABEL.meet} {summary.kpi.meet}・{JUDGEMENT_LABEL.below} {summary.kpi.below}・未判定 {summary.kpi.unjudged}
+            </div>
+            <div className="mt-1 text-xs text-muted">KGI：{p.kgi ?? "未設定"}{p.kgiResult ? ` → ${p.kgiResult}` : ""}</div>
+          </Card>
+          <Card>
+            <div className="eyebrow mb-2">コスト（承認済み）</div>
+            {showTotal ? (
+              <>
+                <div className="font-display text-2xl tabular-nums">{formatMan(all.approved.cost, 1)}</div>
+                <div className="text-xs text-muted tabular-nums">未承認 {formatMan(all.pending.cost, 1)}・実際の給与の時給で数える</div>
+              </>
+            ) : (
+              <div className="text-sm text-muted">円は主・職制長・上長が見られます</div>
+            )}
+          </Card>
+        </div>
+        {showTotal && (all.approved.missingWage || all.pending.missingWage) ? (
+          <p className="text-xs text-error">時給なし（報酬が未登録など）の人のログがあり、その分は円に入っていません（時間には入っています）</p>
+        ) : null}
+        {memberRows.length > 0 ? (
+          <Table
+            head={
+              <tr>
+                <Th>メンバー</Th>
+                <Th num>使った時間（承認済み）</Th>
+                <Th num>うち残業</Th>
+                <Th num>未承認</Th>
+                {anyYenColumn ? <Th num>コスト</Th> : null}
+              </tr>
+            }
+          >
+            {memberRows.map((x) => (
+              <tr key={x.memberId}>
+                <Td>
+                  {x.m?.name}
+                  {x.memberId === p.ownerMemberId ? <span className="ml-2"><Badge tone="info">主</Badge></span> : null}
+                </Td>
+                <Td num>{formatHours(x.split.approved.hours)}</Td>
+                <Td num>{x.split.approved.overtimeHours > 0 ? formatHours(x.split.approved.overtimeHours) : "—"}</Td>
+                <Td num className={x.split.pending.hours > 0 ? "text-warning" : "text-muted"}>{x.split.pending.hours > 0 ? formatHours(x.split.pending.hours) : "—"}</Td>
+                {anyYenColumn ? (
+                  <Td num>
+                    {!x.showYen ? (
+                      <span className="text-muted">—</span>
+                    ) : x.split.approved.missingWage || x.split.pending.missingWage ? (
+                      <span className="text-error">時給なし</span>
+                    ) : (
+                      <>
+                        {formatMan(x.split.approved.cost, 1)}
+                        {x.split.pending.cost > 0 ? <div className="text-xs text-muted">未承認 {formatMan(x.split.pending.cost, 1)}</div> : null}
+                      </>
+                    )}
+                  </Td>
+                ) : null}
+              </tr>
+            ))}
+          </Table>
+        ) : null}
+        <p className="text-xs text-muted">
+          {hiddenMembers > 0 ? `ほか ${hiddenMembers} 人の内訳は出していません（合計には入っています）。` : ""}
+          タスクに付いていないログ（ログで「仕事」だけ選んだ分）{formatHours(sumHours(logs.filter((l) => l.taskId === null).map((l) => l.hours)))} も使った時間に入ります。
+        </p>
+      </section>
 
       <section className="hub-section" aria-label="本文">
         <h3>本文</h3>
@@ -178,7 +294,7 @@ export default async function ProjectPage({ params }: Props) {
             acceptedAt: t.acceptedAt,
             completedAt: t.completedAt,
             updatedAt: t.updatedAt.toISOString(),
-            actual: toActual(byTask.get(t.id)),
+            actual: toActual(byTask.get(t.id), showTotal),
             parentTaskId: t.parentTaskId,
             requesterShokuseiId: edgeOf.get(t.id)?.requesterShokuseiId ?? p.shokuseiId,
             tier: edgeOf.get(t.id)?.tier ?? null,
@@ -186,11 +302,11 @@ export default async function ProjectPage({ params }: Props) {
           }))}
           totals={{
             estimatedHours: sumHours(tasks.map((t) => t.estimatedHours)),
-            actual: toActual(splitActuals(taskLogs, rateOf)),
+            actual: toActual(splitActuals(taskLogs, wageOf), showTotal),
           }}
           members={masters.members.map((m) => ({ id: m.id, name: m.name, shokuseiIds: m.shokuseiIds }))}
           shokusei={masters.shokusei.map((s) => ({ id: s.id, name: s.name }))}
-          currentRates={currentRates}
+          orderRates={orderRates}
           canAdd={canEditContent}
           today={today}
         />
@@ -204,6 +320,7 @@ export default async function ProjectPage({ params }: Props) {
             tasks={tasks.map((t) => ({ id: t.id, title: t.title, parentTaskId: t.parentTaskId }))}
             shokusei={masters.shokusei.map((s) => ({ id: s.id, name: s.name }))}
             projectShokuseiId={p.shokuseiId}
+            showLabor={showTotal}
           />
         </section>
       ) : null}
@@ -248,57 +365,6 @@ export default async function ProjectPage({ params }: Props) {
         ) : null}
       </section>
 
-      <section className="hub-section" aria-label="工数・コスト合計">
-        <h3>工数・コスト合計</h3>
-        <div className="grid gap-3 md:grid-cols-3">
-          <Card tone="accent">
-            <div className="eyebrow mb-2">承認済み</div>
-            <div className="font-display text-2xl tabular-nums">{formatHours(all.approved.hours)}</div>
-            <div className="text-muted tabular-nums">{formatMan(all.approved.cost, 1)}</div>
-          </Card>
-          <Card>
-            <div className="eyebrow mb-2">未承認</div>
-            <div className="font-display text-2xl tabular-nums">{formatHours(all.pending.hours)}</div>
-            <div className="text-muted tabular-nums">{formatMan(all.pending.cost, 1)}</div>
-          </Card>
-          <Card>
-            <div className="eyebrow mb-2">うちタスクに付いていないログ</div>
-            <div className="font-display text-2xl tabular-nums">
-              {formatHours(sumHours(logs.filter((l) => l.taskId === null).map((l) => l.hours)))}
-            </div>
-            <div className="text-xs text-muted">ログで「仕事」だけ選んだ分</div>
-          </Card>
-        </div>
-        {all.approved.missingRate || all.pending.missingRate ? (
-          <p className="text-xs text-error">単価が未登録の職制・期のログがあり、その分はコストに入っていません</p>
-        ) : null}
-        {visibleMembers.length > 0 ? (
-          <Table
-            head={
-              <tr>
-                <Th>メンバー</Th>
-                <Th num>承認済み時間</Th>
-                <Th num>コスト</Th>
-                <Th num>未承認時間</Th>
-                <Th num>未承認コスト</Th>
-              </tr>
-            }
-          >
-            {visibleMembers.map((x) => (
-              <tr key={x.memberId}>
-                <Td>{x.m?.name}</Td>
-                <Td num>{formatHours(x.split.approved.hours)}</Td>
-                <Td num>{formatMan(x.split.approved.cost, 1)}</Td>
-                <Td num>{formatHours(x.split.pending.hours)}</Td>
-                <Td num>{formatMan(x.split.pending.cost, 1)}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : null}
-        {hiddenMembers > 0 ? (
-          <p className="text-xs text-muted">ほか {hiddenMembers} 人の内訳は、台帳を見る権限が無いため出していません（合計には入っています）</p>
-        ) : null}
-      </section>
     </div>
   );
 }

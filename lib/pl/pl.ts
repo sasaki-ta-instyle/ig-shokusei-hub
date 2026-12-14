@@ -5,10 +5,11 @@
  */
 import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
 import { externalSpend } from "./expenses";
-import { laborCommitted, laborCost, recentWeeklyAverageHours, remainingWeeks } from "./labor";
+import { laborCommitted, laborCost, logHours, recentWeeklyAverageCost, remainingWeeks } from "./labor";
 import { internalOrders, internalOrdersCommitted, internalSales, isInternalOrder } from "./orders";
 import { NO_COMPANY, type AssignmentIn, type CompanyIn, type CompanyKey, type ExpenseIn, type RatioIn, type TaskIn, type WorkLogIn } from "./types";
 import { wallet, type Wallet } from "./wallet";
+import type { WageLookup } from "./wage";
 
 /** PL の行（すべて円）。 */
 export type PlLines = {
@@ -55,7 +56,8 @@ export type MediaFrame = {
 
 export type ShokuseiPlInput = {
   shokuseiId: number;
-  hourlyRate: number;
+  /** メンバー × 週の時給（実際の給与から。lib/pl/wage.ts）。人件費はログ 1 行ずつこれで数える。 */
+  wageOf: WageLookup;
   /** 予算の出し方（期の設定と、この職制の月ごとの給与の合計）。 */
   basis: BudgetBasisIn;
   companies: readonly CompanyIn[];
@@ -127,20 +129,25 @@ export type ShokuseiPlResult = {
   byCompany: CompanyPl[];
   wallet: Wallet;
   media: MediaFrame;
+  /** 人件費に入れた時間（この職制として書かれた、承認済みのログ）。 */
+  laborHours: number;
+  /** 時給が引けないログがある（その分は人件費・約束済みに入っていない。時間には入っている）。 */
+  missingWage: boolean;
 };
 
 const keyOf = (companyId: number | null): CompanyKey => companyId ?? NO_COMPANY;
 
 /** 職制×期の PL・会社別内訳・財布・預かり分をまとめて出す。 */
 export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
-  const { shokuseiId: id, hourlyRate } = input;
+  const { shokuseiId: id, wageOf } = input;
   const { budget, basis } = selectBudget(input);
   const spend = externalSpend(input.expenses, id);
+  const labor = laborCost(input.logs, id, wageOf);
 
   const actual = pl({
     budget: budget.total,
     internalSales: internalSales(input.tasks, id),
-    laborCost: laborCost(input.logs, id, hourlyRate),
+    laborCost: labor.cost,
     internalOrders: internalOrders(input.tasks, id),
     externalSpend: spend.paid,
   });
@@ -160,7 +167,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
       const result = pl({
         budget: key === NO_COMPANY ? 0 : (budget.byCompany.find((c) => c.companyId === key)?.budget ?? 0),
         internalSales: internalSales(tasks, id),
-        laborCost: laborCost(logs, id, hourlyRate),
+        laborCost: laborCost(logs, id, wageOf).cost,
         internalOrders: internalOrders(tasks, id),
         externalSpend: externalSpend(expenses, id).paid,
       });
@@ -169,13 +176,13 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
     .sort((a, b) => (a.companyId === NO_COMPANY ? 1 : b.companyId === NO_COMPANY ? -1 : a.companyId - b.companyId));
 
   // ── 財布 ──
-  const avg = recentWeeklyAverageHours(input.logs, id, input.asOfWeekStart);
+  const avg = recentWeeklyAverageCost(input.logs, id, input.asOfWeekStart, wageOf);
   const weeksLeft = remainingWeeks(input.today, input.periodEnd);
   const w = wallet({
     budget: budget.total,
     used: { labor: actual.laborCost, orders: actual.internalOrders, external: spend.paid },
     committed: {
-      labor: laborCommitted(avg, weeksLeft, hourlyRate),
+      labor: laborCommitted(avg.cost, weeksLeft),
       orders: internalOrdersCommitted(input.tasks, id),
       external: spend.committed,
     },
@@ -193,5 +200,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
       committed: spend.mediaCommitted,
       unused: budget.mediaTotal - spend.mediaPaid - spend.mediaCommitted,
     },
+    laborHours: logHours(input.logs, id),
+    missingWage: labor.missingWage || avg.missingWage,
   };
 }

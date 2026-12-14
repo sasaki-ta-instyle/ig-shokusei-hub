@@ -18,8 +18,11 @@ export function OrderFlow({
   tasks,
   shokusei,
   projectShokuseiId,
+  showLabor,
 }: {
   flow: ProjectOrderFlow;
+  /** 人件費と差し引き（人件費を含む）を出すか（cost.viewTotal）。false なら受けた・頼んだだけ。 */
+  showLabor: boolean;
   tasks: { id: number; title: string; parentTaskId: number | null }[];
   shokusei: Opt[];
   projectShokuseiId: number;
@@ -79,8 +82,8 @@ export function OrderFlow({
             <Th>立場</Th>
             <Th num>受けた</Th>
             <Th num>頼んだ</Th>
-            <Th num>人件費</Th>
-            <Th num>差し引き</Th>
+            {showLabor ? <Th num>人件費</Th> : null}
+            {showLabor ? <Th num>差し引き</Th> : null}
           </tr>
         }
       >
@@ -100,15 +103,20 @@ export function OrderFlow({
               {man(p.orderedAccepted)}
               {p.orderedOpen > 0 ? <div className="text-xs text-muted">未検収 {man(p.orderedOpen)}</div> : null}
             </Td>
-            <Td num>{man(p.laborCost)}</Td>
-            <Td num className={`font-semibold ${p.net < 0 ? "text-error" : ""}`}>{man(p.net)}</Td>
+            {showLabor ? <Td num>{man(p.laborCost)}</Td> : null}
+            {showLabor ? <Td num className={`font-semibold ${p.net < 0 ? "text-error" : ""}`}>{man(p.net)}</Td> : null}
           </tr>
         ))}
       </Table>
       <ul className="flex flex-col gap-1 text-xs text-muted">
         <li>検収した日の月に、受けた額は受け手の職制 PL の「社内売上」、頼んだ額は依頼元の「社内外注」に入ります（職制名から各 PL へ）。</li>
-        <li>未検収の額は依頼元の財布の「約束済み」です。人件費は承認済みのログ（時間 × ログを書いた職制の単価）。</li>
-        <li>差し引き = 受けた − 頼んだ − 人件費（検収済み・承認済みだけ）。元請けは予算から出すので、ここではマイナスになります。</li>
+        <li>未検収の額は依頼元の財布の「約束済み」です。</li>
+        {showLabor ? (
+          <>
+            <li>人件費は承認済みのログを、書いた人の実際の給与から出した時給で数えたもの（残業は割増、法定福利費込み）。</li>
+            <li>差し引き = 受けた − 頼んだ − 人件費（検収済み・承認済みだけ）。元請けは予算から出すので、ここではマイナスになります。</li>
+          </>
+        ) : null}
       </ul>
     </div>
   );

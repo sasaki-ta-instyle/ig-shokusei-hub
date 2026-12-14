@@ -26,7 +26,7 @@ export {
   type FlowParty,
   type ProjectOrderFlow,
 } from "./orders";
-export { laborCost, logHours, remainingWeeks, recentWeeklyAverageHours, laborCommitted } from "./labor";
+export { laborCost, logHours, remainingWeeks, recentWeeklyAverageCost, laborCommitted, type LaborCost } from "./labor";
 export { externalSpend, type ExternalSpend } from "./expenses";
 export { wallet, type Wallet, type WalletBreakdown } from "./wallet";
 export { contributedAmount } from "./contribution";
@@ -67,13 +67,41 @@ export {
 export { planSnapshotFrom, parsePlanSnapshot, planResult, diff } from "./plan";
 export {
   splitActuals,
+  hoursCost,
   actualsByTask,
   actualsByMember,
+  actualsByShokusei,
   type ActualSplit,
   type ActualHoursCost,
   type LogForTotals,
-  type RateLookup,
 } from "./actuals";
+export {
+  dailyScheduledHours,
+  fiscalYearBusinessDays,
+  fiscalYearOfDate,
+  fixedOvertimeHoursOn,
+  hourlyWage,
+  logCost,
+  makeWageLookup,
+  monthlyScheduledHours,
+  ruleOn,
+  salaryOn,
+  type Wage,
+  type WageLookup,
+  type WageSources,
+  type WorkRule,
+} from "./wage";
+export {
+  kpiBreakdown,
+  monthlyOvertime,
+  overtimeError,
+  projectHoursSummary,
+  type KpiBreakdown,
+  type MonthlyOvertime,
+  type ProjectHoursSummary,
+  type SummaryLogIn,
+  type SummaryTaskIn,
+} from "./overtime";
 export {
   allocate,
   fiscalYearOf,

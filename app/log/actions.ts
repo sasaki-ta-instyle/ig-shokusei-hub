@@ -12,6 +12,7 @@ import { db, schema } from "@/db/client";
 import type { ActionFormResult } from "@/components/ui";
 import { assertCan, can, type Actor } from "@/lib/authz";
 import { mondayOf } from "@/lib/dates";
+import { overtimeError } from "@/lib/pl";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { isHttpUrl } from "./_lib/deliverable";
@@ -94,6 +95,13 @@ async function parseLog(actor: Actor, fd: FormData) {
 
   const hours = v.decimal(fd, "hours", "時間", { min: 0.5, max: 80, scale: 1 });
   if ((Number(hours) * 2) % 1 !== 0) throw new v.ValidationError("時間は 0.5 刻みで入力してください");
+  // うち残業：空欄は 0。その行の時間以下・0.5 刻み（DB の check 制約と同じ決まりを先に言葉で返す）
+  const overtimeHours =
+    fd.get("overtimeHours") === null || String(fd.get("overtimeHours")).trim() === ""
+      ? "0"
+      : v.decimal(fd, "overtimeHours", "うち残業", { min: 0, max: 80, scale: 1 });
+  const otError = overtimeError(Number(hours), Number(overtimeHours));
+  if (otError) throw new v.ValidationError(otError);
 
   const description = v.text(fd, "description", "やったこと", { max: 200 });
   if (/[\r\n]/.test(description)) throw new v.ValidationError("やったことは 1 行で書いてください");
@@ -110,7 +118,7 @@ async function parseLog(actor: Actor, fd: FormData) {
   }
   const resultNote = v.optionalText(fd, "resultNote", "結果の数字", { max: 200 });
 
-  return { weekStart, shokuseiId, companyId, projectId, taskId, hours, description, deliverableUrl, noDeliverableReason, resultNote };
+  return { weekStart, shokuseiId, companyId, projectId, taskId, hours, overtimeHours, description, deliverableUrl, noDeliverableReason, resultNote };
 }
 
 export async function saveLog(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {

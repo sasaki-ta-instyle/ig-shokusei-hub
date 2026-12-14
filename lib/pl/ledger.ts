@@ -3,21 +3,26 @@
  * クライアント → 仕事（KGI → 結果）→ タスク（KPI）の順に、時間・コスト・締め切り・判定を並べる。
  *
  * - 時間・コストは承認済みのログだけで数える（spec §4）。未承認の時間は unapprovedHours として別に持つ
- * - コスト = 時間 × ログの職制の社内時間単価（給与・個人の時給は使わない）
+ * - コスト = ログ 1 行ずつ、メンバーの実際の給与から出す時給で数える（wage.ts の logCost。残業は割増、法定福利費込み）
+ * - 時給が引けないログは時間に入れ、コストには入れず missingWage を立てる（0 円として黙って通さない）
  * - プロジェクトに付かないログ（教育・職制の定例）は「プロジェクト外」として職制ごとに分ける
  * - プロジェクトに付くがタスクに付かないログは、その仕事の「定例・2 時間未満の作業」行にまとめる
  * - KPI 達成 n/m：判定（above / meet / below）が付いたタスクのうち above・meet の数
  * - 締め切り守れた n/m：締め切りと完了日がそろったタスクのうち 完了日 ≦ 締め切り の数
  */
-import { cost } from "./cost";
+import { logCost, type WageLookup } from "./wage";
 import type { Judgement, TaskStatus } from "@/db/schema";
 
 export type LedgerLogIn = {
+  memberId: number;
+  /** 週の月曜 'YYYY-MM-DD'。 */
+  weekStart: string;
   shokuseiId: number;
   companyId: number | null;
   projectId: number | null;
   taskId: number | null;
   hours: number;
+  overtimeHours: number;
   approved: boolean;
 };
 
@@ -49,11 +54,19 @@ export type LedgerInput = {
   projects: readonly LedgerProjectIn[];
   companies: readonly { id: number; name: string }[];
   shokusei: readonly { id: number; name: string }[];
-  /** 職制 id → その期の社内時間単価。 */
-  rates: ReadonlyMap<number, number>;
+  /** メンバー × 週の時給。 */
+  wageOf: WageLookup;
 };
 
-export type HoursCost = { hours: number; unapprovedHours: number; cost: number };
+export type HoursCost = {
+  hours: number;
+  /** hours（承認済み）のうち残業。 */
+  overtimeHours: number;
+  unapprovedHours: number;
+  cost: number;
+  /** 時給が引けない承認済みのログがある（cost はその分を含まない）。 */
+  missingWage: boolean;
+};
 
 export type LedgerTaskRow = HoursCost & {
   kind: "task";
@@ -99,7 +112,7 @@ export type Ledger = {
   total: LedgerTotals & { clientCount: number };
 };
 
-const ZERO: HoursCost = { hours: 0, unapprovedHours: 0, cost: 0 };
+const ZERO: HoursCost = { hours: 0, overtimeHours: 0, unapprovedHours: 0, cost: 0, missingWage: false };
 
 /** 0.5 刻みの時間を誤差なく足す。 */
 function addHours(a: number, b: number): number {
@@ -113,14 +126,20 @@ export function sumHours(values: readonly (number | string | null)[]): number {
 }
 
 function addHc(a: HoursCost, b: HoursCost): HoursCost {
-  return { hours: addHours(a.hours, b.hours), unapprovedHours: addHours(a.unapprovedHours, b.unapprovedHours), cost: a.cost + b.cost };
+  return {
+    hours: addHours(a.hours, b.hours),
+    overtimeHours: addHours(a.overtimeHours, b.overtimeHours),
+    unapprovedHours: addHours(a.unapprovedHours, b.unapprovedHours),
+    cost: a.cost + b.cost,
+    missingWage: a.missingWage || b.missingWage,
+  };
 }
 
-function logHc(l: LedgerLogIn, rates: ReadonlyMap<number, number>): HoursCost {
-  if (!l.approved) return { hours: 0, unapprovedHours: l.hours, cost: 0 };
-  const rate = rates.get(l.shokuseiId);
-  if (rate === undefined) throw new Error(`ledger: 社内時間単価が未登録です（shokusei=${l.shokuseiId}）`);
-  return { hours: l.hours, unapprovedHours: 0, cost: cost(l.hours, rate) };
+function logHc(l: LedgerLogIn, wageOf: WageLookup): HoursCost {
+  if (!l.approved) return { ...ZERO, unapprovedHours: l.hours };
+  const wage = wageOf(l.memberId, l.weekStart);
+  if (wage === null) return { ...ZERO, hours: l.hours, overtimeHours: l.overtimeHours, missingWage: true };
+  return { ...ZERO, hours: l.hours, overtimeHours: l.overtimeHours, cost: logCost(l.hours, l.overtimeHours, wage) };
 }
 
 export function deadlineKept(t: Pick<LedgerTaskIn, "dueDate" | "completedAt">): boolean | null {
@@ -179,7 +198,7 @@ export function buildLedger(input: LedgerInput): Ledger {
   const bump = <K>(m: Map<K, HoursCost>, k: K, v: HoursCost) => m.set(k, addHc(m.get(k) ?? ZERO, v));
 
   for (const l of input.logs) {
-    const hc = logHc(l, input.rates);
+    const hc = logHc(l, input.wageOf);
     if (l.taskId !== null) {
       const t = taskById.get(l.taskId);
       if (!t) throw new Error(`ledger: unknown task ${l.taskId}`);

@@ -1,4 +1,4 @@
-/** cost = 時間 × 社内時間単価（職制×期）。円は四捨五入して整数。 */
+/** cost = 時間 × 単価（社内外注の合意金額の初期値などに使う）。円は四捨五入して整数。人件費は wage.ts の logCost。 */
 export function cost(hours: number, hourlyRate: number): number {
   if (!Number.isFinite(hours) || !Number.isFinite(hourlyRate)) {
     throw new Error(`cost: invalid input hours=${hours} rate=${hourlyRate}`);

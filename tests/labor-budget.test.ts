@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { computeShokuseiPl, laborBudget, monthlyBudget, periodMonths, shokuseiBudget, type ShokuseiPlInput, type WorkLogIn } from "@/lib/pl";
+import { flatWage } from "./flat-wage";
 import { monthlyPayroll, type PayrollMemberIn } from "@/lib/pl/payroll";
 
 const MAN = 10_000;
@@ -11,12 +12,12 @@ const PR = 2;
 const MEBIUS = 10;
 const CANELE = 11;
 
-const log = (companyId: number | null, hours: number, weekStart = "2026-10-05"): WorkLogIn => ({ memberId: 1, shokuseiId: PR, companyId, weekStart, hours });
+const log = (companyId: number | null, hours: number, weekStart = "2026-10-05"): WorkLogIn => ({ memberId: 1, shokuseiId: PR, companyId, weekStart, hours, overtimeHours: 0 });
 
 function input(over: Partial<ShokuseiPlInput> = {}): ShokuseiPlInput {
   return {
     shokuseiId: PR,
-    hourlyRate: 5000,
+    wageOf: flatWage,
     basis: { kind: "labor", salaryByMonth: [320, 320, 320, 320, 320, 320].map((v) => v * MAN), welfarePct: 15, laborSharePct: 50 },
     // 一般比率の予算 = 8 億 × 6% = 4,800 万（§4-8 の表の PR の一般比率の予算）
     companies: [

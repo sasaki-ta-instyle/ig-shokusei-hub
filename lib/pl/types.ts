@@ -49,6 +49,8 @@ export type WorkLogIn = {
   /** 週の月曜 'YYYY-MM-DD'。 */
   weekStart: string;
   hours: number;
+  /** hours のうち残業（0.5 刻み、hours 以下）。 */
+  overtimeHours: number;
 };
 
 export type ExpenseIn = {

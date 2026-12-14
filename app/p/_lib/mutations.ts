@@ -108,6 +108,8 @@ const PROJECT_KEYS = new Set([
   "url",
   "progressNote",
   "isPrivate",
+  "budgetHours",
+  "ownerMemberId",
 ]);
 
 /** プロパティの部分更新（来た項目だけ）。 */
@@ -161,6 +163,19 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
   if (has("isPrivate")) {
     if (typeof src.isPrivate !== "boolean") throw new v.ValidationError("非公開の値が正しくありません");
     set.isPrivate = src.isPrivate;
+  }
+  if (has("budgetHours")) {
+    if (src.budgetHours === null || src.budgetHours === "") set.budgetHours = null;
+    else {
+      const hours = v.decimal(src, "budgetHours", "予算時間", { min: 0, max: 99999, scale: 1 });
+      if ((Number(hours) * 2) % 1 !== 0) throw new v.ValidationError("予算時間は 0.5 刻みで入力してください");
+      set.budgetHours = hours;
+    }
+  }
+  if (has("ownerMemberId")) {
+    const ownerMemberId = v.optionalInt(src, "ownerMemberId", "主", { min: 1 });
+    if (ownerMemberId !== null) await assertActiveMembers([ownerMemberId]);
+    set.ownerMemberId = ownerMemberId;
   }
   const memberIds = has("memberIds") ? idArray(src, "memberIds", "メンバー", { max: 100 }) : null;
   if (memberIds) await assertActiveMembers(memberIds);

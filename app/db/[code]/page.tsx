@@ -3,6 +3,7 @@
  * メンバーは所属（主な職制 → 兼務の順）。全員が見てよい基本情報だけ（/people と同じ範囲）。
  * 絞り込み：ステータス（既定はアーカイブ以外）・会社・メンバー（URL に保持）。
  * 一覧に出すのは can(actor, "project.view") が true のものだけ（非公開を漏らさない）。新規作成は project.create の人だけ。
+ * 表には時間と予算（予算時間・使った時間（承認済み）・消化率・残業比率・KPI 達成）も出す。円は出さない。
  * 表の見出しで並べ替えられる。並びは人ごとに覚え（lib/user-sort.ts）、同じ並びをボード・ガントにも使う。
  */
 import "@/app/p/_components/hub.css";
@@ -23,10 +24,11 @@ import { Gantt, type GanttZoom } from "@/components/gantt/Gantt";
 import { can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
-import { formatDate, formatYen } from "@/lib/format";
+import { formatDate, formatHours, formatPct, formatYen } from "@/lib/format";
 import { PROJECT_STATUS, PROJECT_STATUSES, TASK_STATUSES, parseProjectStatus, type ProjectStatus } from "@/lib/status";
-import { idParam, loadMasters, loadReceivedOrders, loadTasks, loadVisibleProjects, param, refOf } from "@/app/p/_lib/data";
+import { idParam, loadMasters, loadProjectHoursSummaries, loadReceivedOrders, loadTasks, loadVisibleProjects, param, refOf } from "@/app/p/_lib/data";
 import { ganttRowsFor } from "@/app/p/_lib/gantt";
+import type { ProjectHoursSummary } from "@/lib/pl";
 import { calendarRange, loadCalendarEvents, parseMonth } from "@/app/p/_lib/calendar";
 import { Filters } from "@/app/p/_components/Filters";
 import { MonthCalendar } from "@/app/p/_components/MonthCalendar";
@@ -86,11 +88,14 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
   const companyName = (id: number | null) => masters.companies.find((c) => c.id === id)?.name ?? null;
   const memberName = (id: number | null) => masters.members.find((m) => m.id === id)?.name ?? null;
   const projectSort = await getUserSort("dbProjects", actor.id);
+  const loaded = tab === "orders" || tab === "members" ? [] : await loadVisibleProjects(actor, filter);
+  const hoursOf = tab === "table" ? await loadProjectHoursSummaries(loaded) : new Map<number, ProjectHoursSummary>();
+  const sumOf = (id: number) => hoursOf.get(id) ?? null;
   const projects =
     tab === "orders" || tab === "members"
       ? []
       : sortRows(
-          await loadVisibleProjects(actor, filter),
+          loaded,
           {
             // 会社は表面の並び（管理 → 会社の並び）の順
             company: (p) => (p.companyId === null ? null : masters.companies.findIndex((c) => c.id === p.companyId)),
@@ -101,6 +106,11 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
             progress: (p) => p.progressNote,
             kgi: (p) => p.kgi,
             url: (p) => p.url,
+            budget: (p) => (p.budgetHours === null ? null : Number(p.budgetHours)),
+            used: (p) => sumOf(p.id)?.usedHours ?? null,
+            consumption: (p) => sumOf(p.id)?.consumptionPct ?? null,
+            overtime: (p) => sumOf(p.id)?.overtimeRatio ?? null,
+            kpi: (p) => sumOf(p.id)?.kpi.achievementRate ?? null,
             sortOrder: () => 0, // 選んでいないとき＝読み込んだ順のまま
           },
           projectSort,
@@ -163,6 +173,11 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
                 <SortTh {...sth} column="endDate">終了日</SortTh>
                 <SortTh {...sth} column="progress">進捗</SortTh>
                 <SortTh {...sth} column="kgi">KGI</SortTh>
+                <SortTh {...sth} column="budget" num>予算時間</SortTh>
+                <SortTh {...sth} column="used" num>使った時間</SortTh>
+                <SortTh {...sth} column="consumption" num>消化率</SortTh>
+                <SortTh {...sth} column="overtime" num>残業比率</SortTh>
+                <SortTh {...sth} column="kpi" num>KPI 達成</SortTh>
                 <SortTh {...sth} column="url">URL</SortTh>
               </tr>
             }
@@ -189,6 +204,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
                 <Td className="max-w-64 text-xs">
                   <span className="line-clamp-2">{p.kgi ?? "—"}</span>
                 </Td>
+                <HoursCells budget={p.budgetHours === null ? null : Number(p.budgetHours)} s={sumOf(p.id)} />
                 <Td>
                   {p.url ? (
                     <a href={p.url} target="_blank" rel="noreferrer" aria-label="URL を開く" className="btn btn-ghost btn-sm">
@@ -238,6 +254,27 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
 
       {tab === "members" ? <MembersTab shokuseiId={s.id} today={today} /> : null}
     </div>
+  );
+}
+
+const pct1 = (v: number | null) => (v === null ? "—" : formatPct(Math.round(v * 10) / 10));
+
+/** 予算時間・使った時間（承認済み）・消化率・残業比率・KPI 達成の 5 列。 */
+function HoursCells({ budget, s }: { budget: number | null; s: ProjectHoursSummary | null }) {
+  return (
+    <>
+      <Td num>{budget === null ? <span className="text-muted">—</span> : formatHours(budget)}</Td>
+      <Td num>
+        {s ? formatHours(s.usedHours) : "—"}
+        {s && s.pendingHours > 0 ? <div className="text-xs text-muted">未承認 {formatHours(s.pendingHours)}</div> : null}
+      </Td>
+      <Td num className={s?.consumptionPct != null && s.consumptionPct > 100 ? "font-semibold text-error" : ""}>{pct1(s?.consumptionPct ?? null)}</Td>
+      <Td num>{pct1(s?.overtimeRatio == null ? null : s.overtimeRatio * 100)}</Td>
+      <Td num>
+        {pct1(s?.kpi.achievementRate == null ? null : s.kpi.achievementRate * 100)}
+        {s && s.kpi.judged > 0 ? <div className="text-xs text-muted">{s.kpi.judged} 件判定</div> : null}
+      </Td>
+    </>
   );
 }
 

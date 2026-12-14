@@ -1,6 +1,7 @@
 /**
  * やったことログ（spec §5 `/log`・design.md §6）。
- * 週（月曜）を選び、行で入力する。週合計と稼働可能時間（lib/capacity）を並べる。
+ * 週（月曜）を選び、行で入力する。週合計と稼働可能時間（lib/capacity）、その月の残業と固定残業（勤務ルール）を並べる。
+ * 行ごとに「うち残業」を入れる（その行の時間以下・0.5 刻み。人件費では割増で数える）。
  * 自分の未承認の行だけ編集・削除できる。承認者（log.approve）には承認待ち一覧と一括承認を出す。
  */
 import type { Metadata } from "next";
@@ -12,7 +13,8 @@ import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { weekCapacity } from "@/lib/capacity";
 import { addDays, isIsoDate, mondayOf, todayIso } from "@/lib/dates";
 import { formatDate, formatHours } from "@/lib/format";
-import { sumHours } from "@/lib/pl";
+import { monthLabel, monthOf, sumHours, type MonthlyOvertime } from "@/lib/pl";
+import { loadMyMonthOvertime } from "@/app/_lib/home-queries";
 import { isTaskClosed } from "@/lib/status";
 import { requireActorPage } from "@/lib/session";
 import { parseDeliverable } from "./_lib/deliverable";
@@ -37,7 +39,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const sunday = addDays(week, 6);
   const thisWeek = mondayOf(todayIso());
 
-  const [shokuseiRows, companies, projects, myLogs, pending] = await Promise.all([
+  const [shokuseiRows, companies, projects, myLogs, pending, overtime] = await Promise.all([
     db.select({ id: schema.shokusei.id, name: schema.shokusei.name, sortOrder: schema.shokusei.sortOrder }).from(schema.shokusei),
     db
       .select({ id: schema.companies.id, name: schema.companies.name })
@@ -47,6 +49,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     getVisibleProjects(actor),
     getMyWeekLogs(actor.id, week),
     getPendingForApprover(actor),
+    loadMyMonthOvertime(actor.id, monthOf(week)), // 週は月曜の月に数える（台帳・PL と同じ）
   ]);
   const projectIds = projects.map((p) => p.id);
   const taskRows = projectIds.length
@@ -94,6 +97,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       projectId: l.projectId,
       taskId: l.taskId,
       hours: String(l.hours),
+      overtimeHours: l.overtimeHours > 0 ? String(l.overtimeHours) : "",
       description: l.description,
       deliverableUrl: d.kind === "url" ? d.url : "",
       noDeliverable: d.kind === "reason",
@@ -165,7 +169,10 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             </button>
           </form>
         </div>
-        <WeekTotal total={total} approved={totalApproved} capacity={cap.hours} holidays={cap.holidays} />
+        <div className="flex flex-wrap gap-3">
+          <WeekTotal total={total} approved={totalApproved} capacity={cap.hours} holidays={cap.holidays} />
+          <MonthOvertime ot={overtime} weekOvertime={sumHours(myLogs.map((l) => l.overtimeHours))} />
+        </div>
       </div>
 
       <section className="mb-12 flex flex-col gap-3">
@@ -176,7 +183,10 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                 const d = parseDeliverable(l);
                 return (
                   <li key={l.id} className="grid grid-cols-[72px_minmax(0,1fr)_minmax(0,1.4fr)_auto] items-baseline gap-3">
-                    <span className="num text-right font-medium">{formatHours(l.hours)}</span>
+                    <span className="num text-right font-medium">
+                      {formatHours(l.hours)}
+                      {l.overtimeHours > 0 ? <span className="block text-xs font-normal text-muted">残業 {formatHours(l.overtimeHours)}</span> : null}
+                    </span>
                     <span className="truncate text-muted">{whereOf(l)}</span>
                     <span className="truncate">{l.description}</span>
                     <span className="text-xs text-muted">
@@ -230,6 +240,31 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         </section>
       ) : null}
     </>
+  );
+}
+
+/** その月の残業（承認済み・未承認とも）と固定残業までの残り。超えたら警告。 */
+function MonthOvertime({ ot, weekOvertime }: { ot: MonthlyOvertime; weekOvertime: number }) {
+  return (
+    <div className="min-w-64 rounded-[var(--r)] bg-surface px-4 py-3">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-xs text-muted">{monthLabel(ot.month)}の残業 / 固定残業</span>
+        <span className="num">
+          <span className={`font-display text-xl font-semibold ${ot.exceeded ? "text-error" : ""}`}>{formatHours(ot.overtimeHours)}</span>
+          <span className="text-muted"> / {ot.fixedHours === null ? "—" : formatHours(ot.fixedHours)}</span>
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted">
+        <span>この週 {formatHours(weekOvertime)}</span>
+        {ot.remainingHours === null ? (
+          <span className="text-warning">勤務ルールが未登録です</span>
+        ) : ot.exceeded ? (
+          <span className="text-error">固定残業を {formatHours(-ot.remainingHours)} 超えています。上長に相談してください</span>
+        ) : (
+          <span>残り {formatHours(ot.remainingHours)}</span>
+        )}
+      </div>
+    </div>
   );
 }
 

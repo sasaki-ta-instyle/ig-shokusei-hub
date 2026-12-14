@@ -36,8 +36,25 @@ export const SEED_SHOKUSEI: readonly { code: string; name: string }[] = [
   { code: "sales", name: "セールス" },
 ];
 
-/** 社内時間単価（仮）。 */
+/** 社内外注の単価（仮、円/時）。他の職制に頼むときの合意金額の初期値にだけ使う（人件費は実際の給与の時給）。 */
 export const SEED_HOURLY_RATE = 5000;
+
+/**
+ * 勤務ルール（時給と残業の割増の元）。2026 年度は 10:00〜18:00、2027 年度から 10:30〜18:00。
+ * 休憩 1 時間・固定残業 11 時間/月・割増 1.25・夏期休暇 3 日・年末年始 12/29〜1/3。
+ */
+export const SEED_WORK_RULES = [
+  { effectiveOn: "2026-04-01", startTime: "10:00", endTime: "18:00" },
+  { effectiveOn: "2027-04-01", startTime: "10:30", endTime: "18:00" },
+].map((r) => ({
+  ...r,
+  breakMinutes: 60,
+  fixedOvertimeHours: "11",
+  overtimePremium: "1.25",
+  summerLeaveDays: 3,
+  yearEndFrom: "12-29",
+  yearEndTo: "01-03",
+}));
 
 /** 業態は仮。 */
 export const SEED_COMPANIES: readonly { name: string; businessType: BusinessType }[] = [
@@ -124,7 +141,10 @@ async function main() {
     const shokuseiRows = await tx.select().from(schema.shokusei);
     const shokuseiByCode = new Map(shokuseiRows.map((s) => [s.code, s]));
 
-    // 単価
+    // 勤務ルール（同じ適用開始日があれば触らない）
+    await tx.insert(schema.workRules).values(SEED_WORK_RULES).onConflictDoNothing({ target: schema.workRules.effectiveOn });
+
+    // 社内外注の単価
     await tx
       .insert(schema.shokuseiRates)
       .values(
@@ -193,6 +213,7 @@ async function main() {
         ["periods", schema.periods],
         ["shokusei", schema.shokusei],
         ["shokusei_rates", schema.shokuseiRates],
+        ["work_rules", schema.workRules],
         ["companies", schema.companies],
         ["ratios", schema.ratios],
         ["members", schema.members],

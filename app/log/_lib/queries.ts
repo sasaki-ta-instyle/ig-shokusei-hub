@@ -116,5 +116,5 @@ export async function getMyWeekLogs(memberId: number, weekStart: string) {
     .from(schema.workLogs)
     .where(and(eq(schema.workLogs.memberId, memberId), eq(schema.workLogs.weekStart, weekStart)))
     .orderBy(asc(schema.workLogs.id));
-  return rows.map((r) => ({ ...r, hours: Number(r.hours) }));
+  return rows.map((r) => ({ ...r, hours: Number(r.hours), overtimeHours: Number(r.overtimeHours) }));
 }

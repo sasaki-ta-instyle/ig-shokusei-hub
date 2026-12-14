@@ -17,6 +17,7 @@ import {
   type TaskIn,
   type WorkLogIn,
 } from "@/lib/pl";
+import { flatWage } from "./flat-wage";
 
 const MAN = 10_000;
 const PR = 2;
@@ -28,10 +29,10 @@ const MEBIUS = 10;
 function mebiusInput(): ShokuseiPlInput {
   const weeks = Array.from({ length: 20 }, (_, i) => new Date(Date.UTC(2026, 9, 5 + i * 7)).toISOString().slice(0, 10));
   const logs: WorkLogIn[] = weeks.flatMap((w) => [
-    { memberId: 101, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 20 },
-    { memberId: 102, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 8 }, // Bさん：計 160h
-    { memberId: 103, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 18 },
-    { memberId: 104, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 18 },
+    { memberId: 101, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 20, overtimeHours: 0 },
+    { memberId: 102, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 8, overtimeHours: 0 }, // Bさん：計 160h
+    { memberId: 103, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 18, overtimeHours: 0 },
+    { memberId: 104, shokuseiId: PR, companyId: MEBIUS, weekStart: w, hours: 18, overtimeHours: 0 },
   ]);
   const tasks: TaskIn[] = [
     // PR のプロジェクトの中で CR・EC に頼んだ社内外注（検収済み）
@@ -43,7 +44,7 @@ function mebiusInput(): ShokuseiPlInput {
   ];
   return {
     shokuseiId: PR,
-    hourlyRate: 5000,
+    wageOf: flatWage,
     basis: { kind: "ratio", salaryByMonth: null, welfarePct: 15, laborSharePct: 50 },
     companies: [{ id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN }],
     ratios: [{ businessType: "cosme", ratioPct: 1.5, mediaPct: 0 }],

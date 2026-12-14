@@ -3,6 +3,7 @@
  * クライアント → 仕事（KGI → 結果）→ タスク（KPI）、締め切り → 完了、時間（見込み）、コスト、判定。
  * 時間・コストは承認済みのログだけ。未承認の時間は横に「未承認 ◯h」と並べる。
  * 見る人は本人と上長（authz の ledger.view）。メンバー同士を並べて比べる表は作らない（1 人ずつ）。
+ * コスト（円）は本人と管理者だけ（cost.viewByMember）。上長・職制長が部下の台帳を見るときは時間だけ。
  */
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { formatDate, formatHours, formatManAuto, formatYen } from "@/lib/format"
 import { getMemberLedger } from "@/lib/pl/queries";
 import type { HoursCost, LedgerProjectGroup, LedgerTaskRow, LedgerTotals } from "@/lib/pl";
 import { requireActorPage } from "@/lib/session";
+import { can } from "@/lib/authz";
 import { BadParam, resolveLedgerContext } from "./_lib/context";
 import { JUDGEMENT_LABEL } from "@/lib/status";
 import { MemberPicker } from "./MemberPicker";
@@ -46,6 +48,7 @@ export default async function LedgerPage({
     `?period=${over.period ?? period.id}&member=${over.member ?? target.id}`;
 
   const t = ledger.total;
+  const showYen = can(actor, "cost.viewByMember", { memberId: target.id });
   const empty = ledger.clients.length === 0 && ledger.outside.length === 0;
 
   return (
@@ -53,7 +56,11 @@ export default async function LedgerPage({
       <PageHeader
         eyebrow="LEDGER"
         title={target.id === actor.id ? "自分の業務台帳" : `${target.name} の業務台帳`}
-        description="クライアント → 仕事 → タスクの順に、かかった時間とコストを並べます。コストは時間 × 職制の社内時間単価です。見る人は本人と上長だけです。"
+        description={
+          showYen
+            ? "クライアント → 仕事 → タスクの順に、かかった時間とコストを並べます。見る人は本人と上長だけです（コストは本人と管理者だけ）。"
+            : "クライアント → 仕事 → タスクの順に、かかった時間を並べます。コスト（円）は本人と管理者だけが見られます。"
+        }
         actions={
           <a href={withBasePath(`/ledger/csv${q({})}`)} className="btn btn-secondary btn-sm" download>
             <DownloadSimple size={16} />
@@ -77,7 +84,11 @@ export default async function LedgerPage({
 
       <dl className="mb-8 grid grid-cols-5 gap-3">
         <Stat label="時間（承認済み）" value={formatHours(t.hours)} sub={t.estimatedHours > 0 ? `タスクの見込み ${formatHours(t.estimatedHours)}` : undefined} />
-        <Stat label="コスト" value={man(t.cost)} sub={formatYen(t.cost)} />
+        {showYen ? (
+          <Stat label="コスト" value={man(t.cost)} sub={t.missingWage ? "時給なしの時間は入っていません" : formatYen(t.cost)} tone={t.missingWage ? "warning" : undefined} />
+        ) : (
+          <Stat label="うち残業" value={formatHours(t.overtimeHours)} sub="承認済みの時間のうち" />
+        )}
         <Stat label="KPI 達成" value={`${t.kpi.achieved}/${t.kpi.judged}`} sub="判定が付いたタスク" />
         <Stat label="締め切り守れた" value={`${t.deadline.kept}/${t.deadline.due}`} sub="完了したタスク" />
         <Stat
@@ -99,13 +110,13 @@ export default async function LedgerPage({
               <Th className="w-[22%]">タスク（KPI）</Th>
               <Th>締め切り → 完了</Th>
               <Th num>時間（見込み）</Th>
-              <Th num>コスト</Th>
+              {showYen ? <Th num>コスト</Th> : null}
               <Th>判定・結果</Th>
             </tr>
           }
         >
           {ledger.clients.map((c) => (
-            <ClientRows key={c.companyId ?? "none"} name={c.name} groups={c.projects} subtotal={c.subtotal} today={today} />
+            <ClientRows key={c.companyId ?? "none"} name={c.name} groups={c.projects} subtotal={c.subtotal} today={today} showYen={showYen} />
           ))}
           {ledger.outside.map((o) => (
             <tr key={`out-${o.shokuseiId}`}>
@@ -114,7 +125,7 @@ export default async function LedgerPage({
               <Td className="text-muted">—</Td>
               <Td className="text-muted">—</Td>
               <Td num><HoursCell hc={o} /></Td>
-              <Td num>{man(o.cost)}</Td>
+              {showYen ? <Td num><Yen hc={o} /></Td> : null}
               <Td className="text-muted">—</Td>
             </tr>
           ))}
@@ -126,7 +137,7 @@ export default async function LedgerPage({
             </Td>
             <Td className="!bg-surface-3">守れた {t.deadline.kept}/{t.deadline.due}</Td>
             <Td num className="!bg-surface-3 font-semibold"><HoursCell hc={t} estimated={t.estimatedHours} /></Td>
-            <Td num className="!bg-surface-3 font-semibold">{man(t.cost)}</Td>
+            {showYen ? <Td num className="!bg-surface-3 font-semibold"><Yen hc={t} /></Td> : null}
             <Td className="!bg-surface-3" />
           </tr>
         </Table>
@@ -149,7 +160,9 @@ export default async function LedgerPage({
       ) : null}
 
       <p className="mt-6 text-xs text-muted">
-        コスト = 承認済みの時間 × その時間を書いた職制の社内時間単価（数字は仮）。給与から出した時給は使いません。
+        {showYen
+          ? "コスト = 承認済みの時間を、その時の実際の給与から出した時給で数えたもの（残業は割増、法定福利費込み。数字は仮）。時給は 月収 ÷（月の所定時間 ＋ 固定残業 × 割増）。"
+          : "時間は承認済みのログだけ。未承認の時間は横に出します。"}
       </p>
     </>
   );
@@ -165,6 +178,16 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
+/** 円。時給が引けない時間があれば印を付ける（その分は円に入っていない）。 */
+function Yen({ hc }: { hc: HoursCost }) {
+  return (
+    <span className="flex flex-col items-end">
+      <span>{man(hc.cost)}</span>
+      {hc.missingWage ? <span className="text-xs text-error">時給なしあり</span> : null}
+    </span>
+  );
+}
+
 function HoursCell({ hc, estimated }: { hc: HoursCost; estimated?: number | null }) {
   return (
     <span className="flex flex-col items-end">
@@ -172,6 +195,7 @@ function HoursCell({ hc, estimated }: { hc: HoursCost; estimated?: number | null
         {formatHours(hc.hours)}
         {estimated !== undefined && estimated !== null ? <span className="text-muted">（{formatHours(estimated)}）</span> : null}
       </span>
+      {hc.overtimeHours > 0 ? <span className="text-xs text-muted">うち残業 {formatHours(hc.overtimeHours)}</span> : null}
       {hc.unapprovedHours > 0 ? <span className="text-xs text-warning">未承認 {formatHours(hc.unapprovedHours)}</span> : null}
     </span>
   );
@@ -202,11 +226,14 @@ function ClientRows({
   groups,
   subtotal,
   today,
+  showYen,
 }: {
   name: string;
   groups: LedgerProjectGroup[];
   subtotal: LedgerTotals;
   today: string;
+  /** コストの列を出すか（cost.viewByMember）。 */
+  showYen: boolean;
 }) {
   return (
     <>
@@ -239,7 +266,7 @@ function ClientRows({
                 <Td className="text-muted">定例・2 時間未満の作業</Td>
                 <Td className="text-muted">—</Td>
                 <Td num><HoursCell hc={r} /></Td>
-                <Td num>{man(r.cost)}</Td>
+                {showYen ? <Td num><Yen hc={r} /></Td> : null}
                 <Td className="text-muted">—</Td>
               </tr>
             );
@@ -254,7 +281,7 @@ function ClientRows({
               </Td>
               <Td><Deadline row={r} today={today} /></Td>
               <Td num><HoursCell hc={r} estimated={r.task.estimatedHours} /></Td>
-              <Td num>{man(r.cost)}</Td>
+              {showYen ? <Td num><Yen hc={r} /></Td> : null}
               <Td>
                 {r.task.judgement ? (
                   <Badge tone={r.task.judgement === "below" ? "warning" : r.task.judgement === "above" ? "success" : "default"}>
@@ -275,7 +302,7 @@ function ClientRows({
         <Td className="!bg-surface-2">KPI 達成 {subtotal.kpi.achieved}/{subtotal.kpi.judged}</Td>
         <Td className="!bg-surface-2">守れた {subtotal.deadline.kept}/{subtotal.deadline.due}</Td>
         <Td num className="!bg-surface-2 font-semibold"><HoursCell hc={subtotal} estimated={subtotal.estimatedHours} /></Td>
-        <Td num className="!bg-surface-2 font-semibold">{man(subtotal.cost)}</Td>
+        {showYen ? <Td num className="!bg-surface-2 font-semibold"><Yen hc={subtotal} /></Td> : null}
         <Td className="!bg-surface-2" />
       </tr>
     </>

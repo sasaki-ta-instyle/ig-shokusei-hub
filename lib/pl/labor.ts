@@ -1,9 +1,10 @@
 /**
- * 人件費 = その職制として書かれたログ時間 × その職制の単価。
+ * 人件費 = その職制として書かれたログ 1 行ずつのコスト（メンバーの実際の給与から出す時給。lib/pl/wage.ts の logCost）の合計。
  * 受け手職制のメンバーが社内外注タスクに書いたログは、work_logs.shokusei_id = 受け手なので受け手の人件費になる。
+ * 時給が引けないログ（報酬が無い人など）は時間には入れ、円には入れず missingWage を立てる（0 円として黙って通さない）。
  */
-import { cost } from "./cost";
 import type { WorkLogIn } from "./types";
+import { logCost, type WageLookup } from "./wage";
 
 export function logHours(logs: readonly WorkLogIn[], shokuseiId: number): number {
   // 0.5 刻みなので 2 倍して整数で足すと誤差が出ない
@@ -11,8 +12,23 @@ export function logHours(logs: readonly WorkLogIn[], shokuseiId: number): number
   return halves / 2;
 }
 
-export function laborCost(logs: readonly WorkLogIn[], shokuseiId: number, hourlyRate: number): number {
-  return cost(logHours(logs, shokuseiId), hourlyRate);
+/** 円の合計と、時給が引けなかったログがあったか。 */
+export type LaborCost = { cost: number; missingWage: boolean };
+
+/** その職制として書かれたログのコストの合計（ログ 1 行ずつ丸めてから足す）。 */
+export function laborCost(logs: readonly WorkLogIn[], shokuseiId: number, wageOf: WageLookup): LaborCost {
+  let cost = 0;
+  let missingWage = false;
+  for (const l of logs) {
+    if (l.shokuseiId !== shokuseiId) continue;
+    const wage = wageOf(l.memberId, l.weekStart);
+    if (wage === null) {
+      missingWage = true;
+      continue;
+    }
+    cost += logCost(l.hours, l.overtimeHours, wage);
+  }
+  return { cost, missingWage };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,26 +46,30 @@ export function remainingWeeks(today: string, periodEnd: string): number {
 }
 
 /**
- * 直近 4 週の平均週時間（その職制のログ）。asOfWeekStart（含む）から遡って 4 週。
- * ログが無い週は 0 時間として平均する。
+ * 直近 4 週の平均週コスト（その職制のログ。円、丸める前）。asOfWeekStart（含む）から遡って 4 週。
+ * ログが無い週は 0 円として平均する。
  */
-export function recentWeeklyAverageHours(
+export function recentWeeklyAverageCost(
   logs: readonly WorkLogIn[],
   shokuseiId: number,
   asOfWeekStart: string,
+  wageOf: WageLookup,
   weeks = 4,
-): number {
+): { cost: number; missingWage: boolean } {
   const end = parseDate(asOfWeekStart);
   const start = end - (weeks - 1) * 7 * DAY_MS;
   const inRange = logs.filter((l) => {
-    if (l.shokuseiId !== shokuseiId) return false;
     const t = parseDate(l.weekStart);
     return t >= start && t <= end;
   });
-  return logHours(inRange, shokuseiId) / weeks;
+  const total = laborCost(inRange, shokuseiId, wageOf);
+  return { cost: total.cost / weeks, missingWage: total.missingWage };
 }
 
-/** 人件費の約束済み（見込み）= 直近 4 週の平均週時間 × 期末までの残り週 × 単価。 */
-export function laborCommitted(avgWeeklyHours: number, weeksLeft: number, hourlyRate: number): number {
-  return cost(avgWeeklyHours * weeksLeft, hourlyRate);
+/** 人件費の約束済み（見込み）= 直近 4 週の平均週コスト × 期末までの残り週。円は四捨五入。 */
+export function laborCommitted(avgWeeklyCost: number, weeksLeft: number): number {
+  if (!Number.isFinite(avgWeeklyCost) || !Number.isFinite(weeksLeft) || weeksLeft < 0) {
+    throw new Error(`laborCommitted: invalid input avg=${avgWeeklyCost} weeks=${weeksLeft}`);
+  }
+  return Math.round(avgWeeklyCost * weeksLeft);
 }

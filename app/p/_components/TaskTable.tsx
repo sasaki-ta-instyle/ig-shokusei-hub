@@ -23,9 +23,11 @@ import { SaverMessage, useSaver } from "./useSaver";
 export type TaskActual = {
   approvedHours: number;
   pendingHours: number;
-  approvedCost: number;
-  pendingCost: number;
-  missingRate: boolean;
+  /** 円。合計の円を見られない人（cost.viewTotal なし）には null で渡す（列ごと出さない）。 */
+  approvedCost: number | null;
+  pendingCost: number | null;
+  /** 時給が引けないログがある（その分は円に入っていない）。 */
+  missingWage: boolean;
 };
 
 export type TaskRowData = {
@@ -64,7 +66,7 @@ export function TaskTable({
   tasks,
   members,
   shokusei,
-  currentRates,
+  orderRates,
   totals,
   canAdd,
   today,
@@ -77,8 +79,8 @@ export function TaskTable({
   members: MemberOpt[];
   /** 依頼先に選べる職制（アーカイブしていないもの。依頼元は行ごとに外す）。 */
   shokusei: Opt[];
-  /** 今の期の社内時間単価（職制 id → 円）。合意金額の提案に使う。 */
-  currentRates: Record<number, number>;
+  /** 社内外注の単価（職制 id → 円、今の期）。合意金額の提案にだけ使う。 */
+  orderRates: Record<number, number>;
   /** タスクの追加・並べ替え（project.editContent）。 */
   canAdd: boolean;
   today: string;
@@ -98,6 +100,8 @@ export function TaskTable({
   }
 
   const byId = new Map(tasks.map((t) => [t.id, t]));
+  // 円はサーバが見せてよい人にだけ入れて渡す（cost.viewTotal）。null なら列ごと出さない
+  const showCost = totals.actual.approvedCost !== null;
   const childrenOf = new Map<number, TaskRowData[]>();
   for (const t of tasks) {
     if (t.parentTaskId === null) continue;
@@ -129,7 +133,8 @@ export function TaskTable({
     <div className="flex flex-col gap-3">
       <div className="flex min-h-5 items-center justify-between gap-4">
         <span className="text-xs text-muted">
-          実績はログの時間（承認済み）。未承認の分は下段に小さく出します。コスト = 時間 × ログを書いた職制の単価
+          実績はログの時間（承認済み）。未承認の分は下段に小さく出します。
+          {showCost ? "コストはログを書いた人の実際の給与から出した時給で数えます（残業は割増、法定福利費込み）" : ""}
         </span>
         <SaverMessage status={status} />
       </div>
@@ -146,7 +151,7 @@ export function TaskTable({
                 <th>KPI</th>
                 <th className="num">見込み</th>
                 <th className="num">実績</th>
-                <th className="num">コスト</th>
+                {showCost ? <th className="num">コスト</th> : null}
                 <th>判定と理由</th>
                 <th>他職制への依頼</th>
                 <th aria-label="操作" />
@@ -252,11 +257,13 @@ export function TaskTable({
                           {formatHours(t.actual.approvedHours)}
                           {t.actual.pendingHours > 0 ? <div className="text-xs text-muted">未承認 {formatHours(t.actual.pendingHours)}</div> : null}
                         </td>
-                        <td className="num">
-                          {formatMan(t.actual.approvedCost, 1)}
-                          {t.actual.pendingCost > 0 ? <div className="text-xs text-muted">未承認 {formatMan(t.actual.pendingCost, 1)}</div> : null}
-                          {t.actual.missingRate ? <div className="text-xs text-error">単価未登録あり</div> : null}
-                        </td>
+                        {showCost ? (
+                          <td className="num">
+                            {formatMan(t.actual.approvedCost ?? 0, 1)}
+                            {(t.actual.pendingCost ?? 0) > 0 ? <div className="text-xs text-muted">未承認 {formatMan(t.actual.pendingCost ?? 0, 1)}</div> : null}
+                            {t.actual.missingWage ? <div className="text-xs text-error">時給なしあり</div> : null}
+                          </td>
+                        ) : null}
                         <td className="min-w-40">
                           {t.perms.own ? (
                             <div className="flex flex-col gap-1">
@@ -326,7 +333,7 @@ export function TaskTable({
               </SortableContext>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="text-muted">
+                  <td colSpan={showCost ? 12 : 11} className="text-muted">
                     タスクはまだありません
                   </td>
                 </tr>
@@ -341,10 +348,12 @@ export function TaskTable({
                     {formatHours(totals.actual.approvedHours)}
                     {totals.actual.pendingHours > 0 ? <div className="text-xs text-muted">未承認 {formatHours(totals.actual.pendingHours)}</div> : null}
                   </td>
-                  <td className="num">
-                    {formatMan(totals.actual.approvedCost, 1)}
-                    {totals.actual.pendingCost > 0 ? <div className="text-xs text-muted">未承認 {formatMan(totals.actual.pendingCost, 1)}</div> : null}
-                  </td>
+                  {showCost ? (
+                    <td className="num">
+                      {formatMan(totals.actual.approvedCost ?? 0, 1)}
+                      {(totals.actual.pendingCost ?? 0) > 0 ? <div className="text-xs text-muted">未承認 {formatMan(totals.actual.pendingCost ?? 0, 1)}</div> : null}
+                    </td>
+                  ) : null}
                   <td colSpan={3} />
                 </tr>
               )}
@@ -385,7 +394,7 @@ export function TaskTable({
             members={members}
             receivers={shokusei.filter((x) => x.id !== ordering.requesterShokuseiId)}
             requesterName={shokuseiName(ordering.requesterShokuseiId)}
-            currentRates={currentRates}
+            orderRates={orderRates}
             onDone={(text) => {
               setOrdering(null);
               setStatus({ ok: true, text });
@@ -401,7 +410,7 @@ export function TaskTable({
             members={members}
             receivers={shokusei.filter((x) => x.id !== reordering.receiverShokuseiId)}
             requesterName={shokuseiName(reordering.receiverShokuseiId)}
-            currentRates={currentRates}
+            orderRates={orderRates}
             onDone={(text) => {
               setReordering(null);
               setStatus({ ok: true, text });
@@ -489,21 +498,21 @@ function OrderForm({
   members,
   receivers,
   requesterName,
-  currentRates,
+  orderRates,
   onDone,
 }: {
   task: TaskRowData;
   members: MemberOpt[];
   receivers: Opt[];
   requesterName: string;
-  currentRates: Record<number, number>;
+  orderRates: Record<number, number>;
   onDone: (message: string) => void;
 }) {
   const { status, run, busy } = useSaver();
   const [receiver, setReceiver] = useState<number | null>(task.receiverShokuseiId ?? receivers[0]?.id ?? null);
   const [assignee, setAssignee] = useState<number | null>(task.receiverShokuseiId !== null ? task.assigneeMemberId : null);
   const est = task.estimatedHours ? Number(task.estimatedHours) : null;
-  const rate = receiver !== null && Object.hasOwn(currentRates, receiver) ? currentRates[receiver] : null;
+  const rate = receiver !== null && Object.hasOwn(orderRates, receiver) ? orderRates[receiver] : null;
   const suggestion = est !== null && rate !== null ? cost(est, rate) : null;
   const [amount, setAmount] = useState<string>(task.orderAmount !== null ? String(task.orderAmount) : suggestion !== null ? String(suggestion) : "");
   const candidates = members.filter((m) => receiver !== null && m.shokuseiIds.includes(receiver));
@@ -534,7 +543,7 @@ function OrderForm({
             const r = e.target.value ? Number(e.target.value) : null;
             setReceiver(r);
             setAssignee(null);
-            const rt = r !== null && Object.hasOwn(currentRates, r) ? currentRates[r] : null;
+            const rt = r !== null && Object.hasOwn(orderRates, r) ? orderRates[r] : null;
             if (est !== null && rt !== null) setAmount(String(cost(est, rt)));
           }}
         >
@@ -670,14 +679,14 @@ function ReorderForm({
   members,
   receivers,
   requesterName,
-  currentRates,
+  orderRates,
   onDone,
 }: {
   parent: TaskRowData;
   members: MemberOpt[];
   receivers: Opt[];
   requesterName: string;
-  currentRates: Record<number, number>;
+  orderRates: Record<number, number>;
   onDone: (message: string) => void;
 }) {
   const { status, run, busy } = useSaver();
@@ -687,7 +696,7 @@ function ReorderForm({
   const [hours, setHours] = useState("");
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState(parent.dueDate ?? "");
-  const rate = receiver !== null && Object.hasOwn(currentRates, receiver) ? currentRates[receiver] : null;
+  const rate = receiver !== null && Object.hasOwn(orderRates, receiver) ? orderRates[receiver] : null;
   const est = hours !== "" && Number.isFinite(Number(hours)) ? Number(hours) : null;
   const suggestion = est !== null && rate !== null ? cost(est, rate) : null;
   const candidates = members.filter((m) => receiver !== null && m.shokuseiIds.includes(receiver));

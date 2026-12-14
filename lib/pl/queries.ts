@@ -12,6 +12,7 @@ import { db, schema } from "@/db/client";
 import { mondayOf, todayIso } from "@/lib/dates";
 import { buildLedger, sameKindComparison, type Ledger, type LedgerTaskIn } from "./ledger";
 import { laborCost, logHours } from "./labor";
+import { makeWageLookup, type WageLookup, type WorkRule } from "./wage";
 import { PERIOD_MONTHS } from "./budget";
 import { monthlyActual, sumPl } from "./monthly";
 import { halfOf, periodMonths, shiftMonth } from "./months";
@@ -50,19 +51,53 @@ export async function getCurrentPeriod(): Promise<PeriodRow | null> {
   return latest ?? null;
 }
 
-export async function getHourlyRate(shokuseiId: number, periodId: number): Promise<number> {
-  return (await getRateRow(shokuseiId, periodId)).hourlyRate;
+/** 勤務ルール（適用日の順）。 */
+export async function loadWorkRules(): Promise<WorkRule[]> {
+  const rows = await db.select().from(schema.workRules).orderBy(asc(schema.workRules.effectiveOn));
+  return rows.map((r) => ({
+    effectiveOn: r.effectiveOn,
+    startTime: r.startTime,
+    endTime: r.endTime,
+    breakMinutes: r.breakMinutes,
+    fixedOvertimeHours: Number(r.fixedOvertimeHours),
+    overtimePremium: Number(r.overtimePremium),
+    summerLeaveDays: r.summerLeaveDays,
+    yearEndFrom: r.yearEndFrom,
+    yearEndTo: r.yearEndTo,
+  }));
 }
 
-/** 職制×期の社内時間単価の行。未登録なら投げる。 */
-async function getRateRow(shokuseiId: number, periodId: number): Promise<{ hourlyRate: number }> {
-  const [r] = await db
-    .select({ hourlyRate: schema.shokuseiRates.hourlyRate })
-    .from(schema.shokuseiRates)
-    .where(and(eq(schema.shokuseiRates.shokuseiId, shokuseiId), eq(schema.shokuseiRates.periodId, periodId)))
-    .limit(1);
-  if (!r) throw new Error(`社内時間単価が未登録です（shokusei=${shokuseiId}, period=${periodId}）`);
-  return r;
+/**
+ * 時給の引き方（メンバー × ログの週の月曜）。勤務ルール・全メンバーの報酬・期（法定福利費率）から作る。
+ * 報酬が無い人・期に入らない週・勤務ルールの無い日は null（コストに入れず「時給なし」）。
+ * 人件費を数える所（PL・台帳・ホーム・プロジェクト）はすべてこれを使う。
+ */
+export async function loadWageLookup(): Promise<WageLookup> {
+  const [rules, comps, periods] = await Promise.all([
+    loadWorkRules(),
+    db
+      .select({
+        memberId: schema.compensationRecords.memberId,
+        effectiveOn: schema.compensationRecords.effectiveOn,
+        monthlySalary: schema.compensationRecords.monthlySalary,
+      })
+      .from(schema.compensationRecords),
+    db.select({ startDate: schema.periods.startDate, endDate: schema.periods.endDate, welfarePct: schema.periods.welfarePct }).from(schema.periods),
+  ]);
+  const compensation = new Map<number, { effectiveOn: string; monthlySalary: number }[]>();
+  for (const c of comps) {
+    const list = compensation.get(c.memberId);
+    if (list) list.push(c);
+    else compensation.set(c.memberId, [c]);
+  }
+  return makeWageLookup({
+    rules,
+    compensation,
+    welfarePctOn: (weekStart) => {
+      const p = periods.find((x) => x.startDate <= weekStart && weekStart <= x.endDate);
+      return p ? Number(p.welfarePct) : null;
+    },
+  });
 }
 
 /**
@@ -132,17 +167,18 @@ export async function loadCompanies(periodId: number): Promise<CompanyIn[]> {
  * - タスク：この職制が依頼元（プロジェクトの職制）か受け手のもの。検収済みは検収日が期内のもの、未検収はすべて（約束済み）
  * - ログ：この職制として書かれ、週が期内で、承認済みのもの
  * - 社外支出：この職制・この期のもの
+ * wageOf を渡さなければ loadWageLookup で読む（何職制も続けて出すときは 1 回読んで渡す）。
  */
 export async function loadShokuseiPlInput(
   shokuseiId: number,
   periodId: number,
-  options: { today?: string } = {},
+  options: { today?: string; wageOf?: WageLookup } = {},
 ): Promise<ShokuseiPlInput> {
   const period = await getPeriod(periodId);
   const today = options.today ?? todayIso();
 
-  const [rate, salaryByMonth, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
-    getRateRow(shokuseiId, periodId),
+  const [wageOf, salaryByMonth, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
+    options.wageOf ?? loadWageLookup(),
     loadSalaryByMonth(shokuseiId, period),
     loadCompanies(periodId),
     db
@@ -183,6 +219,7 @@ export async function loadShokuseiPlInput(
         companyId: schema.workLogs.companyId,
         weekStart: schema.workLogs.weekStart,
         hours: schema.workLogs.hours,
+        overtimeHours: schema.workLogs.overtimeHours,
       })
       .from(schema.workLogs)
       .where(
@@ -203,7 +240,7 @@ export async function loadShokuseiPlInput(
 
   return {
     shokuseiId,
-    hourlyRate: rate.hourlyRate,
+    wageOf,
     basis: {
       kind: period.budgetBasis,
       salaryByMonth,
@@ -218,7 +255,7 @@ export async function loadShokuseiPlInput(
     })),
     assignments: assignmentRows.map((a) => ({ companyId: a.companyId, startMonth: a.startMonth, endMonth: a.endMonth })),
     tasks,
-    logs: logRows.map((l) => ({ ...l, hours: Number(l.hours) })),
+    logs: logRows.map((l) => ({ ...l, hours: Number(l.hours), overtimeHours: Number(l.overtimeHours) })),
     expenses: expenseRows.map((e) => ({
       shokuseiId: e.shokuseiId,
       companyId: e.companyId,
@@ -233,14 +270,14 @@ export async function loadShokuseiPlInput(
   };
 }
 
-/** 未承認の時間と、承認されたら増える人件費（実績には入れない）。 */
-export type Unapproved = { hours: number; laborCost: number };
+/** 未承認の時間と、承認されたら増える人件費（実績には入れない）。missingWage は時給が引けないログがあるか。 */
+export type Unapproved = { hours: number; laborCost: number; missingWage: boolean };
 
 /** 職制×期の未承認ログ（その職制として書かれ、週が期内のもの）。 */
-export async function getShokuseiUnapproved(shokuseiId: number, periodId: number): Promise<Unapproved> {
+export async function getShokuseiUnapproved(shokuseiId: number, periodId: number, wageOf?: WageLookup): Promise<Unapproved> {
   const period = await getPeriod(periodId);
-  const [rate, rows] = await Promise.all([
-    getHourlyRate(shokuseiId, periodId),
+  const [wages, rows] = await Promise.all([
+    wageOf ?? loadWageLookup(),
     db
       .select({
         memberId: schema.workLogs.memberId,
@@ -248,6 +285,7 @@ export async function getShokuseiUnapproved(shokuseiId: number, periodId: number
         companyId: schema.workLogs.companyId,
         weekStart: schema.workLogs.weekStart,
         hours: schema.workLogs.hours,
+        overtimeHours: schema.workLogs.overtimeHours,
       })
       .from(schema.workLogs)
       .where(
@@ -259,19 +297,21 @@ export async function getShokuseiUnapproved(shokuseiId: number, periodId: number
         ),
       ),
   ]);
-  const logs = rows.map((l) => ({ ...l, hours: Number(l.hours) }));
-  return { hours: logHours(logs, shokuseiId), laborCost: laborCost(logs, shokuseiId, rate) };
+  const logs = rows.map((l) => ({ ...l, hours: Number(l.hours), overtimeHours: Number(l.overtimeHours) }));
+  const labor = laborCost(logs, shokuseiId, wages);
+  return { hours: logHours(logs, shokuseiId), laborCost: labor.cost, missingWage: labor.missingWage };
 }
 
 /** 職制×期の PL・会社別内訳・財布（実績は承認済みログのみ）＋ 未承認の時間。 */
 export async function getShokuseiPl(
   shokuseiId: number,
   periodId: number,
-  options: { today?: string } = {},
+  options: { today?: string; wageOf?: WageLookup } = {},
 ): Promise<ShokuseiPlResult & { unapproved: Unapproved; input: ShokuseiPlInput }> {
+  const wageOf = options.wageOf ?? (await loadWageLookup());
   const [input, unapproved] = await Promise.all([
-    loadShokuseiPlInput(shokuseiId, periodId, options),
-    getShokuseiUnapproved(shokuseiId, periodId),
+    loadShokuseiPlInput(shokuseiId, periodId, { ...options, wageOf }),
+    getShokuseiUnapproved(shokuseiId, periodId, wageOf),
   ]);
   return { ...computeShokuseiPl(input), unapproved, input };
 }
@@ -282,19 +322,12 @@ async function periodStartingOn(startDate: string): Promise<PeriodRow | null> {
   return p ?? null;
 }
 
-const isMissingRate = (err: unknown) => err instanceof Error && err.message.startsWith("社内時間単価が未登録");
-
-/** 期の月別の実績（承認済みのログだけ）。単価が未登録・6 か月でない期なら null（数字を作らない）。 */
-async function monthlyActualOf(shokuseiId: number, period: PeriodRow): Promise<PlResult[] | null> {
-  try {
-    const months = periodMonths(period.startDate, period.endDate);
-    if (months.length !== PERIOD_MONTHS) return null;
-    const input = await loadShokuseiPlInput(shokuseiId, period.id, { today: period.endDate });
-    return monthlyActual(input, computeShokuseiPl(input), months);
-  } catch (err) {
-    if (isMissingRate(err)) return null;
-    throw err;
-  }
+/** 期の月別の実績（承認済みのログだけ）。6 か月でない期なら null（数字を作らない）。 */
+async function monthlyActualOf(shokuseiId: number, period: PeriodRow, wageOf: WageLookup): Promise<PlResult[] | null> {
+  const months = periodMonths(period.startDate, period.endDate);
+  if (months.length !== PERIOD_MONTHS) return null;
+  const input = await loadShokuseiPlInput(shokuseiId, period.id, { today: period.endDate, wageOf });
+  return monthlyActual(input, computeShokuseiPl(input), months);
 }
 
 async function planOf(shokuseiId: number, periodId: number) {
@@ -340,11 +373,12 @@ export async function getShokuseiMonthly(
   ]);
   const otherLastYearPeriod = otherPeriod ? await periodStartingOn(`${shiftMonth(otherStart.slice(0, 7), -12)}-01`) : null;
 
+  const wageOf = result.input.wageOf;
   const [lastYear, otherActual, otherPlan, otherLastYear] = await Promise.all([
-    lastYearPeriod ? monthlyActualOf(shokuseiId, lastYearPeriod) : null,
-    otherPeriod ? monthlyActualOf(shokuseiId, otherPeriod) : null,
+    lastYearPeriod ? monthlyActualOf(shokuseiId, lastYearPeriod, wageOf) : null,
+    otherPeriod ? monthlyActualOf(shokuseiId, otherPeriod, wageOf) : null,
     otherPeriod ? planOf(shokuseiId, otherPeriod.id) : null,
-    otherLastYearPeriod ? monthlyActualOf(shokuseiId, otherLastYearPeriod) : null,
+    otherLastYearPeriod ? monthlyActualOf(shokuseiId, otherLastYearPeriod, wageOf) : null,
   ]);
 
   const planMonths = plan?.byMonth ?? null;
@@ -386,14 +420,16 @@ export async function getPreviousPeriod(period: PeriodRow): Promise<PeriodRow | 
  * - ログ：本人の、週が期内のもの（承認済み・未承認とも。数えるのは承認済みだけ）
  * - タスク：本人の担当で、開始か締め切りが期内のもの ＋ 本人がログを書いたタスク
  */
-async function loadLedger(memberId: number, period: PeriodRow): Promise<Ledger> {
+async function loadLedger(memberId: number, period: PeriodRow, wageOf: WageLookup): Promise<Ledger> {
   const logRows = await db
     .select({
+      weekStart: schema.workLogs.weekStart,
       shokuseiId: schema.workLogs.shokuseiId,
       companyId: schema.workLogs.companyId,
       projectId: schema.workLogs.projectId,
       taskId: schema.workLogs.taskId,
       hours: schema.workLogs.hours,
+      overtimeHours: schema.workLogs.overtimeHours,
       approvedAt: schema.workLogs.approvedAt,
     })
     .from(schema.workLogs)
@@ -439,7 +475,7 @@ async function loadLedger(memberId: number, period: PeriodRow): Promise<Ledger> 
   const projectIds = [
     ...new Set([...tasks.map((t) => t.projectId), ...logRows.map((l) => l.projectId).filter((v): v is number => v !== null)]),
   ];
-  const [projects, companies, shokusei, rates] = await Promise.all([
+  const [projects, companies, shokusei] = await Promise.all([
     projectIds.length > 0
       ? db
           .select({
@@ -454,26 +490,25 @@ async function loadLedger(memberId: number, period: PeriodRow): Promise<Ledger> 
       : Promise.resolve([]),
     db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies),
     db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei),
-    db
-      .select({ shokuseiId: schema.shokuseiRates.shokuseiId, rate: schema.shokuseiRates.hourlyRate })
-      .from(schema.shokuseiRates)
-      .where(eq(schema.shokuseiRates.periodId, period.id)),
   ]);
 
   return buildLedger({
     logs: logRows.map((l) => ({
+      memberId,
+      weekStart: l.weekStart,
       shokuseiId: l.shokuseiId,
       companyId: l.companyId,
       projectId: l.projectId,
       taskId: l.taskId,
       hours: Number(l.hours),
+      overtimeHours: Number(l.overtimeHours),
       approved: l.approvedAt !== null,
     })),
     tasks,
     projects,
     companies,
     shokusei,
-    rates: new Map(rates.map((r) => [r.shokuseiId, r.rate])),
+    wageOf,
   });
 }
 
@@ -485,11 +520,11 @@ export type MemberLedger = {
 
 /** メンバー×期の台帳。呼ぶ側で assertCan(actor, "ledger.view", memberRef) を済ませること。 */
 export async function getMemberLedger(memberId: number, periodId: number): Promise<MemberLedger> {
-  const period = await getPeriod(periodId);
-  const ledger = await loadLedger(memberId, period);
+  const [period, wageOf] = await Promise.all([getPeriod(periodId), loadWageLookup()]);
+  const ledger = await loadLedger(memberId, period, wageOf);
   const prev = await getPreviousPeriod(period);
   if (!prev) return { ledger, comparison: [] };
-  const prevLedger = await loadLedger(memberId, prev);
+  const prevLedger = await loadLedger(memberId, prev, wageOf);
   const rows = (l: Ledger) =>
     l.clients.flatMap((c) =>
       c.projects.flatMap((g) => g.rows.flatMap((r) => (r.kind === "task" ? [{ title: r.task.title, hours: r.hours }] : []))),
@@ -509,8 +544,9 @@ export async function getCompanyPls(
     .where(isNull(schema.shokusei.archivedAt))
     .orderBy(asc(schema.shokusei.sortOrder));
   const out: { shokuseiId: number; pl: CompanyPl | null }[] = [];
+  const wageOf = await loadWageLookup();
   for (const s of list) {
-    const result = await getShokuseiPl(s.id, periodId, options);
+    const result = await getShokuseiPl(s.id, periodId, { ...options, wageOf });
     out.push({ shokuseiId: s.id, pl: result.byCompany.find((c) => c.companyId === companyId) ?? null });
   }
   return out;

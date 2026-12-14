@@ -100,7 +100,7 @@ export function sortRows<R>(rows: readonly R[], getters: Record<string, (row: R)
 
 export const USER_SORT_COLUMNS = {
   // sortOrder は見出しに出さない（並びを選んでいないときの並び）
-  dbProjects: ["company", "name", "status", "members", "endDate", "progress", "kgi", "url", "sortOrder"],
+  dbProjects: ["company", "name", "status", "members", "endDate", "progress", "kgi", "url", "budget", "used", "consumption", "overtime", "kpi", "sortOrder"],
   dbOrders: ["requester", "company", "project", "task", "assignee", "amount", "dueDate", "status", "accepted"],
 } as const satisfies Record<string, readonly string[]>;
 

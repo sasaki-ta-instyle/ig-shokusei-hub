@@ -2,7 +2,9 @@
  * ホームのダッシュボード（spec §5 `/` と `/<handle>`）。持ち分がひと目で分かるように並べる。
  * subjectId = 誰の分か。本人（viewer.id）なら全部、他の人なら呼び出し側が ledger.view を確かめたうえで
  * その人のタスク・ログ・月別だけを出す（承認待ち・受けたオーダー・職制の財布は「見ている人の役割」の話なので本人のときだけ）。
- * - 上のタイル：今週のログ、今月（承認済みの時間・コスト、今月締め切りのタスクの完了数）、今期の時間とコスト、承認待ちログ（承認できる人）または参加プロジェクト
+ * - 上のタイル：今週のログ、今月（承認済みの時間・コスト、今月締め切りのタスクの完了数）、今月の残業と固定残業までの残り、今期の時間とコスト、承認待ちログ（承認できる人）または参加プロジェクト
+ * - 自分のプロジェクト（主かメンバー）：自分の時間・残業・コストと、プロジェクトの消化率・KPI 達成
+ * 円（コスト）は cost.viewByMember（本人と管理者）のときだけ出す。上長・職制長が部下のページを見ても時間だけ。
  * - 自分の担当タスク（終わっていないもの）を締め切りで分けて並べる：遅れ／今日／今週／来週／それ以降／締め切りなし
  * - 受けたオーダー：他の職制から自職制に頼まれ、まだ検収されていないタスク。担当が自分のものは自分のタスクの中に「◯◯からのオーダー・金額」と添え、
  *   ここには担当が決まっていないものだけを出す（同じタスクを 2 か所に並べない）
@@ -20,14 +22,24 @@ import { TASK_STATUS } from "@/lib/status";
 import { can } from "@/lib/authz";
 import { weekCapacity } from "@/lib/capacity";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
-import { formatDate, formatHours, formatManAuto, formatYen } from "@/lib/format";
+import { formatDate, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
 import { monthLabel, monthOf, periodMonths, shiftMonth, sumHours, type PersonalMonthly, type Wallet } from "@/lib/pl";
 import { getCurrentPeriod, getMemberLedger, getShokuseiMonthly, getShokuseiPl, type MonthlyRow } from "@/lib/pl/queries";
 import type { Actor } from "@/lib/authz";
 import { PROJECT_STATUS, PROJECT_STATUSES } from "@/lib/status";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects } from "@/app/log/_lib/queries";
 import { DEADLINE_GROUP_LABEL, groupByDeadline, type DeadlineGroup } from "@/app/_lib/deadline-groups";
-import { loadCompanyNames, loadMyMonthly, loadMyOpenTasks, loadMyReceivedOrders, loadMyTasksDueIn, type MyReceivedOrder } from "@/app/_lib/home-queries";
+import {
+  loadCompanyNames,
+  loadMyMonthly,
+  loadMyMonthOvertime,
+  loadMyOpenTasks,
+  loadMyProjectStats,
+  loadMyReceivedOrders,
+  loadMyTasksDueIn,
+  type MyProjectStat,
+  type MyReceivedOrder,
+} from "@/app/_lib/home-queries";
 
 const man = formatManAuto;
 /** これより多いと畳むグループと、畳む前に見せる行数。 */
@@ -36,13 +48,15 @@ const COLLAPSE_AFTER = 5;
 
 export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Actor; subjectId: number }) {
   const self = subjectId === actor.id;
+  // 人ごとの円は本人と管理者だけ（上長・職制長が部下のページを見ても時間だけ）
+  const showYen = can(actor, "cost.viewByMember", { memberId: subjectId });
   const today = todayIso();
   const week = mondayOf(today);
   const sunday = addDays(week, 6);
   const thisMonth = monthOf(today);
   const period = await getCurrentPeriod();
 
-  const [projects, weekLogs, pending, myTasks, shokuseiRows, participation, orders, dueThisMonth, companyNames, monthly] = await Promise.all([
+  const [projects, weekLogs, pending, myTasks, shokuseiRows, participation, orders, dueThisMonth, companyNames, monthly, overtime] = await Promise.all([
     getVisibleProjects(actor),
     getMyWeekLogs(subjectId, week),
     self ? getPendingForApprover(actor) : Promise.resolve([]),
@@ -57,7 +71,9 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
     loadMyTasksDueIn(subjectId, thisMonth),
     loadCompanyNames(),
     period ? loadMyMonthly(subjectId, period) : Promise.resolve(null),
+    loadMyMonthOvertime(subjectId, thisMonth),
   ]);
+  const myProjects = await loadMyProjectStats(subjectId, new Set(projects.map((p) => p.id)));
 
   // 担当タスク：見ている人が見られるプロジェクトのものだけ、締め切りで分ける
   const projectById = new Map(projects.map((p) => [p.id, p]));
@@ -83,24 +99,23 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
   // 今期の時間とコスト（台帳と同じ計算）
   const my = period ? (await getMemberLedger(subjectId, period.id)).ledger.total : null;
 
-  // 職制ごとの財布（pl.view の職制だけ。見ている人の財布なので本人のページだけ）
-  const walletTargets = self ? shokuseiRows.filter((s) => can(actor, "pl.view", { shokuseiId: s.id })) : [];
+  // 職制ごとの財布（見ている人の財布なので本人のページだけ）。使った・約束済み・残り・利益は人件費を含むので、
+  // cost.viewTotal（admin・自職制の chief/lead）の職制だけ並べる。メンバーは /pl で予算と時間を見る（app/pl/_lib/visibility.ts）
+  const walletTargets = self
+    ? shokuseiRows.filter((s) => can(actor, "pl.view", { shokuseiId: s.id }) && can(actor, "cost.viewTotal", { shokuseiId: s.id, ownerMemberId: null }))
+    : [];
   const wallets: { id: number; name: string; wallet: Wallet; unapprovedHours: number; thisMonth: MonthlyRow | null }[] = [];
   if (period) {
     for (const s of walletTargets) {
-      try {
-        const r = await getShokuseiPl(s.id, period.id, { today });
-        const monthlyPl = await getShokuseiMonthly(s.id, period, r);
-        wallets.push({
-          id: s.id,
-          name: s.name,
-          wallet: r.wallet,
-          unapprovedHours: r.unapproved.hours,
-          thisMonth: monthlyPl?.rows.find((m) => m.month === thisMonth) ?? null,
-        });
-      } catch (err) {
-        if (!(err instanceof Error && err.message.startsWith("社内時間単価が未登録"))) throw err;
-      }
+      const r = await getShokuseiPl(s.id, period.id, { today });
+      const monthlyPl = await getShokuseiMonthly(s.id, period, r);
+      wallets.push({
+        id: s.id,
+        name: s.name,
+        wallet: r.wallet,
+        unapprovedHours: r.unapproved.hours,
+        thisMonth: monthlyPl?.rows.find((m) => m.month === thisMonth) ?? null,
+      });
     }
   }
   const activeWallets = wallets.filter((w) => w.wallet.budget !== 0 || w.wallet.used !== 0 || w.wallet.committed !== 0);
@@ -123,7 +138,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
         {period ? `${period.label}（${formatDate(period.startDate, { withYear: true })}〜${formatDate(period.endDate, { withYear: true })}）・` : ""}今週 {formatDate(week)}〜{formatDate(sunday)}
       </p>
 
-      <div className="mb-8 grid grid-cols-4 gap-3">
+      <div className="mb-8 grid grid-cols-5 gap-3">
         <Tile
           label="今週のログ"
           value={`${formatHours(weekTotal)} / ${formatHours(cap.hours)}`}
@@ -139,14 +154,39 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
           label={`今月（${monthLabel(thisMonth)}）の時間（承認済み）`}
           value={monthRow ? formatHours(monthRow.approved.hours) : "—"}
           sub={[
-            monthRow ? `コスト ${monthRow.approved.missingRate ? "単価未登録あり" : man(monthRow.approved.cost)}` : "今期の外の月",
+            monthRow ? (showYen ? `コスト ${monthRow.approved.missingWage ? `${man(monthRow.approved.cost)}＋時給なし` : man(monthRow.approved.cost)}` : null) : "今期の外の月",
             monthTasks.length > 0 ? `今月締め切り 完了 ${monthDone} / ${monthTasks.length}` : "今月締め切りのタスクなし",
-          ].join("・")}
+          ]
+            .filter((x) => x !== null)
+            .join("・")}
+        />
+        <Tile
+          label={`今月の残業${overtime.fixedHours !== null ? `（固定 ${formatHours(overtime.fixedHours)}）` : ""}`}
+          value={formatHours(overtime.overtimeHours)}
+          sub={
+            overtime.remainingHours === null
+              ? "勤務ルールが未登録です"
+              : overtime.exceeded
+                ? `固定残業を ${formatHours(-overtime.remainingHours)} 超えています`
+                : `固定残業まで残り ${formatHours(overtime.remainingHours)}（未承認を含む）`
+          }
+          tone={overtime.exceeded ? "warning" : undefined}
+          href={self ? "/log" : undefined}
         />
         <Tile
           label="今期の時間（承認済み）"
           value={my ? formatHours(my.hours) : "—"}
-          sub={my ? `コスト ${man(my.cost)}${my.unapprovedHours > 0 ? `・ほかに未承認 ${formatHours(my.unapprovedHours)}` : ""}` : undefined}
+          sub={
+            my
+              ? [
+                  showYen ? `コスト ${man(my.cost)}${my.missingWage ? "＋時給なし" : ""}` : null,
+                  my.overtimeHours > 0 ? `うち残業 ${formatHours(my.overtimeHours)}` : null,
+                  my.unapprovedHours > 0 ? `ほかに未承認 ${formatHours(my.unapprovedHours)}` : null,
+                ]
+                  .filter((x) => x !== null)
+                  .join("・") || undefined
+              : undefined
+          }
           href={ledgerHref}
         />
         {pending.length > 0 ? (
@@ -238,9 +278,11 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
         </section>
       </div>
 
+      {myProjects.length > 0 ? <MyProjects stats={myProjects} showYen={showYen} title={`${who}のプロジェクト`} /> : null}
+
       {unassignedOrders.length > 0 ? <ReceivedOrders orders={unassignedOrders} today={today} shokuseiName={(id) => shokuseiName.get(id) ?? "—"} /> : null}
 
-      {monthly && period ? <Monthly monthly={monthly} thisMonth={thisMonth} months={periodMonths(period.startDate, period.endDate)} title={self ? "月ベース（自分の月別）" : "月ベース（月別）"} /> : null}
+      {monthly && period ? <Monthly monthly={monthly} showYen={showYen} thisMonth={thisMonth} months={periodMonths(period.startDate, period.endDate)} title={self ? "月ベース（自分の月別）" : "月ベース（月別）"} /> : null}
 
       {wallets.length > 0 ? (
         <section>
@@ -379,8 +421,21 @@ function ReceivedOrders({ orders, today, shokuseiName }: { orders: MyReceivedOrd
   );
 }
 
-function Monthly({ monthly, thisMonth, months, title }: { monthly: PersonalMonthly; thisMonth: string; months: string[]; title: string }) {
-  const cost = (c: { cost: number; missingRate: boolean }) => (c.missingRate ? `${man(c.cost)}＋単価未登録` : man(c.cost));
+function Monthly({
+  monthly,
+  showYen,
+  thisMonth,
+  months,
+  title,
+}: {
+  monthly: PersonalMonthly;
+  /** 円の列を出すか（cost.viewByMember）。 */
+  showYen: boolean;
+  thisMonth: string;
+  months: string[];
+  title: string;
+}) {
+  const cost = (c: { cost: number; missingWage: boolean }) => (c.missingWage ? `${man(c.cost)}＋時給なし` : man(c.cost));
   const hoursOrDash = (h: number | null) => (h === null ? "—" : formatHours(h));
   return (
     <section className="mb-12">
@@ -393,8 +448,9 @@ function Monthly({ monthly, thisMonth, months, title }: { monthly: PersonalMonth
           <tr>
             <Th>月</Th>
             <Th num>時間（承認済み）</Th>
+            <Th num>うち残業</Th>
             <Th num>未承認</Th>
-            <Th num>コスト</Th>
+            {showYen ? <Th num>コスト</Th> : null}
             <Th num>前年同月の時間</Th>
           </tr>
         }
@@ -408,8 +464,9 @@ function Monthly({ monthly, thisMonth, months, title }: { monthly: PersonalMonth
                 {r.month === thisMonth ? <span className="ml-2 text-xs font-normal text-muted">今月</span> : null}
               </Td>
               <Td num className={cur}>{formatHours(r.approved.hours)}</Td>
+              <Td num className={cur}>{r.approved.overtimeHours > 0 ? formatHours(r.approved.overtimeHours) : "—"}</Td>
               <Td num className={`${cur} ${r.pendingHours > 0 ? "text-warning" : "text-muted"}`}>{r.pendingHours > 0 ? formatHours(r.pendingHours) : "—"}</Td>
-              <Td num className={cur}>{cost(r.approved)}</Td>
+              {showYen ? <Td num className={cur}>{cost(r.approved)}</Td> : null}
               <Td num className={`${cur} text-muted`} title={shiftMonth(r.month, -12)}>{hoursOrDash(r.prevYearHours)}</Td>
             </tr>
           );
@@ -417,10 +474,62 @@ function Monthly({ monthly, thisMonth, months, title }: { monthly: PersonalMonth
         <tr>
           <Td className="!bg-surface-2 font-semibold">半期計（{monthLabel(months[0])}〜{monthLabel(months[months.length - 1])}）</Td>
           <Td num className="!bg-surface-2 font-semibold">{formatHours(monthly.total.approved.hours)}</Td>
+          <Td num className="!bg-surface-2 font-semibold">{monthly.total.approved.overtimeHours > 0 ? formatHours(monthly.total.approved.overtimeHours) : "—"}</Td>
           <Td num className="!bg-surface-2 font-semibold">{monthly.total.pendingHours > 0 ? formatHours(monthly.total.pendingHours) : "—"}</Td>
-          <Td num className="!bg-surface-2 font-semibold">{cost(monthly.total.approved)}</Td>
+          {showYen ? <Td num className="!bg-surface-2 font-semibold">{cost(monthly.total.approved)}</Td> : null}
           <Td num className="!bg-surface-2 font-semibold">{hoursOrDash(monthly.total.prevYearHours)}</Td>
         </tr>
+      </Table>
+    </section>
+  );
+}
+
+function MyProjects({ stats, showYen, title }: { stats: MyProjectStat[]; showYen: boolean; title: string }) {
+  const pct = (v: number | null) => (v === null ? "—" : formatPct(Math.round(v * 10) / 10));
+  const sorted = [...stats].sort((a, b) => PROJECT_STATUS[b.status].order - PROJECT_STATUS[a.status].order || b.mine.approved.hours - a.mine.approved.hours);
+  return (
+    <section className="mb-12">
+      <div className="mb-3 flex items-baseline gap-3">
+        <h3>{title}</h3>
+        <span className="text-sm text-muted">主かメンバーのもの。時間は承認済み。消化率はプロジェクト全員の分 ÷ 予算時間</span>
+      </div>
+      <Table
+        head={
+          <tr>
+            <Th>プロジェクト</Th>
+            <Th>状態</Th>
+            <Th num>自分の時間</Th>
+            <Th num>うち残業</Th>
+            {showYen ? <Th num>自分のコスト</Th> : null}
+            <Th num>消化率</Th>
+            <Th num>KPI 達成</Th>
+          </tr>
+        }
+      >
+        {sorted.map((x) => (
+          <tr key={x.id}>
+            <Td>
+              <Link href={`/p/${x.id}`}>{x.name}</Link>
+              {x.isOwner ? <span className="ml-2"><Badge tone="info">主</Badge></span> : null}
+            </Td>
+            <Td><Badge status={x.status} /></Td>
+            <Td num>
+              {formatHours(x.mine.approved.hours)}
+              {x.mine.pending.hours > 0 ? <div className="text-xs text-warning">未承認 {formatHours(x.mine.pending.hours)}</div> : null}
+            </Td>
+            <Td num>{x.mine.approved.overtimeHours > 0 ? formatHours(x.mine.approved.overtimeHours) : "—"}</Td>
+            {showYen ? (
+              <Td num>{x.mine.approved.missingWage ? <span className="text-error">時給なし</span> : man(x.mine.approved.cost)}</Td>
+            ) : null}
+            <Td num className={x.summary.consumptionPct !== null && x.summary.consumptionPct > 100 ? "font-semibold text-error" : ""}>
+              {x.summary.budgetHours === null ? <span className="text-muted">予算未設定</span> : pct(x.summary.consumptionPct)}
+            </Td>
+            <Td num>
+              {x.summary.kpi.achievementRate === null ? "—" : pct(x.summary.kpi.achievementRate * 100)}
+              {x.summary.kpi.judged > 0 ? <div className="text-xs text-muted">判定 {x.summary.kpi.judged} 件</div> : null}
+            </Td>
+          </tr>
+        ))}
       </Table>
     </section>
   );

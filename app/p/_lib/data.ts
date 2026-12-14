@@ -7,8 +7,8 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { can, type Actor, type ProjectRef } from "@/lib/authz";
 import type { ProjectStatus } from "@/lib/status";
-import type { RateLookup } from "@/lib/pl";
 import { parentTasks, requesterShokuseiSql } from "@/lib/pl/queries";
+import { projectHoursSummary, type ProjectHoursSummary } from "@/lib/pl";
 
 export type ProjectRow = typeof schema.projects.$inferSelect;
 export type TaskRow = typeof schema.tasks.$inferSelect;
@@ -173,27 +173,20 @@ export async function loadTasks(projectIds: readonly number[]): Promise<TaskRow[
 }
 
 /**
- * 社内時間単価の引き方（職制 × ログの週が入る期）。期に入らない週・未登録は null（コストは「単価未登録」）。
- * 合意金額の初期値などで「今の期の単価」が欲しいときは currentRates を使う。
+ * 社内外注の単価（職制 → 今の期の単価）。社内外注の合意金額の初期値（見込み時間 × 単価）にだけ使う。
+ * 人件費は実際の給与から出す時給（lib/pl/queries の loadWageLookup）で数え、この単価は使わない。
  */
-export async function loadRateLookup(): Promise<{ rateOf: RateLookup; currentRates: Record<number, number> }> {
+export async function loadOrderRates(): Promise<Record<number, number>> {
   const [periods, rates] = await Promise.all([
     db.select().from(schema.periods).orderBy(asc(schema.periods.startDate)),
     db.select().from(schema.shokuseiRates),
   ]);
   const current = periods.find((p) => p.isCurrent) ?? periods[periods.length - 1] ?? null;
-  const key = (s: number, p: number) => `${s}:${p}`;
-  const map = new Map<string, number>(rates.map((r) => [key(r.shokuseiId, r.periodId), r.hourlyRate]));
-  const currentRates: Record<number, number> = {};
+  const out: Record<number, number> = {};
   if (current) {
-    for (const r of rates) if (r.periodId === current.id) currentRates[r.shokuseiId] = r.hourlyRate;
+    for (const r of rates) if (r.periodId === current.id) out[r.shokuseiId] = r.hourlyRate;
   }
-  const rateOf: RateLookup = (shokuseiId, weekStart) => {
-    const p = periods.find((x) => x.startDate <= weekStart && weekStart <= x.endDate);
-    if (!p) return null;
-    return map.get(key(shokuseiId, p.id)) ?? null;
-  };
-  return { rateOf, currentRates };
+  return out;
 }
 
 /** プロジェクトのログ（タスクに付いたもの・付いていないもの両方）。 */
@@ -205,6 +198,7 @@ export async function loadProjectLogs(projectId: number) {
       shokuseiId: schema.workLogs.shokuseiId,
       weekStart: schema.workLogs.weekStart,
       hours: schema.workLogs.hours,
+      overtimeHours: schema.workLogs.overtimeHours,
       approvedAt: schema.workLogs.approvedAt,
     })
     .from(schema.workLogs)
@@ -215,6 +209,7 @@ export async function loadProjectLogs(projectId: number) {
     shokuseiId: r.shokuseiId,
     weekStart: r.weekStart,
     hours: Number(r.hours),
+    overtimeHours: Number(r.overtimeHours),
     approved: r.approvedAt !== null,
   }));
 }
@@ -257,4 +252,50 @@ export function param(sp: Record<string, string | string[] | undefined>, key: st
 /** 正の整数の id。それ以外は null。 */
 export function idParam(v: string | null): number | null {
   return v && /^\d{1,9}$/.test(v) && Number(v) > 0 ? Number(v) : null;
+}
+
+/**
+ * プロジェクトごとの時間と予算（予算時間・使った時間・消化率・残業比率・KPI 達成）。職制 DB の表に使う。
+ * 時間だけで円は出さない（円は権限で出し分けるのでプロジェクトのページで）。
+ */
+export async function loadProjectHoursSummaries(projects: readonly { id: number; budgetHours: string | null }[]): Promise<Map<number, ProjectHoursSummary>> {
+  const out = new Map<number, ProjectHoursSummary>();
+  if (projects.length === 0) return out;
+  const ids = projects.map((p) => p.id);
+  const [logs, tasks] = await Promise.all([
+    db
+      .select({
+        projectId: schema.workLogs.projectId,
+        hours: schema.workLogs.hours,
+        overtimeHours: schema.workLogs.overtimeHours,
+        approvedAt: schema.workLogs.approvedAt,
+      })
+      .from(schema.workLogs)
+      .where(inArray(schema.workLogs.projectId, ids)),
+    db
+      .select({
+        projectId: schema.tasks.projectId,
+        kpi: schema.tasks.kpi,
+        judgement: schema.tasks.judgement,
+        status: schema.tasks.status,
+        estimatedHours: schema.tasks.estimatedHours,
+      })
+      .from(schema.tasks)
+      .where(inArray(schema.tasks.projectId, ids)),
+  ]);
+  for (const p of projects) {
+    out.set(
+      p.id,
+      projectHoursSummary({
+        budgetHours: p.budgetHours === null ? null : Number(p.budgetHours),
+        logs: logs
+          .filter((l) => l.projectId === p.id)
+          .map((l) => ({ hours: Number(l.hours), overtimeHours: Number(l.overtimeHours), approved: l.approvedAt !== null })),
+        tasks: tasks
+          .filter((t) => t.projectId === p.id)
+          .map((t) => ({ kpi: t.kpi, judgement: t.judgement, status: t.status, estimatedHours: t.estimatedHours === null ? null : Number(t.estimatedHours) })),
+      }),
+    );
+  }
+  return out;
 }

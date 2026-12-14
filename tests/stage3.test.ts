@@ -19,6 +19,7 @@ import {
   type LedgerTaskIn,
   type ShokuseiPlInput,
 } from "@/lib/pl";
+import { flatWage } from "./flat-wage";
 
 const PR = 2;
 const MEBIUS = 10;
@@ -39,13 +40,13 @@ const task = (over: Partial<LedgerTaskIn> & Pick<LedgerTaskIn, "id" | "projectId
 function bInput(): LedgerInput {
   return {
     logs: [
-      { shokuseiId: PR, companyId: MEBIUS, projectId: 1, taskId: 11, hours: 6, approved: true },
-      { shokuseiId: PR, companyId: MEBIUS, projectId: 1, taskId: 12, hours: 48, approved: true },
-      { shokuseiId: PR, companyId: MEBIUS, projectId: 2, taskId: 21, hours: 6, approved: true },
-      { shokuseiId: PR, companyId: MEBIUS, projectId: 2, taskId: 22, hours: 2, approved: true },
-      { shokuseiId: PR, companyId: MEBIUS, projectId: 2, taskId: null, hours: 38, approved: true }, // 定例・2 時間未満
-      { shokuseiId: PR, companyId: null, projectId: null, taskId: null, hours: 160, approved: true }, // PR 職制の中
-      { shokuseiId: PR, companyId: MEBIUS, projectId: 1, taskId: 12, hours: 1.5, approved: false }, // 未承認
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: MEBIUS, projectId: 1, taskId: 11, hours: 6, overtimeHours: 0, approved: true },
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: MEBIUS, projectId: 1, taskId: 12, hours: 48, overtimeHours: 0, approved: true },
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: MEBIUS, projectId: 2, taskId: 21, hours: 6, overtimeHours: 0, approved: true },
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: MEBIUS, projectId: 2, taskId: 22, hours: 2, overtimeHours: 0, approved: true },
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: MEBIUS, projectId: 2, taskId: null, hours: 38, overtimeHours: 0, approved: true }, // 定例・2 時間未満
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: null, projectId: null, taskId: null, hours: 160, overtimeHours: 0, approved: true }, // PR 職制の中
+      { memberId: 102, weekStart: "2026-11-02", shokuseiId: PR, companyId: MEBIUS, projectId: 1, taskId: 12, hours: 1.5, overtimeHours: 0, approved: false }, // 未承認
     ],
     tasks: [
       task({ id: 11, projectId: 1, title: "ファーストビューのデザイン（2 案）", dueDate: "2026-11-21", completedAt: "2026-11-20", estimatedHours: 8, judgement: "above", status: "done" }),
@@ -60,7 +61,7 @@ function bInput(): LedgerInput {
     ],
     companies: [{ id: MEBIUS, name: "メビウス製薬" }],
     shokusei: [{ id: PR, name: "PR" }],
-    rates: new Map([[PR, 5000]]),
+    wageOf: flatWage,
   };
 }
 
@@ -73,7 +74,7 @@ describe("業務台帳（§6-2・§16-2）", () => {
     const mebius = l.clients[0];
     expect(mebius.subtotal.hours).toBe(100);
     expect(mebius.subtotal.cost).toBe(50 * MAN);
-    expect(l.outside).toEqual([{ shokuseiId: PR, name: "PR", hours: 160, unapprovedHours: 0, cost: 80 * MAN }]);
+    expect(l.outside).toEqual([{ shokuseiId: PR, name: "PR", hours: 160, overtimeHours: 0, unapprovedHours: 0, cost: 80 * MAN, missingWage: false }]);
   });
 
   it("KPI 達成 n/m・締め切り守れた n/m・件数", () => {
@@ -95,9 +96,12 @@ describe("業務台帳（§6-2・§16-2）", () => {
     expect(late && late.kind === "task" ? late.lateDays : null).toBe(1);
   });
 
-  it("単価が無い職制の承認済みログは止める（fail-closed）", () => {
-    const input = bInput();
-    expect(() => buildLedger({ ...input, rates: new Map() })).toThrow(/単価/);
+  it("時給が引けない承認済みログは時間に入れ、コストには入れず missingWage を立てる（0 円として黙って通さない）", () => {
+    const l = buildLedger({ ...bInput(), wageOf: () => null });
+    expect(l.total.hours).toBe(260);
+    expect(l.total.cost).toBe(0);
+    expect(l.total.missingWage).toBe(true);
+    expect(buildLedger(bInput()).total.missingWage).toBe(false);
   });
 
   it("前の期との比較は、両方にデータがある種類だけ", () => {
@@ -119,13 +123,13 @@ describe("業務台帳（§6-2・§16-2）", () => {
 describe("計画のスナップショット", () => {
   const input: ShokuseiPlInput = {
     shokuseiId: PR,
-    hourlyRate: 5000,
+    wageOf: flatWage,
     basis: { kind: "ratio", salaryByMonth: null, welfarePct: 15, laborSharePct: 50 },
     companies: [{ id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN }],
     ratios: [{ businessType: "cosme", ratioPct: 1.5, mediaPct: 0 }],
     assignments: [{ companyId: MEBIUS, startMonth: 1, endMonth: 6 }],
     tasks: [{ id: 1, requesterShokuseiId: PR, receiverShokuseiId: 1, companyId: MEBIUS, orderAmount: 50 * MAN, acceptedAt: null, canceled: false, dueDate: null }],
-    logs: [{ memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2027-03-22", hours: 40 }],
+    logs: [{ memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2027-03-22", hours: 40, overtimeHours: 0 }],
     expenses: [
       { shokuseiId: PR, companyId: MEBIUS, kind: "other", status: "paid", amount: 40 * MAN, spentOn: "2026-11-20" },
       { shokuseiId: PR, companyId: MEBIUS, kind: "tool", status: "committed", amount: 10 * MAN, spentOn: "2027-02-10" },

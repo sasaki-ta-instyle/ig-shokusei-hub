@@ -71,8 +71,15 @@ export type Resources = {
   "log.write": { memberId: number };
   /** ログ承認。log の職制と、ログを書いたメンバー。 */
   "log.approve": { logShokuseiId: number; author: MemberRef };
-  /** 台帳（工数・コスト）閲覧。対象メンバー。 */
+  /** 台帳（工数・コスト）閲覧。対象メンバー。人ごとの円を出すかは cost.viewByMember で別に判定する。 */
   "ledger.view": MemberRef;
+  /**
+   * 合計の円（実際の給与の時給で数えた人件費の、プロジェクト・職制の合計）を見る。
+   * プロジェクトならその職制とプロジェクトの主、職制 PL なら職制だけ（ownerMemberId = null）。
+   */
+  "cost.viewTotal": { shokuseiId: number; ownerMemberId: number | null };
+  /** 人ごとの円（その人のログのコスト）を見る。給与が透けるので管理者と本人だけ。 */
+  "cost.viewByMember": { memberId: number };
   /** 全職制 PL の要約（予算・社内売上・利益・財布の残り・計画との差）と、職制どうしの依頼の流れ（合計額）。 */
   "pl.viewSummary": null;
   /** 職制 PL の明細（行ごと・会社別の内訳・約束済み）。 */
@@ -214,6 +221,14 @@ export const RULES: { [A in Action]: Rule<A> } = {
 
   // 自分の台帳は全 role が見られる。他の人の分は台帳の範囲
   "ledger.view": (a, r) => a.id === r.memberId || ledgerLineCovers(a, r),
+
+  // 合計の円は管理者・その職制の職制長と上長・プロジェクトの主。メンバーは時間だけを見る
+  "cost.viewTotal": (a, r) =>
+    a.role === "admin" ||
+    ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)) ||
+    (r.ownerMemberId !== null && r.ownerMemberId === a.id),
+  // 人ごとの円は給与が透けるので、管理者（管理者として見ているとき）と本人だけ。上長・職制長にも出さない
+  "cost.viewByMember": (a, r) => a.role === "admin" || a.id === r.memberId,
 
   // 閲覧は自職制の全員（職制長・上長・メンバー）。計画の確定と社外支出の登録は職制長まで
   // 要約は全員（頼む側が値段と相手の余裕を見て選べるように。支える職制の仕事が売上として見えることも公平さにつながる）

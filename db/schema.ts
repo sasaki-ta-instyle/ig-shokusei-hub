@@ -100,6 +100,37 @@ export const periods = pgTable(
   ],
 );
 
+/** 勤務ルール（適用日ごと）。時給の計算に使う（lib/pl/wage.ts）。 */
+export const workRules = pgTable(
+  "work_rules",
+  {
+    id: serial("id").primaryKey(),
+    effectiveOn: date("effective_on").notNull().unique(),
+    /** 'HH:MM'。 */
+    startTime: text("start_time").notNull(),
+    endTime: text("end_time").notNull(),
+    breakMinutes: integer("break_minutes").notNull(),
+    /** 月の固定残業時間（月収に含まれる残業）。 */
+    fixedOvertimeHours: numeric("fixed_overtime_hours", { precision: 5, scale: 1 }).notNull(),
+    /** 残業の割増（1.25 など）。 */
+    overtimePremium: numeric("overtime_premium", { precision: 4, scale: 2 }).notNull(),
+    /** 夏期休暇（年に何日。平日に取る前提で営業日から引く）。 */
+    summerLeaveDays: integer("summer_leave_days").notNull().default(3),
+    /** 年末年始休暇の始まりと終わり（'MM-DD'、終わりを含む）。この間の平日は営業日から外す。 */
+    yearEndFrom: text("year_end_from").notNull().default("12-29"),
+    yearEndTo: text("year_end_to").notNull().default("01-03"),
+  },
+  (t) => [
+    check("work_rules_time_format", sql`${t.startTime} ~ '^[0-2][0-9]:[0-5][0-9]$' and ${t.endTime} ~ '^[0-2][0-9]:[0-5][0-9]$'`),
+    check("work_rules_order", sql`${t.endTime} > ${t.startTime}`),
+    check("work_rules_break", sql`${t.breakMinutes} >= 0`),
+    check("work_rules_fixed_ot", sql`${t.fixedOvertimeHours} >= 0`),
+    check("work_rules_premium", sql`${t.overtimePremium} >= 1`),
+    check("work_rules_summer_leave", sql`${t.summerLeaveDays} >= 0`),
+    check("work_rules_year_end_format", sql`${t.yearEndFrom} ~ '^[01][0-9]-[0-3][0-9]$' and ${t.yearEndTo} ~ '^[01][0-9]-[0-3][0-9]$'`),
+  ],
+);
+
 export const shokusei = pgTable("shokusei", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
@@ -282,6 +313,8 @@ export const projects = pgTable("projects", {
   body: jsonb("body"),
   isPrivate: boolean("is_private").notNull().default(false),
   ownerMemberId: integer("owner_member_id").references(() => members.id),
+  /** 予算時間（時間で持つ。円は時給から後ろで出す）。null = 未設定。 */
+  budgetHours: numeric("budget_hours", { precision: 7, scale: 1 }),
   sortOrder: integer("sort_order").notNull().default(0),
   createdBy: integer("created_by")
     .notNull()
@@ -289,7 +322,10 @@ export const projects = pgTable("projects", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
   archivedAt: archivedAt(),
-}, (t) => [index("projects_shokusei_idx").on(t.shokuseiId)]);
+}, (t) => [
+  index("projects_shokusei_idx").on(t.shokuseiId),
+  check("projects_budget_hours_nonneg", sql`${t.budgetHours} is null or ${t.budgetHours} >= 0`),
+]);
 
 export const projectMembers = pgTable(
   "project_members",
@@ -368,7 +404,7 @@ export const workLogs = pgTable(
     memberId: integer("member_id")
       .notNull()
       .references(() => members.id),
-    /** どの職制として書いた時間か（兼務者は行ごとに選ぶ）。人件費はこの職制の単価で数える。 */
+    /** どの職制として書いた時間か（兼務者は行ごとに選ぶ）。人件費はこの職制に、書いた人の時給で数える（lib/pl/wage.ts）。 */
     shokuseiId: integer("shokusei_id")
       .notNull()
       .references(() => shokusei.id),
@@ -376,6 +412,8 @@ export const workLogs = pgTable(
     projectId: integer("project_id").references(() => projects.id),
     taskId: integer("task_id").references(() => tasks.id),
     hours: numeric("hours", { precision: 6, scale: 1 }).notNull(),
+    /** hours のうち残業の時間（0.5 刻み、hours 以下）。コストは時給 × 割増で数える。 */
+    overtimeHours: numeric("overtime_hours", { precision: 6, scale: 1 }).notNull().default("0"),
     description: text("description").notNull(),
     deliverableUrl: text("deliverable_url"),
     /** 成果物リンクが無いときの理由（design.md §6：リンク必須、無いときは理由）。URL と同時には入らない。 */
@@ -390,6 +428,10 @@ export const workLogs = pgTable(
     index("work_logs_member_week_idx").on(t.memberId, t.weekStart),
     index("work_logs_shokusei_week_idx").on(t.shokuseiId, t.weekStart),
     check("work_logs_hours_step", sql`${t.hours} > 0 and mod(${t.hours} * 2, 1) = 0`),
+    check(
+      "work_logs_overtime_range",
+      sql`${t.overtimeHours} >= 0 and ${t.overtimeHours} <= ${t.hours} and mod(${t.overtimeHours} * 2, 1) = 0`,
+    ),
     check("work_logs_week_monday", sql`extract(isodow from ${t.weekStart}) = 1`),
     check("work_logs_deliverable_xor", sql`${t.deliverableUrl} is null or ${t.noDeliverableReason} is null`),
   ],

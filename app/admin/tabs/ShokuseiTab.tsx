@@ -5,7 +5,8 @@ import { getPeriod, loadSalaryByMonth } from "@/lib/pl/queries";
 import { loadShokuseiSorted } from "../_lib/sorting";
 
 /**
- * 職制と社内時間単価（単価は選んでいる期のもの）。
+ * 職制と社内外注の単価（選んでいる期のもの）。単価は他の職制に頼むときの合意金額の初期値（見込み時間 × 単価）にだけ使う。
+ * 人件費は単価ではなく、メンバーの実際の給与から出した時給で数える（勤務ルールのタブ）。
  * 給与の合計（予算を今の人件費から出すときに使う。design.md §4-8）は、主な職制がその職制のメンバーの報酬から自動で出す（lib/pl/payroll.ts）。
  * 人数の少ない職制だと個人の給与が分かるので、管理者にだけ出す。
  */
@@ -23,7 +24,7 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
           <tr>
             <SortTh {...sp} column="code">コード</SortTh>
             <SortTh {...sp} column="name">名前</SortTh>
-            <SortTh {...sp} column="hourlyRate" num>社内時間単価（円）</SortTh>
+            <SortTh {...sp} column="hourlyRate" num>社内外注の単価（円/時）</SortTh>
             {readOnly ? null : <Th num>給与の合計（期・自動）</Th>}
             <SortTh {...sp} column="sortOrder" num>並び順</SortTh>
             <SortTh {...sp} column="archived">アーカイブ</SortTh>
@@ -73,7 +74,7 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
             <input type="hidden" name="periodId" value={periodId} />
             <Input label="コード" name="code" placeholder="pr" required className="w-24" />
             <Input label="名前" name="name" required className="w-40" />
-            <Input label="社内時間単価（円）" name="hourlyRate" type="number" min={0} defaultValue={5000} required className="w-32" />
+            <Input label="社内外注の単価（円/時）" name="hourlyRate" type="number" min={0} defaultValue={5000} required className="w-32" />
             <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...list.map((x) => x.sortOrder)) + 10)} required className="w-20" />
           </ActionForm>
         </section>

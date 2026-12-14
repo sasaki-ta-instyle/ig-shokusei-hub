@@ -1,5 +1,6 @@
 /**
- * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー / タレント
+ * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー / 勤務ルール / タレント
+ * 勤務ルール（時給と残業の割増の元）は管理者だけ（master.edit）にタブを出す。
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
  * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
  * タブ・期は URL（?tab= / ?period=）に持つ。
@@ -18,16 +19,18 @@ import { PeriodsTab } from "./tabs/PeriodsTab";
 import { RatiosTab } from "./tabs/RatiosTab";
 import { ShokuseiTab } from "./tabs/ShokuseiTab";
 import { TalentTab } from "./tabs/TalentTab";
+import { WorkRulesTab } from "./tabs/WorkRulesTab";
 import { canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 
 const TABS = [
   { key: "periods", label: "期" },
-  { key: "shokusei", label: "職制と単価" },
+  { key: "shokusei", label: "職制と社内外注の単価" },
   { key: "companies", label: "会社と売上予算" },
   { key: "ratios", label: "業態比率" },
   { key: "assignments", label: "担当表" },
   { key: "members", label: "メンバー" },
+  { key: "workRules", label: "勤務ルール" },
   { key: "talent", label: "タレント" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -48,7 +51,7 @@ export default async function AdminPage({
   assertCan(actor, "master.view", null);
   const readOnly = !can(actor, "master.edit", null);
   const talentEditable = canEditTalent(actor);
-  const tabs = TABS.filter((t) => t.key !== "talent" || talentEditable);
+  const tabs = TABS.filter((t) => (t.key !== "talent" || talentEditable) && (t.key !== "workRules" || !readOnly));
 
   const sp = await searchParams;
   const tabParam = typeof sp.tab === "string" ? sp.tab : "periods";
@@ -109,6 +112,7 @@ export default async function AdminPage({
       {tab === "ratios" && period ? <RatiosTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "members" ? <MembersTabLoader readOnly={readOnly} /> : null}
+      {tab === "workRules" && !readOnly ? <WorkRulesTab /> : null}
       {tab === "talent" && talentEditable ? <TalentTab /> : null}
     </>
   );

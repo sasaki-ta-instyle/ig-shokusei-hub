@@ -1,8 +1,9 @@
 /**
- * プロジェクトページの実績時間・コスト（純関数）。式は cost / sum を使う。
+ * プロジェクトページの実績時間・コスト（純関数）。コストはメンバーの実際の給与から出す時給（wage.ts の logCost）。
  * 承認済みと未承認を分けて返す（PL・台帳の「実績」は承認済みだけ。未承認は別に並べて見せる）。
  */
-import { cost, sum } from "./cost";
+import { sum } from "./cost";
+import { logCost, type WageLookup } from "./wage";
 
 export type LogForTotals = {
   taskId: number | null;
@@ -11,49 +12,56 @@ export type LogForTotals = {
   /** 週の月曜 'YYYY-MM-DD'。 */
   weekStart: string;
   hours: number;
+  /** hours のうち残業。 */
+  overtimeHours: number;
   approved: boolean;
 };
 
-/** 職制 × 週 → 社内時間単価。期に入らない・未登録は null。 */
-export type RateLookup = (shokuseiId: number, weekStart: string) => number | null;
-
 export type ActualHoursCost = {
   hours: number;
+  /** hours のうち残業。 */
+  overtimeHours: number;
   cost: number;
-  /** 単価が引けなかったログがある（cost はその分を含まない）。 */
-  missingRate: boolean;
+  /** 時給が引けなかったログがある（cost はその分を含まない。時間には入っている）。 */
+  missingWage: boolean;
 };
 export type ActualSplit = { approved: ActualHoursCost; pending: ActualHoursCost };
 
-function hoursCost(logs: readonly LogForTotals[], rateOf: RateLookup): ActualHoursCost {
-  // 0.5 刻みなので 2 倍して整数で足すと誤差が出ない
-  const halves = sum(logs.map((l) => Math.round(l.hours * 2)));
-  let missingRate = false;
+/** 0.5 刻みの時間を誤差なく足す。 */
+const sumHalves = (values: readonly number[]) => sum(values.map((h) => Math.round(h * 2))) / 2;
+
+export function hoursCost(logs: readonly LogForTotals[], wageOf: WageLookup): ActualHoursCost {
+  let missingWage = false;
   const costs = logs.map((l) => {
-    const rate = rateOf(l.shokuseiId, l.weekStart);
-    if (rate === null) {
-      missingRate = true;
+    const wage = wageOf(l.memberId, l.weekStart);
+    if (wage === null) {
+      missingWage = true;
       return 0;
     }
-    return cost(l.hours, rate);
+    return logCost(l.hours, l.overtimeHours, wage);
   });
-  return { hours: halves / 2, cost: sum(costs), missingRate };
+  return {
+    hours: sumHalves(logs.map((l) => l.hours)),
+    overtimeHours: sumHalves(logs.map((l) => l.overtimeHours)),
+    cost: sum(costs),
+    missingWage,
+  };
 }
 
-export function splitActuals(logs: readonly LogForTotals[], rateOf: RateLookup): ActualSplit {
+export function splitActuals(logs: readonly LogForTotals[], wageOf: WageLookup): ActualSplit {
   return {
     approved: hoursCost(
       logs.filter((l) => l.approved),
-      rateOf,
+      wageOf,
     ),
     pending: hoursCost(
       logs.filter((l) => !l.approved),
-      rateOf,
+      wageOf,
     ),
   };
 }
 
-function groupBy<K>(logs: readonly LogForTotals[], keyOf: (l: LogForTotals) => K | null, rateOf: RateLookup): Map<K, ActualSplit> {
+function groupBy<K>(logs: readonly LogForTotals[], keyOf: (l: LogForTotals) => K | null, wageOf: WageLookup): Map<K, ActualSplit> {
   const groups = new Map<K, LogForTotals[]>();
   for (const l of logs) {
     const k = keyOf(l);
@@ -62,15 +70,20 @@ function groupBy<K>(logs: readonly LogForTotals[], keyOf: (l: LogForTotals) => K
     if (g) g.push(l);
     else groups.set(k, [l]);
   }
-  return new Map([...groups].map(([k, g]) => [k, splitActuals(g, rateOf)]));
+  return new Map([...groups].map(([k, g]) => [k, splitActuals(g, wageOf)]));
 }
 
 /** タスクごと（task_id の無いログは入らない）。 */
-export function actualsByTask(logs: readonly LogForTotals[], rateOf: RateLookup): Map<number, ActualSplit> {
-  return groupBy(logs, (l) => l.taskId, rateOf);
+export function actualsByTask(logs: readonly LogForTotals[], wageOf: WageLookup): Map<number, ActualSplit> {
+  return groupBy(logs, (l) => l.taskId, wageOf);
 }
 
 /** メンバーごと。 */
-export function actualsByMember(logs: readonly LogForTotals[], rateOf: RateLookup): Map<number, ActualSplit> {
-  return groupBy(logs, (l) => l.memberId, rateOf);
+export function actualsByMember(logs: readonly LogForTotals[], wageOf: WageLookup): Map<number, ActualSplit> {
+  return groupBy(logs, (l) => l.memberId, wageOf);
+}
+
+/** 職制ごと（ログを書いた職制）。 */
+export function actualsByShokusei(logs: readonly LogForTotals[], wageOf: WageLookup): Map<number, ActualSplit> {
+  return groupBy(logs, (l) => l.shokuseiId, wageOf);
 }

@@ -20,6 +20,8 @@ export type LogRowData = {
   projectId: number | null;
   taskId: number | null;
   hours: string;
+  /** うち残業（時間）。空欄 = 0。 */
+  overtimeHours: string;
   description: string;
   deliverableUrl: string;
   noDeliverable: boolean;
@@ -56,6 +58,7 @@ export function LogEditor({
       projectId: null,
       taskId: null,
       hours: "",
+      overtimeHours: "",
       description: "",
       deliverableUrl: "",
       noDeliverable: false,
@@ -163,7 +166,7 @@ function LogRow({
     >
       <input type="hidden" name="weekStart" value={weekStart} />
       {data.id ? <input type="hidden" name="id" value={data.id} /> : null}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1.6fr)_96px] gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1.6fr)_96px_96px] gap-3">
         <Labeled label="職制">
           {options.shokusei.length > 1 ? (
             <select name="shokuseiId" className="select" defaultValue={data.shokuseiId} required>
@@ -232,6 +235,19 @@ function LogRow({
             required
             className="input num text-right"
             aria-label="時間"
+          />
+        </Labeled>
+        <Labeled label="うち残業">
+          <input
+            name="overtimeHours"
+            type="number"
+            min={0}
+            max={80}
+            step={0.5}
+            defaultValue={data.overtimeHours}
+            placeholder="0"
+            className="input num text-right"
+            aria-label="うち残業"
           />
         </Labeled>
       </div>

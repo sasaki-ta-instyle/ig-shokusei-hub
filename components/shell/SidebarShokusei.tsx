@@ -177,7 +177,7 @@ export function SidebarShokusei({ items, canEdit }: { items: SidebarShokuseiItem
             placeholder="例: cr"
             hint="/db/コード がこの職制のページになります。あとから 管理 → 職制 で変えられます"
           />
-          <p className="text-xs text-muted">社内時間単価は仮の 5,000 円で入ります。管理 → 職制 で直してください。</p>
+          <p className="text-xs text-muted">社内外注の単価は仮の 5,000 円/時で入ります。管理 → 職制 で直してください。</p>
           {addError ? <div className="field-error">{addError}</div> : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAdding(false)}>

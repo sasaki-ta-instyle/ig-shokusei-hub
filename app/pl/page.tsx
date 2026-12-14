@@ -3,6 +3,8 @@
  * 項目・中身・期初（計画）・実績・差、社内オーダーの明細（社内売上・社内外注がどの案件の依頼か）、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
  * 見られるのは pl.view（admin は全職制、ほかは自職制）。職制に属していない人は全職制の要約（/pl/all）へ。
  * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
+ * 人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は cost.viewTotal（admin・自職制の chief/lead）だけ。
+ * ほかの人には収入側の円（予算・社内売上）と時間を出す。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
 import type { Metadata } from "next";
@@ -25,12 +27,13 @@ import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
 import { plRows, type PlRowValue } from "./_lib/rows";
+import { plKeyVisible, walletView } from "./_lib/visibility";
 import { confirmPlan, createExpense } from "./actions";
 
 export const metadata: Metadata = { title: "職制 PL | 職制ハブ" };
 
 const man = formatManAuto;
-const cell = (v: PlRowValue | null) => (v === null ? "" : v === "unset" ? "未設定" : man(v));
+const cell = (v: PlRowValue | null) => (v === null ? "" : v === "unset" ? "未設定" : v === "hidden" ? "—" : man(v));
 
 export default async function PlPage({
   searchParams,
@@ -51,16 +54,9 @@ export default async function PlPage({
   const q = (over: { shokusei?: number; period?: number }) =>
     `?shokusei=${over.shokusei ?? shokusei.id}&period=${over.period ?? period.id}`;
 
-  let result;
-  try {
-    result = await getShokuseiPl(shokusei.id, period.id);
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith("社内時間単価が未登録")) {
-      return <EmptyState icon={<WalletIcon size={32} />} title={err.message} description="管理画面の「職制と単価」で、この期の社内時間単価を登録してください。" />;
-    }
-    throw err;
-  }
-  const monthlyItem = parseMonthlyItem(sp.m);
+  const result = await getShokuseiPl(shokusei.id, period.id);
+  const showLabor = can(actor, "cost.viewTotal", { shokuseiId: shokusei.id, ownerMemberId: null });
+  const monthlyItem = parseMonthlyItem(sp.m, showLabor);
   const [plan, companies, expenseRows, projects, members, monthly, orderLines, shokuseiNames] = await Promise.all([
     getPlanSnapshot(shokusei.id, period.id),
     db.select({ id: schema.companies.id, name: schema.companies.name, archivedAt: schema.companies.archivedAt }).from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
@@ -95,15 +91,28 @@ export default async function PlPage({
   const rows = plRows(
     result.actual,
     snapshot,
-    result.unapproved.hours > 0 ? { hours: formatHours(result.unapproved.hours), cost: man(result.unapproved.laborCost) } : null,
+    result.unapproved.hours > 0 ? { hours: formatHours(result.unapproved.hours), cost: showLabor ? man(result.unapproved.laborCost) : null } : null,
     result.basis,
+    { show: showLabor, hours: formatHours(result.laborHours), missingWage: result.missingWage },
   );
   const basis = result.basis;
   // 給与の内訳（給与・法定福利費）は管理者だけ。職制長などには人件費（込み）までを出す
   const showSalary = can(actor, "master.edit", null);
-  const w = result.wallet;
+  const wv = walletView(result.wallet, showLabor);
   const canConfirm = can(actor, "pl.confirmPlan", { shokuseiId: shokusei.id });
   const canAddExpense = can(actor, "expense.create", { shokuseiId: shokusei.id });
+  // 会社別の列（円）。cost.viewTotal なしは収入側だけ
+  const companyCols = (
+    [
+      ["budget", "予算"],
+      ["internalSales", "社内売上"],
+      ["laborCost", "人件費"],
+      ["internalOrders", "社内外注"],
+      ["externalSpend", "社外支出"],
+      ["expense", "使い道の計"],
+      ["profit", "残り"],
+    ] as const
+  ).filter(([key]) => plKeyVisible(key, showLabor));
   const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, pl(c.lines)]));
 
   return (
@@ -151,34 +160,52 @@ export default async function PlPage({
           <h3>財布</h3>
           <span className="text-sm text-muted">使える残り = 予算 − 使った − 約束済み</span>
         </div>
-        <div className="grid grid-cols-4 gap-3">
-          <WalletTile label="予算" value={w.budget} lines={[["期初に固定した額", null]]} />
-          <WalletTile
-            label="使った"
-            value={w.used}
-            lines={[
-              ["人件費（承認済み）", w.usedBreakdown.labor],
-              ["社内外注（検収済み）", w.usedBreakdown.orders],
-              ["社外支出（支払済み）", w.usedBreakdown.external],
-            ]}
-          />
-          <WalletTile
-            label="約束済み"
-            value={w.committed}
-            lines={[
-              ["人件費（見込み：直近 4 週の平均 × 残り週）", w.committedBreakdown.labor],
-              ["社内外注（発注済み・未検収）", w.committedBreakdown.orders],
-              ["社外支出（予定・発注済み）", w.committedBreakdown.external],
-            ]}
-          />
-          <WalletTile label="使える残り" value={w.remaining} emphasis lines={[["この中なら新しい使い道を足しても赤字にならない", null]]} />
-        </div>
-        <div className="mt-4">
-          <WalletBar wallet={w} />
-        </div>
+        {wv.kind === "full" ? (
+          <>
+            <div className="grid grid-cols-4 gap-3">
+              <WalletTile label="予算" value={wv.wallet.budget} lines={[["期初に固定した額", null]]} />
+              <WalletTile
+                label="使った"
+                value={wv.wallet.used}
+                lines={[
+                  [`人件費（承認済み ${formatHours(result.laborHours)}）`, wv.wallet.usedBreakdown.labor],
+                  ["社内外注（検収済み）", wv.wallet.usedBreakdown.orders],
+                  ["社外支出（支払済み）", wv.wallet.usedBreakdown.external],
+                ]}
+              />
+              <WalletTile
+                label="約束済み"
+                value={wv.wallet.committed}
+                lines={[
+                  ["人件費（見込み：直近 4 週の平均コスト × 残り週）", wv.wallet.committedBreakdown.labor],
+                  ["社内外注（発注済み・未検収）", wv.wallet.committedBreakdown.orders],
+                  ["社外支出（予定・発注済み）", wv.wallet.committedBreakdown.external],
+                ]}
+              />
+              <WalletTile label="使える残り" value={wv.wallet.remaining} emphasis lines={[["この中なら新しい使い道を足しても赤字にならない", null]]} />
+            </div>
+            <div className="mt-4">
+              <WalletBar wallet={wv.wallet} />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              <WalletTile label="予算" value={wv.budget} lines={[["期初に固定した額", null]]} />
+              <WalletTile label="使った時間（承認済み）" value={null} text={formatHours(result.laborHours)} lines={[["この職制として書かれたログの時間", null]]} />
+              <WalletTile label="未承認の時間" value={null} text={formatHours(result.unapproved.hours)} lines={[["承認されると「使った時間」に入る", null]]} />
+            </div>
+            <p className="mt-3 text-xs text-muted">使った・約束済み・使える残りの円は人件費を含むため、職制長・上長が見られます。</p>
+          </>
+        )}
         {result.unapproved.hours > 0 ? (
           <p className="mt-3 text-xs text-warning">
-            未承認のログ {formatHours(result.unapproved.hours)}（{man(result.unapproved.laborCost)}）は、承認されるまで「使った」に入っていません。
+            未承認のログ {formatHours(result.unapproved.hours)}{showLabor ? `（${man(result.unapproved.laborCost)}）` : ""}は、承認されるまで「使った」に入っていません。
+          </p>
+        ) : null}
+        {result.missingWage || result.unapproved.missingWage ? (
+          <p className="mt-3 text-xs text-error">
+            時給なし（報酬が未登録など）の人のログがあり、その分は人件費の円に入っていません（時間には入っています）。人のページか メンバー台帳の CSV で月収を入れてください。
           </p>
         ) : null}
       </section>
@@ -201,25 +228,26 @@ export default async function PlPage({
         ) : null}
         {basis.shortOfLabor ? (
           <p className="notice notice-error mb-3">
-            予算が人件費（法定福利費込み）を {man(basis.shortOfLabor)} 下回っています。予算は最低でも人件費を持つ必要があります。
+            予算が人件費（法定福利費込み）を{showLabor ? ` ${man(basis.shortOfLabor)} ` : ""}下回っています。予算は最低でも人件費を持つ必要があります。
           </p>
         ) : null}
         <div className="grid grid-cols-3 gap-3">
           <WalletTile
             label={basis.kind === "labor" ? "今の人件費から（使っている予算）" : "今の人件費から（比べる数字）"}
-            value={basis.labor?.total ?? null}
+            value={showLabor ? (basis.labor?.total ?? null) : null}
             lines={
               basis.labor
-                ? [
+                ? ([
                     ...(showSalary
                       ? ([
                           ["給与の合計（メンバーの月収から自動・6 か月）", basis.labor.baseSalary],
                           [`法定福利費（${basis.welfarePct}%）`, basis.labor.welfare],
                         ] as [string, number][])
                       : []),
-                    ["人件費（法定福利費込み）", basis.labor.laborWithWelfare],
+                    ...(showLabor ? ([["人件費（法定福利費込み）", basis.labor.laborWithWelfare]] as [string, number][]) : []),
                     [`÷ 人件費の割合 ${basis.laborSharePct}%`, null],
-                  ]
+                    ...(showLabor ? [] : ([["円は人件費から出るため、職制長・上長が見られます", null]] as [string, null][])),
+                  ] as [string, number | null][])
                 : [["メンバーの報酬が未登録", null]]
             }
             emphasis={basis.kind === "labor"}
@@ -232,10 +260,12 @@ export default async function PlPage({
           />
           <WalletTile
             label="差（今の人件費から − 一般比率）"
-            value={basis.gapToRatio}
+            value={showLabor ? basis.gapToRatio : null}
             lines={[
               [
-                basis.gapToRatio === null
+                !showLabor
+                  ? "差は人件費から出るため、職制長・上長が見られます"
+                  : basis.gapToRatio === null
                   ? "メンバーの報酬が入ると出ます"
                   : basis.gapToRatio > 0
                     ? "理想より人が多め。採用を控えるか、外に出せる仕事を増やして寄せる"
@@ -328,6 +358,7 @@ export default async function PlPage({
             currentMonth={monthOf(todayIso())}
             hrefFor={(m) => `/pl${q({})}&m=${m}#monthly`}
             laborBasis={basis.kind === "labor"}
+            showLabor={showLabor}
           />
         ) : (
           <EmptyState title="この期は 6 か月ではないため、月別に分けられません" description="期は上期（4〜9 月）か下期（10〜3 月）の 6 か月で登録してください。" />
@@ -409,7 +440,9 @@ export default async function PlPage({
       <section className="mb-12">
         <div className="mb-4 flex items-baseline gap-3">
           <h3>会社別の内訳</h3>
-          <span className="text-sm text-muted">予算・使い道・残り（会社ごとに同じ式）</span>
+          <span className="text-sm text-muted">
+            {showLabor ? "予算・使い道・残り（会社ごとに同じ式）" : "予算・社内売上（使い道と残りの円は人件費を含むため、職制長・上長が見られます）"}
+          </span>
         </div>
         {result.byCompany.length === 0 ? (
           <EmptyState title="担当会社・実績がまだありません" description="管理画面の担当表と会社の売上予算を入れると、ここに会社ごとの内訳が出ます。" />
@@ -420,13 +453,15 @@ export default async function PlPage({
                 <Th>会社</Th>
                 <Th num>予算</Th>
                 <Th num>社内売上</Th>
-                <Th num>人件費</Th>
-                <Th num>社内外注</Th>
-                <Th num>社外支出</Th>
-                <Th num>使い道の計</Th>
-                <Th num>残り</Th>
-                <Th num>計画の残り</Th>
-                <Th num>差</Th>
+                {companyCols.map(([, label]) => (
+                  <Th key={label} num>{label}</Th>
+                ))}
+                {showLabor ? (
+                  <>
+                    <Th num>計画の残り</Th>
+                    <Th num>差</Th>
+                  </>
+                ) : null}
               </tr>
             }
           >
@@ -436,15 +471,15 @@ export default async function PlPage({
               return (
                 <tr key={String(c.companyId)}>
                   <Td>{companyName(c.companyId)}</Td>
-                  <Td num>{man(c.budget)}</Td>
-                  <Td num>{man(c.internalSales)}</Td>
-                  <Td num>{man(c.laborCost)}</Td>
-                  <Td num>{man(c.internalOrders)}</Td>
-                  <Td num>{man(c.externalSpend)}</Td>
-                  <Td num>{man(c.expense)}</Td>
-                  <Td num className="font-semibold">{man(c.profit)}</Td>
-                  <Td num>{p ? man(p.profit) : ""}</Td>
-                  <Td num>{d === null ? "" : formatDiffMan(d)}</Td>
+                  {companyCols.map(([key, label]) => (
+                    <Td key={label} num className={key === "profit" ? "font-semibold" : ""}>{man(c[key])}</Td>
+                  ))}
+                  {showLabor ? (
+                    <>
+                      <Td num>{p ? man(p.profit) : ""}</Td>
+                      <Td num>{d === null ? "" : formatDiffMan(d)}</Td>
+                    </>
+                  ) : null}
                 </tr>
               );
             })}
@@ -540,17 +575,19 @@ function WalletTile({
   value,
   lines,
   emphasis,
+  text,
 }: {
   label: string;
-  /** null は「まだ出せない」（— と表示）。 */
+  /** null は「まだ出せない」（— と表示）。text があればそちらを出す（時間など）。 */
   value: number | null;
+  text?: string;
   lines: [string, number | null][];
   emphasis?: boolean;
 }) {
   return (
     <div className={`rounded-[var(--r)] px-4 py-3 ${emphasis ? "bg-text text-inverse" : "bg-surface"}`}>
       <div className={`text-xs ${emphasis ? "" : "text-muted"}`}>{label}</div>
-      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value !== null && value < 0 ? "text-error" : ""}`}>{value === null ? "—" : man(value)}</div>
+      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value !== null && value < 0 ? "text-error" : ""}`}>{text ?? (value === null ? "—" : man(value))}</div>
       <ul className={`mt-2 flex flex-col gap-0.5 text-xs ${emphasis ? "" : "text-muted"}`}>
         {lines.map(([l, v]) => (
           <li key={l} className="flex justify-between gap-2">

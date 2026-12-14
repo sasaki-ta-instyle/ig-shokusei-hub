@@ -15,6 +15,7 @@ import {
   sumPl,
   type ShokuseiPlInput,
 } from "@/lib/pl";
+import { flatWage } from "./flat-wage";
 
 const MAN = 10_000;
 const PR = 2;
@@ -25,7 +26,7 @@ const MONTHS = periodMonths("2026-10-01", "2027-03-31");
 function input(over: Partial<ShokuseiPlInput> = {}): ShokuseiPlInput {
   return {
     shokuseiId: PR,
-    hourlyRate: 5000,
+    wageOf: flatWage,
     basis: { kind: "ratio", salaryByMonth: null, welfarePct: 15, laborSharePct: 50 },
     companies: [{ id: MEBIUS, businessType: "cosme", salesBudget: 80_000 * MAN }],
     ratios: [{ businessType: "cosme", ratioPct: 1.5, mediaPct: 0 }],
@@ -35,9 +36,9 @@ function input(over: Partial<ShokuseiPlInput> = {}): ShokuseiPlInput {
       { id: 2, requesterShokuseiId: CR, receiverShokuseiId: PR, companyId: MEBIUS, orderAmount: 30 * MAN, acceptedAt: "2027-01-22", canceled: false, dueDate: null },
     ],
     logs: [
-      { memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2026-10-05", hours: 10 },
-      { memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2026-11-30", hours: 7.5 }, // 週の月曜で 11 月
-      { memberId: 2, shokuseiId: PR, companyId: MEBIUS, weekStart: "2027-03-29", hours: 2.5 },
+      { memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2026-10-05", hours: 10, overtimeHours: 0 },
+      { memberId: 1, shokuseiId: PR, companyId: MEBIUS, weekStart: "2026-11-30", hours: 7.5, overtimeHours: 0 }, // 週の月曜で 11 月
+      { memberId: 2, shokuseiId: PR, companyId: MEBIUS, weekStart: "2027-03-29", hours: 2.5, overtimeHours: 0 },
     ],
     expenses: [
       { shokuseiId: PR, companyId: MEBIUS, kind: "other", status: "paid", amount: 40 * MAN, spentOn: "2026-11-20" },

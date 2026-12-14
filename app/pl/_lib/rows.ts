@@ -3,6 +3,7 @@
  * 数字は lib/pl の結果をそのまま置くだけ（ここで式を作らない。差は lib/pl の diff）。
  */
 import { diff, planResult, type BudgetBasisResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
+import { plKeyVisible } from "./visibility";
 
 /** 予算の行の「中身」。期の予算の出し方（design.md §4-8 の仮説）で変わる。 */
 export function budgetNote(basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">): string {
@@ -11,7 +12,8 @@ export function budgetNote(basis: Pick<BudgetBasisResult, "kind" | "welfarePct" 
   return `今の人件費（法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
 }
 
-export type PlRowValue = number | "unset";
+/** "hidden" = 見る人に出さない円（cost.viewTotal なし。人件費と、引き算で人件費が出る項目。visibility.ts）。 */
+export type PlRowValue = number | "unset" | "hidden";
 export type PlRow =
   | { kind: "section"; label: string }
   | {
@@ -38,30 +40,38 @@ const line = (
   return { kind, key, label, note, plan: p, actual: a, diff: diff(a, p) };
 };
 
+/** 行の金額を伏せる（計画が無い行は空欄のまま）。 */
+function hideAmounts(r: PlRow): PlRow {
+  return r.kind === "section" ? r : { ...r, plan: r.plan === null ? null : "hidden", actual: "hidden", diff: null };
+}
+
+/**
+ * labor：人件費の出し方。show = false（cost.viewTotal なし）なら、人件費と引き算で人件費が出る行（visibility.ts）の円を "hidden" にして、人件費の行には時間だけを書く。
+ */
 export function plRows(
   actual: PlResult,
   snapshot: PlPlanSnapshot | null,
-  unapproved: { hours: string; cost: string } | null,
+  unapproved: { hours: string; cost: string | null } | null,
   basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">,
+  labor: { show: boolean; hours: string; missingWage: boolean },
 ): PlRow[] {
   const plan = snapshot ? planResult(snapshot) : null;
-  return [
+  const laborNote = [
+    `承認済みのログ ${labor.hours} を、書いた人の実際の給与から出した時給で数える（残業は割増、法定福利費込み）`,
+    unapproved ? `未承認 ${unapproved.hours}${unapproved.cost ? `・${unapproved.cost}` : ""} は入っていない` : null,
+    labor.missingWage ? "時給なしの人のログは円に入っていない" : null,
+    labor.show ? null : "円は職制長・上長が見られます",
+  ]
+    .filter((x) => x !== null)
+    .join("。");
+  const rows: PlRow[] = [
     { kind: "section", label: "収入" },
     line("line", "budget", "予算", budgetNote(basis), actual, plan),
     line("line", "internalSales", "社内売上", "他の職制から受けたオーダー（検収済み）", actual, plan),
     line("line", "externalSales", "外部売上", "グループ外の契約（まだ扱っていないので 0）", actual, plan),
     line("total", "income", "収入の計", "", actual, plan),
     { kind: "section", label: "支出" },
-    line(
-      "line",
-      "laborCost",
-      "人件費",
-      unapproved
-        ? `承認済みのログの時間 × 単価（未承認 ${unapproved.hours}・${unapproved.cost} は入っていない）`
-        : "承認済みのログの時間 × 単価",
-      actual,
-      plan,
-    ),
+    line("line", "laborCost", "人件費", laborNote, actual, plan),
     line("line", "internalOrders", "社内外注", "他の職制へのオーダー（検収済み）", actual, plan),
     line("line", "externalSpend", "社外支出", "グループ外の外注・ツール・機材（支払済み）", actual, plan),
     {
@@ -76,4 +86,5 @@ export function plRows(
     line("total", "expense", "支出の計", "共通費の配賦は含まない", actual, plan),
     line("profit", "profit", "職制の利益", "収入 − 支出", actual, plan),
   ];
+  return rows.map((r) => (r.kind === "section" || plKeyVisible(r.key, labor.show) ? r : hideAmounts(r)));
 }

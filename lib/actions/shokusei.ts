@@ -1,7 +1,7 @@
 "use server";
 /**
  * サイドバーの「職制 DB」から職制を追加・名前変更・削除する（管理者だけ。権限は master.edit）。
- * - 追加：全ての期に社内時間単価（仮 5,000 円）を入れる。単価が無い期があると PL の計算が止まるため
+ * - 追加：全ての期に社内外注の単価（仮 5,000 円/時）を入れる。他の職制に頼むときの合意金額の初期値に使う
  * - 削除：アーカイブ（archived_at）にする。プロジェクト・ログ・PL が職制を参照しているので行は消さない。
  *   戻すときは 管理 → 職制 で「アーカイブ」を外す
  * 単価・並び順・コードの変更は /admin の職制タブで行う。
@@ -16,7 +16,7 @@ import { applyGlobalOrder } from "@/app/admin/_lib/sorting";
 
 export type ShokuseiActionResult = { ok: true; code: string } | { ok: false; error: string };
 
-/** 追加した職制に入れる仮の社内時間単価（db/seed.ts の SEED_HOURLY_RATE と同じ値）。 */
+/** 追加した職制に入れる仮の社内外注の単価（db/seed.ts の SEED_HOURLY_RATE と同じ値）。 */
 const DEFAULT_HOURLY_RATE = 5000;
 const CODE_RE = /^[a-z][a-z0-9]{0,15}$/;
 
