@@ -80,11 +80,11 @@ export type Resources = {
   "cost.viewTotal": { shokuseiId: number; ownerMemberId: number | null };
   /** 人ごとの円（その人のログのコスト）を見る。給与が透けるので管理者と本人だけ。 */
   "cost.viewByMember": { memberId: number };
-  /** 全職制 PL の要約（予算・社内売上・利益・財布の残り・計画との差）と、職制どうしの依頼の流れ（合計額）。 */
+  /** 全職制 PL の要約（予算・社内売上・利益・財布の残り・目標との差）と、職制どうしの依頼の流れ（合計額）。 */
   "pl.viewSummary": null;
   /** 職制 PL の明細（行ごと・会社別の内訳・約束済み）。 */
   "pl.view": { shokuseiId: number };
-  /** PL の「計画を確定」（plan_snapshots への保存・上書き）。 */
+  /** PL の「目標を確定」（plan_snapshots への保存・上書き）。 */
   "pl.confirmPlan": { shokuseiId: number };
   /** 社外支出の登録。 */
   "expense.create": { shokuseiId: number };

@@ -36,7 +36,7 @@ export function parseMonthlyItem(v: string | string[] | undefined, showLabor: bo
 }
 
 const man = formatManAuto;
-/** 支出の行は、計画より多いと悪い（差の色を逆にする）。 */
+/** 支出の行は、目標より多いと悪い（差の色を逆にする）。 */
 const EXPENSE_KEYS = new Set<MonthlyItemKey>(["expense", "laborCost", "internalOrders", "externalSpend"]);
 
 export function MonthlyPl({
@@ -95,9 +95,9 @@ export function MonthlyPl({
         head={
           <tr>
             <Th className="w-32">月</Th>
-            <Th num>計画</Th>
+            <Th num>目標</Th>
             <Th num>実績</Th>
-            <Th num>差（実績 − 計画）</Th>
+            <Th num>差（実績 − 目標）</Th>
             <Th num>前年</Th>
             <Th num>前年との差</Th>
           </tr>
@@ -114,8 +114,8 @@ export function MonthlyPl({
       <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
         <li>予算は{laborBasis ? "期の 6 か月に均等割り（今の人件費から出す期）" : "担当月に均等割り"}、社内売上・社内外注は検収日の月、人件費はログの週（月曜）の月、社外支出は支払日の月で数えます。</li>
         <li>
-          計画は「計画を確定」した時点の見込みを月に置いたもの（未検収のオーダーは締め切りの月、人件費の見込みは残りの日数で割る）。
-          {monthly.planWithoutMonths ? "今の計画は月別を持たない形で確定されているため、月の計画は空欄です。確定し直すと月別が入ります。" : ""}
+          目標は「目標を確定」した時点の見込みを月に置いたもの（未検収のオーダーは締め切りの月、人件費の見込みは残りの日数で割る）。
+          {monthly.planWithoutMonths ? "今の目標は月別を持たない形で確定されているため、月の目標は空欄です。確定し直すと月別が入ります。" : ""}
         </li>
         <li>
           {monthly.half.label}計の実績は上の PL と同じ数字です（予算は期の全額）。今月より後の月の実績は空欄にしています。

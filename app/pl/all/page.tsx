@@ -155,7 +155,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
               <Th num>人件費</Th>
               <Th num>利益</Th>
               <Th num>財布の残り</Th>
-              <Th num>計画との差（利益）</Th>
+              <Th num>目標との差（利益）</Th>
               <Th />
             </tr>
           }
@@ -183,7 +183,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
               <Td num className={v.profit !== null && v.profit < 0 ? "text-error" : ""}>{yenOrDash(v.profit)}</Td>
               <Td num className={v.remaining !== null && v.remaining < 0 ? "text-error" : ""}>{yenOrDash(v.remaining)}</Td>
               <Td num>
-                {v.laborCost === null ? <span className="text-muted">—</span> : v.planDiff === null ? <span className="text-muted">計画なし</span> : formatDiffMan(v.planDiff)}
+                {v.laborCost === null ? <span className="text-muted">—</span> : v.planDiff === null ? <span className="text-muted">目標なし</span> : formatDiffMan(v.planDiff)}
               </Td>
               <Td>
                 {s.canDetail ? (

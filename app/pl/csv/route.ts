@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   const showLabor = can(actor, "cost.viewTotal", { shokuseiId: ctx.shokusei.id, ownerMemberId: null });
   const yen = (v: number | "unset" | "hidden" | null): CsvCell => (v === "unset" ? "未設定" : v === "hidden" ? null : v);
 
-  const rows: CsvCell[][] = [["項目", "中身", "期初（計画）（円）", "実績（円）", "差（円）"]];
+  const rows: CsvCell[][] = [["項目", "中身", "期初（目標）（円）", "実績（円）", "差（円）"]];
   for (const r of plRows(result.actual, plan?.snapshot ?? null, null, result.basis, {
     show: showLabor,
     hours: `${result.laborHours}h`,
@@ -90,7 +90,7 @@ export async function GET(req: Request) {
       ...(monthly.fullYear ? [{ ...monthly.fullYear, label: "通期計" }] : []),
     ];
     rows.push([]);
-    rows.push(["月別（円）", ...groups.flatMap((g) => [`${g.label} 計画`, `${g.label} 実績`, `${g.label} 前年`])]);
+    rows.push(["月別（円）", ...groups.flatMap((g) => [`${g.label} 目標`, `${g.label} 実績`, `${g.label} 前年`])]);
     const order = ["budget", "internalSales", "income", "laborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
     for (const key of order) {
       if (!plKeyVisible(key, showLabor)) continue;

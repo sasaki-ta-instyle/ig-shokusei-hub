@@ -1,6 +1,6 @@
 /**
  * 職制 PL（spec §5 `/pl`・design.md §4-5 / §4-6 / §16-1）。
- * 項目・中身・期初（計画）・実績・差、社内オーダーの明細（社内売上・社内外注がどの案件の依頼か）、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
+ * 項目・中身・期初（目標）・実績・差、社内オーダーの明細（社内売上・社内外注がどの案件の依頼か）、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
  * 見られるのは pl.view（admin は全職制、ほかは自職制）。職制に属していない人は全職制の要約（/pl/all）へ。
  * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
  * 人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は cost.viewTotal（admin・自職制の chief/lead）だけ。
@@ -284,16 +284,16 @@ export default async function PlPage({
             <h3>PL</h3>
             <span className="text-sm text-muted">
               {plan
-                ? `期初（計画）は ${formatDateTime(plan.createdAt)} に ${members.find((m) => m.id === plan.createdBy)?.name ?? "—"} が確定`
-                : "期初（計画）はまだ確定していません"}
+                ? `期初（目標）は ${formatDateTime(plan.createdAt)} に ${members.find((m) => m.id === plan.createdBy)?.name ?? "—"} が確定`
+                : "期初（目標）はまだ確定していません"}
             </span>
           </div>
           {canConfirm ? (
             <ActionForm
               action={confirmPlan}
-              submitLabel={plan ? "計画を確定し直す" : "計画を確定"}
+              submitLabel={plan ? "目標を確定し直す" : "目標を確定"}
               submitVariant={plan ? "secondary" : "primary"}
-              confirmMessage={plan ? "確定済みの計画を、今の見込みで上書きします。よろしいですか？" : undefined}
+              confirmMessage={plan ? "確定済みの目標を、今の見込みで上書きします。よろしいですか？" : undefined}
             >
               <input type="hidden" name="shokuseiId" value={shokusei.id} />
               <input type="hidden" name="periodId" value={period.id} />
@@ -301,13 +301,13 @@ export default async function PlPage({
             </ActionForm>
           ) : null}
         </div>
-        {plan && !snapshot ? <p className="notice notice-error mb-3">確定済みの計画の形が読めません。確定し直してください。</p> : null}
+        {plan && !snapshot ? <p className="notice notice-error mb-3">確定済みの目標の形が読めません。確定し直してください。</p> : null}
         <Table
           head={
             <tr>
               <Th className="w-40">項目</Th>
               <Th>中身</Th>
-              <Th num className="w-32">期初（計画）</Th>
+              <Th num className="w-32">期初（目標）</Th>
               <Th num className="w-32">実績</Th>
               <Th num className="w-32">差</Th>
             </tr>
@@ -349,7 +349,7 @@ export default async function PlPage({
       <section id="monthly" className="mb-12 scroll-mt-8">
         <div className="mb-4 flex items-baseline gap-3">
           <h3>月別</h3>
-          <span className="text-sm text-muted">月ごとの計画・実績・前年（職制 PL 雛形のスプレッドシートと同じ見方）</span>
+          <span className="text-sm text-muted">月ごとの目標・実績・前年（職制 PL 雛形のスプレッドシートと同じ見方）</span>
         </div>
         {monthly ? (
           <MonthlyPl
@@ -456,7 +456,7 @@ export default async function PlPage({
                 ))}
                 {showLabor ? (
                   <>
-                    <Th num>計画の残り</Th>
+                    <Th num>目標の残り</Th>
                     <Th num>差</Th>
                   </>
                 ) : null}

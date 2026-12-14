@@ -57,7 +57,7 @@ export async function confirmPlan(_prev: ActionFormResult, fd: FormData): Promis
       throw new v.ValidationError("この期は予算を今の人件費から出す設定ですが、この職制のメンバーに報酬が登録されていません。人のページか メンバー台帳の CSV で月収を入れてから確定してください");
     }
     const months = periodMonths(period.startDate, period.endDate);
-    if (months.length !== PERIOD_MONTHS) throw new v.ValidationError("6 か月でない期は計画を月別に分けられません。期の日付を見直してください");
+    if (months.length !== PERIOD_MONTHS) throw new v.ValidationError("6 か月でない期は目標を月別に分けられません。期の日付を見直してください");
     const monthly = monthlyPlanLines(result.input, result, months);
     const data = planSnapshotFrom(
       result,
@@ -67,16 +67,16 @@ export async function confirmPlan(_prev: ActionFormResult, fd: FormData): Promis
       .select({ id: schema.planSnapshots.id })
       .from(schema.planSnapshots)
       .where(and(eq(schema.planSnapshots.shokuseiId, shokuseiId), eq(schema.planSnapshots.periodId, periodId)));
-    if (existing && !overwrite) throw new v.ValidationError("計画はもう確定しています。上書きするときは確認してから押してください");
+    if (existing && !overwrite) throw new v.ValidationError("目標はもう確定しています。上書きするときは確認してから押してください");
     if (existing) {
       await db
         .update(schema.planSnapshots)
         .set({ data, createdBy: actor.id, createdAt: new Date() })
         .where(eq(schema.planSnapshots.id, existing.id));
-      return "計画を上書きしました";
+      return "目標を上書きしました";
     }
     await db.insert(schema.planSnapshots).values({ shokuseiId, periodId, data, createdBy: actor.id });
-    return "計画を確定しました";
+    return "目標を確定しました";
   });
 }
 

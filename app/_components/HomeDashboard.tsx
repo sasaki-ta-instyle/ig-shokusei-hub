@@ -9,7 +9,7 @@
  * - 受けたオーダー：他の職制から自職制に頼まれ、まだ検収されていないタスク。担当が自分のものは自分のタスクの中に「◯◯からのオーダー・金額」と添え、
  *   ここには担当が決まっていないものだけを出す（同じタスクを 2 か所に並べない）
  * - 月ベース：今期の月ごとの承認済み時間・未承認・コストと、前年同月の時間（職制 PL の雛形と同じ並び）
- * - 参加プロジェクトのステータス。職制 PL を見られる人（pl.view）には担当職制ごとの財布と今月の利益（実績・計画）
+ * - 参加プロジェクトのステータス。職制 PL を見られる人（pl.view）には担当職制ごとの財布と今月の利益（実績・目標）
  * 数字の出どころは lib/pl（実績は承認済みのログだけ）。見せてよいかは lib/authz（can）。
  */
 import Link from "next/link";
@@ -299,7 +299,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
                 <Th num>使った</Th>
                 <Th num>約束済み</Th>
                 <Th num>使える残り</Th>
-                <Th num>今月の利益（計画）</Th>
+                <Th num>今月の利益（目標）</Th>
               </tr>
             }
           >
@@ -318,7 +318,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
                   {w.thisMonth ? (
                     <Link href={`/pl?shokusei=${w.id}&period=${period!.id}#monthly`} className="no-underline">
                       <span className={w.thisMonth.actual.profit < 0 ? "text-error" : ""}>{man(w.thisMonth.actual.profit)}</span>
-                      <span className="ml-1 text-xs text-muted">（{w.thisMonth.plan ? man(w.thisMonth.plan.profit) : "計画なし"}）</span>
+                      <span className="ml-1 text-xs text-muted">（{w.thisMonth.plan ? man(w.thisMonth.plan.profit) : "目標なし"}）</span>
                     </Link>
                   ) : (
                     <span className="text-muted">—</span>
