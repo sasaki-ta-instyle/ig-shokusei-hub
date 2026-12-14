@@ -3,7 +3,7 @@
  * どの関数も、先頭で対象を読み → assertCan（拒否 403）→ 入力検証（lib/validate、未知の値は拒否）→ 保存、の順。
  */
 import "server-only";
-import { and, asc, eq, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, max, ne, sql } from "drizzle-orm";
 import { forbidden, notFound } from "next/navigation";
 import { db, schema } from "@/db/client";
 import { assertCan, type Actor } from "@/lib/authz";
@@ -209,9 +209,29 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
         await tx.insert(schema.projectMembers).values(memberIds.map((memberId) => ({ projectId, memberId })));
       }
     }
-    // 主はいつもプロジェクトのメンバー（メンバーを選び直しても外れない）
-    const owner = set.ownerMemberId !== undefined ? set.ownerMemberId : p.ownerMemberId;
-    if (owner !== null && (memberIds || set.ownerMemberId !== undefined)) await joinProject(tx, projectId, [owner]);
+    // 主と自職制のタスクの担当は、いつもプロジェクトのメンバー（メンバーを選び直しても外れない）。
+    // 主はトランザクションの中で読み直す（同時に主が変わっても、今の主を残す）
+    if (memberIds || set.ownerMemberId !== undefined) {
+      const [cur] = await tx
+        .select({ owner: schema.projects.ownerMemberId })
+        .from(schema.projects)
+        .where(eq(schema.projects.id, projectId))
+        .for("update");
+      const assignees = memberIds
+        ? await tx
+            .select({ id: schema.tasks.assigneeMemberId })
+            .from(schema.tasks)
+            .where(
+              and(
+                eq(schema.tasks.projectId, projectId),
+                isNull(schema.tasks.parentTaskId),
+                isNull(schema.tasks.receiverShokuseiId),
+                ne(schema.tasks.status, "canceled"),
+              ),
+            )
+        : [];
+      await joinProject(tx, projectId, [cur?.owner ?? null, ...assignees.map((a) => a.id)]);
+    }
   });
   return { ok: true };
 }

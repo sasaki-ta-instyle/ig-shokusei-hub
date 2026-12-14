@@ -62,6 +62,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
           startDate: schema.tasks.startDate,
           completedAt: schema.tasks.completedAt,
           status: schema.tasks.status,
+          receiverShokuseiId: schema.tasks.receiverShokuseiId,
         })
         .from(schema.tasks)
         .where(inArray(schema.tasks.projectId, projectIds))
@@ -85,7 +86,10 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     )
     .map((t) => {
       const p = projects.find((x) => x.id === t.projectId)!;
-      return { taskId: t.id, projectId: t.projectId, companyId: p.companyId, title: t.title };
+      // 時間はそのタスクを持つ職制に付ける（依頼なら受け手、そうでなければプロジェクトの職制）。兼務の人が主な職制に付けてしまわないように
+      const owning = t.receiverShokuseiId ?? p.shokuseiId;
+      const shokuseiId = actor.shokuseiIds.has(owning) ? owning : null;
+      return { taskId: t.id, projectId: t.projectId, companyId: p.companyId, title: t.title, shokuseiId };
     });
 
   const rows: LogRowData[] = myLogs.map((l) => {
@@ -205,7 +209,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
 
         {canWrite ? (
           <LogEditor
-            key={`${week}-${editable.map((r) => r.id).join(",")}`}
+            key={week} // 保存しても作りかけの行が消えないよう、週が変わったときだけ作り直す
             weekStart={week}
             rows={editable}
             options={{

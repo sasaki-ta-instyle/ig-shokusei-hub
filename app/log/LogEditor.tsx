@@ -29,7 +29,8 @@ export type LogRowData = {
   resultNote: string;
 };
 
-export type Suggestion = { taskId: number; projectId: number; companyId: number | null; title: string };
+/** shokuseiId = 時間を付ける職制（タスクを持つ職制。自分がそこに所属していなければ null で既定の職制）。 */
+export type Suggestion = { taskId: number; projectId: number; companyId: number | null; title: string; shokuseiId: number | null };
 
 type Options = { shokusei: Opt[]; companies: Opt[]; projects: ProjectOpt[]; tasks: TaskOpt[] };
 
@@ -99,7 +100,13 @@ export function LogEditor({
             setDrafts((ds) => [
               ...ds,
               ...remaining.map((s) =>
-                blank({ companyId: s.companyId, projectId: s.projectId, taskId: s.taskId, description: s.title }),
+                blank({
+                  ...(s.shokuseiId !== null ? { shokuseiId: s.shokuseiId } : {}),
+                  companyId: s.companyId,
+                  projectId: s.projectId,
+                  taskId: s.taskId,
+                  description: s.title,
+                }),
               ),
             ])
           }
