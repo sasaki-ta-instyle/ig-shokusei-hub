@@ -3,7 +3,7 @@
  * 頼む側が相手の余裕を見て選べるように、支える職制の仕事が売上として見えるように、全員に出す。
  * 明細（行ごと・会社別・約束済みの内訳）は /pl で、自職制の人だけ（pl.view）。
  * 人件費と、引き算で人件費が出る円（利益・財布の残り・計画との差・理想との差）は、cost.viewTotal（admin・自職制の chief/lead）の職制だけ。
- * ほかの職制は予算・社内売上と承認済みの時間だけ（判定は ../_lib/visibility.ts の summaryView）。依頼の流れは合意した額なので全員に出す。
+ * ほかの職制は予算・社内売上と承認済みの時間だけ（判定は ../_lib/visibility.ts の summaryView）。予算を今の人件費から出す期は予算の円も伏せる。依頼の流れは合意した額なので全員に出す。
  */
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -17,7 +17,7 @@ import { diff, planResult } from "@/lib/pl";
 import { getShokuseiPl, parentTasks, requesterShokuseiSql } from "@/lib/pl/queries";
 import { requireActorPage } from "@/lib/session";
 import { getPlanSnapshot } from "../_lib/context";
-import { summaryView, type SummaryView } from "../_lib/visibility";
+import { moneyVisibility, summaryView, type SummaryView } from "../_lib/visibility";
 import { parseIdParam } from "@/app/ledger/_lib/context";
 
 export const metadata: Metadata = { title: "全職制 PL（要約） | 職制ハブ" };
@@ -79,7 +79,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
           remaining: r.wallet.remaining,
           planDiff: diff(r.actual.profit, planProfit),
         },
-        showLabor,
+        moneyVisibility(showLabor, period.budgetBasis),
       ),
     });
   }
@@ -164,7 +164,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
             <tr key={s.id}>
               <Td className="font-medium">{s.name}</Td>
               <Td num>
-                {s.missingSalary ? <span className="text-warning">報酬が未登録</span> : man(v.budget)}
+                {s.missingSalary ? <span className="text-warning">報酬が未登録</span> : yenOrDash(v.budget)}
                 {v.isShortOfLabor ? (
                   <span className="block text-xs text-error">{v.shortOfLabor !== null ? `人件費より ${man(v.shortOfLabor)} 少ない` : "人件費より少ない"}</span>
                 ) : null}
