@@ -99,6 +99,16 @@ describe("talent: history", () => {
     expect(lastPromotionOrDemotion([{ effectiveOn: "2024-04-01", grade: "T" }, { effectiveOn: "2025-04-01", grade: "T" }], "2026-12-08")).toBeNull();
   });
 
+  it("′ 付きができる前の X から X′ への切り替えは降格でない。以後の X → X′ は降格", () => {
+    const relabel = [
+      { effectiveOn: "2025-04-01", grade: "y" },
+      { effectiveOn: "2026-02-01", grade: "Y" },
+      { effectiveOn: "2026-04-01", grade: "Y'" },
+    ];
+    expect(lastPromotionOrDemotion(relabel, "2026-12-08")).toEqual({ date: "2026-02-01", from: "y", to: "Y", kind: "昇格" });
+    expect(lastPromotionOrDemotion([...relabel, { effectiveOn: "2026-10-01", grade: "Y" }, { effectiveOn: "2027-04-01", grade: "Y'" }], "2027-12-08")).toEqual({ date: "2027-04-01", from: "Y", to: "Y'", kind: "降格" });
+  });
+
   it("並び順が入れ替わっていても日付で数える", () => {
     expect(lastPromotionOrDemotion([...changes].reverse(), "2026-12-08")?.date).toBe("2026-10-01");
   });

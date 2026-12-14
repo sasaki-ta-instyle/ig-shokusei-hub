@@ -20,9 +20,12 @@ export function currentGrade(changes: readonly GradeChangeIn[], today: string): 
   return past.length > 0 ? past[past.length - 1].grade : null;
 }
 
+/** ′ 付きのグレードができた日。これより前のグレード X から以後の X′ へは表記の切り替えで、降格ではない。 */
+export const PRIME_GRADES_FROM = "2026-04-01";
+
 /**
  * today 時点で最後の昇格・降格。最初の行は初期グレード（変化ではない）、
- * 前と同じグレードの行も変化ではない。無ければ null。
+ * 前と同じグレードの行も変化ではない。′ 付きができる前の X から X′ への切り替えも変化ではない。無ければ null。
  */
 export function lastPromotionOrDemotion(changes: readonly GradeChangeIn[], today: string): PromotionOrDemotion | null {
   const past = upTo(changes, today);
@@ -30,6 +33,7 @@ export function lastPromotionOrDemotion(changes: readonly GradeChangeIn[], today
   for (let i = 1; i < past.length; i++) {
     const from = past[i - 1].grade;
     const to = past[i].grade;
+    if (past[i - 1].effectiveOn < PRIME_GRADES_FROM && past[i].effectiveOn >= PRIME_GRADES_FROM && to === `${from}'`) continue;
     const cmp = compareGrades(to, from);
     if (cmp !== 0) last = { date: past[i].effectiveOn, from, to, kind: cmp > 0 ? "昇格" : "降格" };
   }
