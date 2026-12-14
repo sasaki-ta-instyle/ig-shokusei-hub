@@ -3,7 +3,7 @@
  * 数字は lib/pl の結果をそのまま置くだけ（ここで式を作らない。差は lib/pl の diff）。
  */
 import { diff, planResult, type BudgetBasisResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
-import { moneyVisibility, plKeyVisible } from "./visibility";
+import { plKeyVisible } from "./visibility";
 
 /** 予算の行の「中身」。期の予算の出し方（design.md §4-8 の仮説）で変わる。 */
 export function budgetNote(basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">): string {
@@ -86,6 +86,5 @@ export function plRows(
     line("total", "expense", "支出の計", "共通費の配賦は含まない", actual, plan),
     line("profit", "profit", "職制の利益", "収入 − 支出", actual, plan),
   ];
-  const vis = moneyVisibility(labor.show, basis.kind);
-  return rows.map((r) => (r.kind === "section" || plKeyVisible(r.key, vis) ? r : hideAmounts(r)));
+  return rows.map((r) => (r.kind === "section" || plKeyVisible(r.key, labor.show) ? r : hideAmounts(r)));
 }

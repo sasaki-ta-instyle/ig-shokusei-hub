@@ -27,7 +27,7 @@ import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
 import { plRows, type PlRowValue } from "./_lib/rows";
-import { moneyVisibility, plKeyVisible, walletView } from "./_lib/visibility";
+import { plKeyVisible, walletView } from "./_lib/visibility";
 import { confirmPlan, createExpense } from "./actions";
 
 export const metadata: Metadata = { title: "職制 PL | 職制ハブ" };
@@ -56,9 +56,7 @@ export default async function PlPage({
 
   const result = await getShokuseiPl(shokusei.id, period.id);
   const showLabor = can(actor, "cost.viewTotal", { shokuseiId: shokusei.id, ownerMemberId: null });
-  // 予算を今の人件費から出す期は、cost.viewTotal なしなら予算の円も伏せる（_lib/visibility.ts）
-  const money = moneyVisibility(showLabor, period.budgetBasis);
-  const monthlyItem = parseMonthlyItem(sp.m, money);
+  const monthlyItem = parseMonthlyItem(sp.m, showLabor);
   const [plan, companies, expenseRows, projects, members, monthly, orderLines, shokuseiNames] = await Promise.all([
     getPlanSnapshot(shokusei.id, period.id),
     db.select({ id: schema.companies.id, name: schema.companies.name, archivedAt: schema.companies.archivedAt }).from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
@@ -100,7 +98,7 @@ export default async function PlPage({
   const basis = result.basis;
   // 給与の内訳（給与・法定福利費）は管理者だけ。職制長などには人件費（込み）までを出す
   const showSalary = can(actor, "master.edit", null);
-  const wv = walletView(result.wallet, money);
+  const wv = walletView(result.wallet, showLabor);
   const canConfirm = can(actor, "pl.confirmPlan", { shokuseiId: shokusei.id });
   const canAddExpense = can(actor, "expense.create", { shokuseiId: shokusei.id });
   // 会社別の列（円）。cost.viewTotal なしは収入側だけ
@@ -114,7 +112,7 @@ export default async function PlPage({
       ["expense", "使い道の計"],
       ["profit", "残り"],
     ] as const
-  ).filter(([key]) => plKeyVisible(key, money));
+  ).filter(([key]) => plKeyVisible(key, showLabor));
   const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, pl(c.lines)]));
 
   return (
@@ -197,10 +195,7 @@ export default async function PlPage({
               <WalletTile label="使った時間（承認済み）" value={null} text={formatHours(result.laborHours)} lines={[["この職制として書かれたログの時間", null]]} />
               <WalletTile label="未承認の時間" value={null} text={formatHours(result.unapproved.hours)} lines={[["承認されると「使った時間」に入る", null]]} />
             </div>
-            <p className="mt-3 text-xs text-muted">
-              使った・約束済み・使える残りの円は人件費を含むため、職制長・上長が見られます。
-              {wv.budget === null ? "この期は予算を今の人件費から出しているため、予算の円も職制長・上長が見られます。" : ""}
-            </p>
+            <p className="mt-3 text-xs text-muted">使った・約束済み・使える残りの円は人件費を含むため、職制長・上長が見られます。</p>
           </>
         )}
         {result.unapproved.hours > 0 ? (
@@ -446,11 +441,7 @@ export default async function PlPage({
         <div className="mb-4 flex items-baseline gap-3">
           <h3>会社別の内訳</h3>
           <span className="text-sm text-muted">
-            {showLabor
-              ? "予算・使い道・残り（会社ごとに同じ式）"
-              : money.budget
-                ? "予算・社内売上（使い道と残りの円は人件費を含むため、職制長・上長が見られます）"
-                : "社内売上（この期は予算を今の人件費から出しているため、予算と使い道・残りの円は職制長・上長が見られます）"}
+            {showLabor ? "予算・使い道・残り（会社ごとに同じ式）" : "予算・社内売上（使い道と残りの円は人件費を含むため、職制長・上長が見られます）"}
           </span>
         </div>
         {result.byCompany.length === 0 ? (

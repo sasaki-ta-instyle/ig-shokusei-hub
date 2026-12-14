@@ -14,7 +14,7 @@ import { can } from "@/lib/authz";
 import { db, schema } from "@/db/client";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "../_lib/context";
 import { plRows } from "../_lib/rows";
-import { moneyVisibility, plKeyVisible, walletView } from "../_lib/visibility";
+import { plKeyVisible, walletView } from "../_lib/visibility";
 
 export async function GET(req: Request) {
   const actor = await requireActor();
@@ -33,7 +33,6 @@ export async function GET(req: Request) {
     db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies),
   ]);
   const showLabor = can(actor, "cost.viewTotal", { shokuseiId: ctx.shokusei.id, ownerMemberId: null });
-  const money = moneyVisibility(showLabor, ctx.period.budgetBasis);
   const yen = (v: number | "unset" | "hidden" | null): CsvCell => (v === "unset" ? "未設定" : v === "hidden" ? null : v);
 
   const rows: CsvCell[][] = [["項目", "中身", "期初（計画）（円）", "実績（円）", "差（円）"]];
@@ -53,7 +52,7 @@ export async function GET(req: Request) {
   rows.push(["媒体費（預かり分）", "予算 / 支払済み / 約束済み / 使い残し", result.media.budget, result.media.paid, null]);
   rows.push(["", "約束済み・使い残し", null, result.media.committed, result.media.unused]);
   rows.push([]);
-  const wv = walletView(result.wallet, money);
+  const wv = walletView(result.wallet, showLabor);
   if (wv.kind === "full") {
     const w = wv.wallet;
     rows.push(["財布", "予算", "使った", "約束済み（人件費は見込み）", "使える残り"]);
@@ -74,7 +73,7 @@ export async function GET(req: Request) {
       ["expense", "使い道の計"],
       ["profit", "残り"],
     ] as const
-  ).filter(([key]) => plKeyVisible(key, money));
+  ).filter(([key]) => plKeyVisible(key, showLabor));
   rows.push(["会社", ...companyCols.map(([, label]) => label)]);
   for (const c of result.byCompany) {
     const name = c.companyId === NO_COMPANY ? "会社なし" : (companies.find((x) => x.id === c.companyId)?.name ?? String(c.companyId));
@@ -94,7 +93,7 @@ export async function GET(req: Request) {
     rows.push(["月別（円）", ...groups.flatMap((g) => [`${g.label} 計画`, `${g.label} 実績`, `${g.label} 前年`])]);
     const order = ["budget", "internalSales", "income", "laborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
     for (const key of order) {
-      if (!plKeyVisible(key, money)) continue;
+      if (!plKeyVisible(key, showLabor)) continue;
       const label = MONTHLY_ITEMS.find((i) => i.key === key)!.label;
       rows.push([label, ...groups.flatMap((g) => [g.plan?.[key] ?? null, g.actual?.[key] ?? null, g.lastYear?.[key] ?? null])]);
     }
