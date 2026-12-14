@@ -83,7 +83,15 @@ async function joinProject(tx: Tx | typeof db, projectId: number, memberIds: rea
 
 export async function createProject(
   actor: Actor,
-  input: { shokuseiId: number; name: string; companyId: number | null; status: string; kgi?: string | null; ownerMemberId?: number | null },
+  input: {
+    shokuseiId: number;
+    name: string;
+    icon?: string | null;
+    companyId: number | null;
+    status: string;
+    kgi?: string | null;
+    ownerMemberId?: number | null;
+  },
 ): Promise<number> {
   assertCan(actor, "project.create", { shokuseiId: input.shokuseiId });
   await assertActiveShokusei(input.shokuseiId);
@@ -92,6 +100,7 @@ export async function createProject(
   const ownerMemberId = input.ownerMemberId ?? actor.id;
   await assertActiveMembers([ownerMemberId]);
   const status = v.oneOf(input, "status", "ステータス", PROJECT_STATUSES.filter((s) => s !== "archived"));
+  const icon = itemIcon({ icon: input.icon ?? null });
   return db.transaction(async (tx) => {
     const [{ m }] = await tx
       .select({ m: max(schema.projects.sortOrder) })
@@ -103,6 +112,7 @@ export async function createProject(
         shokuseiId: input.shokuseiId,
         companyId: input.companyId,
         name: input.name,
+        icon,
         status,
         kgi: input.kgi ?? null,
         createdBy: actor.id,

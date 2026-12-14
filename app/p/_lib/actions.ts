@@ -15,6 +15,7 @@ export async function createProjectAction(_prev: ActionFormResult, fd: FormData)
     id = await createProject(actor, {
       shokuseiId: v.id(fd, "shokuseiId", "職制"),
       name: v.text(fd, "name", "プロジェクト名", { max: 200 }),
+      icon: typeof fd.get("icon") === "string" ? String(fd.get("icon")) : null,
       companyId: v.optionalInt(fd, "companyId", "会社", { min: 1 }),
       status: typeof fd.get("status") === "string" ? String(fd.get("status")) : "",
       kgi: v.optionalText(fd, "kgi", "KGI", { max: 1000 }),
