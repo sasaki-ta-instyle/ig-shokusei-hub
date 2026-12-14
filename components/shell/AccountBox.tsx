@@ -49,9 +49,10 @@ function ViewModeSwitch({ current, baseRole }: { current: ViewMode; baseRole: Me
   return (
     <div>
       <div className="field-label">見え方</div>
-      <div className="tabs w-full" role="group" aria-label="見え方">
+      {/* サイドバーの幅に 4 つ横並びだと文字が縦に折れるので 2 × 2 に並べる */}
+      <div className="tabs w-full" style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }} role="group" aria-label="見え方">
         {VIEW_MODES.map((m) => (
-          <button key={m} type="button" className="tab flex-1" aria-pressed={current === m} disabled={pending} onClick={() => choose(m)}>
+          <button key={m} type="button" className="tab whitespace-nowrap" style={{ padding: "6px 8px" }} aria-pressed={current === m} disabled={pending} onClick={() => choose(m)}>
             {m === "admin" ? ADMIN_LABEL : ROLE_LABEL[m]}
           </button>
         ))}

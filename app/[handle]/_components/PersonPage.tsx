@@ -175,9 +175,9 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                         <Td className="whitespace-nowrap font-medium">{g.grade}</Td>
                         <Td num className="whitespace-nowrap">{pay ? formatYen(pay.monthlySalary) : "-"}</Td>
                         <Td num className="whitespace-nowrap">{pay ? formatYen(pay.annualSalary) : "-"}</Td>
-                        <Td className="pl-8! text-muted">{g.note ?? ""}</Td>
+                        <Td className="min-w-40 pl-8! text-muted">{g.note ?? ""}</Td>
                         {access.edit ? (
-                          <Td>
+                          <Td className="w-px">
                             <ActionForm action={deleteGradeChange} submitLabel="消す" submitVariant="secondary" confirmMessage="このグレードの行を消します。よろしいですか？">
                               <input type="hidden" name="memberId" value={memberId} />
                               <input type="hidden" name="id" value={g.id} />
