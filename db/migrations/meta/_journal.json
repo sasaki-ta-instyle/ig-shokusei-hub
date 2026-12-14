@@ -120,6 +120,13 @@
       "when": 1797227881838,
       "tag": "0016_work_rules_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797232526708,
+      "tag": "0017_thanks_metrics",
+      "breakpoints": true
     }
   ]
 }
