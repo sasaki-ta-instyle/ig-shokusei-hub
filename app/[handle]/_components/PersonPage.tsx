@@ -165,7 +165,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 {gradeHistory.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th className="w-px whitespace-nowrap">適用月</Th><Th className="w-px whitespace-nowrap">グレード</Th><Th num className="w-px whitespace-nowrap">月収</Th><Th num className="w-px whitespace-nowrap">年収</Th><Th>メモ</Th>{access.edit ? <Th className="w-px whitespace-nowrap" /> : null}</tr>}>
+                  <Table dense head={<tr><Th className="w-20 whitespace-nowrap">適用月</Th><Th className="w-16 whitespace-nowrap">グレード</Th><Th num className="w-28 whitespace-nowrap">月収</Th><Th num className="w-28 whitespace-nowrap">年収</Th><Th>メモ</Th>{access.edit ? <Th className="w-px whitespace-nowrap" /> : null}</tr>}>
                     {gradeHistory.map((g) => {
                       // そのグレードの期間の報酬。グレード I は月収・年収を明かさない（一律「-」）
                       const pay = isPayUndisclosed(g.grade) ? null : (payByGrade.get(g.effectiveOn) ?? null);
@@ -195,7 +195,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 {bonusRows.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th className="w-px whitespace-nowrap">期</Th><Th className="w-px whitespace-nowrap">支給月</Th><Th num className="w-px whitespace-nowrap">ボーナス</Th><Th>メモ</Th></tr>}>
+                  <Table dense head={<tr><Th className="w-20 whitespace-nowrap">期</Th><Th className="w-20 whitespace-nowrap">支給月</Th><Th num className="w-28 whitespace-nowrap">ボーナス</Th><Th>メモ</Th></tr>}>
                     {bonusRows.map((c) => (
                       <tr key={c.id}>
                         <Td className="whitespace-nowrap">{periodLabel(bonusPeriodKey(c.effectiveOn))}</Td>
