@@ -35,7 +35,7 @@ describe("authz", () => {
   it("RULES は Action を網羅している", () => {
     const actions: Action[] = [
       "master.view", "master.edit", "project.create", "project.editProps", "project.archive",
-      "project.editContent", "project.view", "log.write", "log.approve", "ledger.view", "cost.viewTotal", "cost.viewByMember",
+      "project.editContent", "project.view", "log.write", "log.approve", "log.selfApprove", "ledger.view", "cost.viewTotal", "cost.viewByMember",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived", "task.assignReceived",
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
     ];
@@ -118,6 +118,14 @@ describe("authz", () => {
   it("ログ入力は自分の分だけ（admin も他人の分は不可）", () => {
     expect(can(admin, "log.write", { memberId: 10 })).toBe(true);
     expect(can(admin, "log.write", { memberId: 11 })).toBe(false);
+  });
+
+  it("職制長のログは承認なし（自分の行だけ）。上長・メンバー・管理者として見ている職制長でない人は承認が要る", () => {
+    expect(can(chief, "log.selfApprove", { memberId: 10 })).toBe(true);
+    expect(can(chief, "log.selfApprove", { memberId: 11 })).toBe(false);
+    expect(can(lead, "log.selfApprove", { memberId: 10 })).toBe(false);
+    expect(can(member, "log.selfApprove", { memberId: 10 })).toBe(false);
+    expect(can(actor("admin", { baseRole: "member" }), "log.selfApprove", { memberId: 10 })).toBe(false);
   });
 
   it("ログ承認：admin 全員、chief は自職制の上長（と上長のいない人）、lead は自分が上長のメンバー、member 不可", () => {

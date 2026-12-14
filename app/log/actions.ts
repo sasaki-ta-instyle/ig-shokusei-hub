@@ -3,11 +3,12 @@
  * やったことログの保存・削除・承認（Server Actions）。
  * どの入口も requireActor → assertCan → 入力検証（lib/validate）の順に通す。
  * - 書けるのは自分の行だけ（log.write）。承認済みの行は編集・削除できない（WHERE approved_at is null）
+ * - 職制長（log.selfApprove）は承認なし：書いた時点で本人の承認済みにし、自分で承認した行は直せる・消せる
  * - 承認は log.approve を 1 行ずつ判定し、1 行でも拒否なら全体を拒否する（fail-closed）。自分の行は承認できない
  */
 import { loadTaskRefs } from "@/app/p/_lib/data";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { ActionFormResult } from "@/components/ui";
 import { assertCan, can, type Actor } from "@/lib/authz";
@@ -121,22 +122,32 @@ async function parseLog(actor: Actor, fd: FormData) {
   return { weekStart, shokuseiId, companyId, projectId, taskId, hours, overtimeHours, description, deliverableUrl, noDeliverableReason, resultNote };
 }
 
+/** 自分が直せる行：未承認の行。職制長は、自分で承認した（＝承認なしで入れた）行も。 */
+function ownEditable(actor: Actor, logId: number): SQL {
+  const notLocked = can(actor, "log.selfApprove", { memberId: actor.id })
+    ? or(isNull(schema.workLogs.approvedAt), eq(schema.workLogs.approvedBy, actor.id))!
+    : isNull(schema.workLogs.approvedAt);
+  return and(eq(schema.workLogs.id, logId), eq(schema.workLogs.memberId, actor.id), notLocked)!;
+}
+
 export async function saveLog(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {
   const actor = await requireActor();
   assertCan(actor, "log.write", { memberId: actor.id });
   return run(async () => {
     const logId = v.optionalInt(fd, "id", "id", { min: 1 });
     const values = await parseLog(actor, fd);
+    // 職制長は承認なし：保存した時点で本人の承認済み（実績に入る）
+    const approval = can(actor, "log.selfApprove", { memberId: actor.id }) ? { approvedBy: actor.id, approvedAt: new Date() } : {};
     if (logId !== null) {
       const r = await db
         .update(schema.workLogs)
-        .set({ ...values, updatedAt: new Date() })
-        .where(and(eq(schema.workLogs.id, logId), eq(schema.workLogs.memberId, actor.id), isNull(schema.workLogs.approvedAt)))
+        .set({ ...values, ...approval, updatedAt: new Date() })
+        .where(ownEditable(actor, logId))
         .returning({ id: schema.workLogs.id });
       if (r.length === 0) throw new v.ValidationError("この行は編集できません（承認済みか、自分の行ではありません）");
       return "保存しました";
     }
-    await db.insert(schema.workLogs).values({ ...values, memberId: actor.id });
+    await db.insert(schema.workLogs).values({ ...values, ...approval, memberId: actor.id });
     return "追加しました";
   });
 }
@@ -148,7 +159,7 @@ export async function deleteLog(_prev: ActionFormResult, fd: FormData): Promise<
     const logId = v.id(fd, "id", "id");
     const r = await db
       .delete(schema.workLogs)
-      .where(and(eq(schema.workLogs.id, logId), eq(schema.workLogs.memberId, actor.id), isNull(schema.workLogs.approvedAt)))
+      .where(ownEditable(actor, logId))
       .returning({ id: schema.workLogs.id });
     if (r.length === 0) throw new v.ValidationError("この行は削除できません（承認済みか、自分の行ではありません）");
     return "削除しました";

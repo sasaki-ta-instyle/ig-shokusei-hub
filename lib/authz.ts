@@ -76,6 +76,8 @@ export type Resources = {
   "log.write": { memberId: number };
   /** ログ承認。log の職制と、ログを書いたメンバー。 */
   "log.approve": { logShokuseiId: number; author: MemberRef };
+  /** 自分のログを承認なしで実績に入れる（書いた時点で本人の承認済み）。職制長（実務の役割）だけ。上に承認する人がいないため。 */
+  "log.selfApprove": { memberId: number };
   /** 台帳（工数・コスト）閲覧。対象メンバー。人ごとの円を出すかは cost.viewByMember で別に判定する。 */
   "ledger.view": MemberRef;
   /**
@@ -238,6 +240,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
 
   "log.write": (a, r) => a.id === r.memberId,
 
+  "log.selfApprove": (a, r) => a.id === r.memberId && a.baseRole === "chief",
   "log.approve": (a, r) => {
     switch (a.role) {
       case "admin":

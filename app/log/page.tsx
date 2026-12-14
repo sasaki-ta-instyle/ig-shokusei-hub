@@ -16,6 +16,7 @@ import { formatDate, formatHours } from "@/lib/format";
 import { monthLabel, monthOf, sumHours, type MonthlyOvertime } from "@/lib/pl";
 import { loadMyMonthOvertime } from "@/app/_lib/home-queries";
 import { isTaskClosed } from "@/lib/status";
+import { can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { parseDeliverable } from "./_lib/deliverable";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects, loadNames } from "./_lib/queries";
@@ -109,8 +110,11 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       resultNote: l.resultNote ?? "",
     };
   });
-  const editable = rows.filter((r) => myLogs.find((l) => l.id === r.id)!.approvedAt === null);
-  const approvedLogs = myLogs.filter((l) => l.approvedAt !== null);
+  // 職制長は承認なし（書いた時点で本人の承認済み）。自分で承認した行は直せる
+  const selfApprove = can(actor, "log.selfApprove", { memberId: actor.id });
+  const isLocked = (l: (typeof myLogs)[number]) => l.approvedAt !== null && !(selfApprove && l.approvedBy === actor.id);
+  const editable = rows.filter((r) => !isLocked(myLogs.find((l) => l.id === r.id)!));
+  const approvedLogs = myLogs.filter(isLocked);
 
   const total = sumHours(myLogs.map((l) => l.hours));
   const totalApproved = sumHours(approvedLogs.map((l) => l.hours));
@@ -147,7 +151,11 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       <PageHeader
         eyebrow="LOG"
         title="やったことログ"
-        description="週に 1 回、その週にやったことと時間を書きます。上長が承認した行だけが台帳と職制 PL の実績に入ります。"
+        description={
+          selfApprove
+            ? "週に 1 回、その週にやったことと時間を書きます。職制長のログは承認なしで、保存した時点で台帳と職制 PL の実績に入ります。"
+            : "週に 1 回、その週にやったことと時間を書きます。上長が承認した行だけが台帳と職制 PL の実績に入ります。"
+        }
       />
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
