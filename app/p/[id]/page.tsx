@@ -5,6 +5,7 @@
  * 閲覧は project.view、プロパティは project.editProps、本文・タスクの追加・議事録は project.editContent、
  * タスク 1 行ごとの編集・依頼・検収・再依頼は app/p/_lib/task-perms.ts。
  */
+import { ownerCandidates } from "@/app/p/_lib/owners";
 import "../_components/hub.css";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -174,6 +175,7 @@ export default async function ProjectPage({ params }: Props) {
           companies={masters.companies}
           shokusei={masters.shokusei.filter((s) => s.id === p.shokuseiId || can(actor, "project.create", { shokuseiId: s.id }))}
           members={masters.members}
+          owners={ownerCandidates(masters.members, p.shokuseiId)}
         />
       </div>
 

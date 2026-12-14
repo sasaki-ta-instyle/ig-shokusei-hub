@@ -64,13 +64,31 @@ function assertRange(start: string | null, end: string | null, label = "終了�
 
 // ─── プロジェクト ─────────────────────────────────────────────────────
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * プロジェクトのメンバーに足す（もういれば何もしない）。主とタスクの担当はプロジェクトに紐づく：
+ * 主を決めたとき・自職制のタスクに担当を付けたときに呼び、担当が自分のタスクを進められる（参加＝編集）ようにする。
+ */
+async function joinProject(tx: Tx | typeof db, projectId: number, memberIds: readonly (number | null)[]) {
+  const ids = [...new Set(memberIds.filter((x): x is number => x !== null))];
+  if (ids.length === 0) return;
+  await tx
+    .insert(schema.projectMembers)
+    .values(ids.map((memberId) => ({ projectId, memberId })))
+    .onConflictDoNothing();
+}
+
 export async function createProject(
   actor: Actor,
-  input: { shokuseiId: number; name: string; companyId: number | null; status: string },
+  input: { shokuseiId: number; name: string; companyId: number | null; status: string; kgi?: string | null; ownerMemberId?: number | null },
 ): Promise<number> {
   assertCan(actor, "project.create", { shokuseiId: input.shokuseiId });
   await assertActiveShokusei(input.shokuseiId);
   if (input.companyId !== null) await assertActiveCompany(input.companyId);
+  // 主（KGI を持つ人）は基本は上長。フォームが既定で上長を選ぶ。指定が無ければ作った人
+  const ownerMemberId = input.ownerMemberId ?? actor.id;
+  await assertActiveMembers([ownerMemberId]);
   const status = v.oneOf(input, "status", "ステータス", PROJECT_STATUSES.filter((s) => s !== "archived"));
   return db.transaction(async (tx) => {
     const [{ m }] = await tx
@@ -84,12 +102,13 @@ export async function createProject(
         companyId: input.companyId,
         name: input.name,
         status,
+        kgi: input.kgi ?? null,
         createdBy: actor.id,
-        ownerMemberId: actor.id,
+        ownerMemberId,
         sortOrder: (m ?? 0) + 10,
       })
       .returning({ id: schema.projects.id });
-    await tx.insert(schema.projectMembers).values({ projectId: row.id, memberId: actor.id });
+    await joinProject(tx, row.id, [ownerMemberId]);
     return row.id;
   });
 }
@@ -190,6 +209,9 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
         await tx.insert(schema.projectMembers).values(memberIds.map((memberId) => ({ projectId, memberId })));
       }
     }
+    // 主はいつもプロジェクトのメンバー（メンバーを選び直しても外れない）
+    const owner = set.ownerMemberId !== undefined ? set.ownerMemberId : p.ownerMemberId;
+    if (owner !== null && (memberIds || set.ownerMemberId !== undefined)) await joinProject(tx, projectId, [owner]);
   });
   return { ok: true };
 }
@@ -249,6 +271,7 @@ async function insertTasks(projectId: number, items: NewTask[]): Promise<number[
         .returning({ id: schema.tasks.id });
       ids.push(row.id);
     }
+    await joinProject(tx, projectId, items.map((i) => i.assigneeMemberId));
     await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
     return ids;
   });
@@ -350,7 +373,13 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   }
   if (has("judgementReason")) set.judgementReason = v.optionalText(src, "judgementReason", "判定の理由", { max: 1000 });
   if (Object.keys(set).length === 0) return { ok: true };
-  await db.update(schema.tasks).set({ ...set, updatedAt: new Date() }).where(eq(schema.tasks.id, taskId));
+  await db.transaction(async (tx) => {
+    await tx.update(schema.tasks).set({ ...set, updatedAt: new Date() }).where(eq(schema.tasks.id, taskId));
+    // 自職制のタスク（依頼でも再依頼でもない）の担当はプロジェクトのメンバーになる。依頼の担当は受け手の職制なので足さない
+    if (set.assigneeMemberId && task.receiverShokuseiId === null && task.parentTaskId === null) {
+      await joinProject(tx, project.id, [set.assigneeMemberId]);
+    }
+  });
   return { ok: true };
 }
 

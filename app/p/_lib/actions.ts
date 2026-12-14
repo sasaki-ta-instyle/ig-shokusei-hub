@@ -17,6 +17,8 @@ export async function createProjectAction(_prev: ActionFormResult, fd: FormData)
       name: v.text(fd, "name", "プロジェクト名", { max: 200 }),
       companyId: v.optionalInt(fd, "companyId", "会社", { min: 1 }),
       status: typeof fd.get("status") === "string" ? String(fd.get("status")) : "",
+      kgi: v.optionalText(fd, "kgi", "KGI", { max: 1000 }),
+      ownerMemberId: v.optionalInt(fd, "ownerMemberId", "主", { min: 1 }),
     });
   } catch (err) {
     if (err instanceof v.ValidationError) return { ok: false, error: err.message };

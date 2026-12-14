@@ -62,12 +62,15 @@ export function ProjectProps({
   companies,
   shokusei,
   members,
+  owners,
 }: {
   p: ProjectPropsData;
   canEdit: boolean;
   companies: Opt[];
   shokusei: Opt[];
   members: Opt[];
+  /** 主の候補（上長 → ほかのメンバー）。主は基本はその職制の上長。 */
+  owners: { leads: Opt[]; others: Opt[] };
 }) {
   const { status, run } = useSaver();
   const save = (patch: Record<string, unknown>) => run("PATCH", `/api/projects/${p.id}`, patch);
@@ -205,11 +208,22 @@ export function ProjectProps({
           onChange={(e) => void save({ ownerMemberId: e.target.value ? Number(e.target.value) : null })}
         >
           <option value="">未設定</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
+          {[
+            { label: "上長", list: owners.leads },
+            { label: "ほかのメンバー", list: owners.others },
+            // 職制の外の人が主になっている場合も今の値を出す
+            { label: "職制の外", list: members.filter((m) => m.id === p.ownerMemberId && ![...owners.leads, ...owners.others].some((o) => o.id === m.id)) },
+          ]
+            .filter((g) => g.list.length > 0)
+            .map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.list.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
         </select>
       ) : (
         nameOf(members, p.ownerMemberId)

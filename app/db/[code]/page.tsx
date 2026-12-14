@@ -34,6 +34,7 @@ import { Filters } from "@/app/p/_components/Filters";
 import { MonthCalendar } from "@/app/p/_components/MonthCalendar";
 import { Board } from "./_components/Board";
 import { NewProjectButton } from "./_components/NewProjectButton";
+import { defaultOwnerId, ownerCandidates } from "@/app/p/_lib/owners";
 import { ReceivedStatus } from "./_components/ReceivedStatus";
 
 const TABS = [
@@ -134,8 +135,17 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
         <PageHeader
           eyebrow="職制 DB"
           title={s.name}
-          description="この職制のプロジェクト。行を開くと本文・タスク・議事録のページになります。"
-          actions={canCreate ? <NewProjectButton shokuseiId={s.id} companies={masters.companies} /> : null}
+          description="この職制のプロジェクト。プロジェクトは KGI（クライアントにとっての結果）を持ち、主は基本その職制の上長。タスクは KPI を持ち、担当はメンバー（上長も）。行を開くと本文・タスク・議事録のページになります。"
+          actions={
+            canCreate ? (
+              <NewProjectButton
+                shokuseiId={s.id}
+                companies={masters.companies}
+                owners={ownerCandidates(masters.members, s.id)}
+                defaultOwnerId={defaultOwnerId(ownerCandidates(masters.members, s.id).leads, actor.id)}
+              />
+            ) : null
+          }
         />
         <div className="flex flex-col gap-4">
           <Tabs ariaLabel="表示の切り替え" active={tab} items={TABS.map((t) => ({ key: t.key, label: t.label, href: keep({ tab: t.key }) }))} />
