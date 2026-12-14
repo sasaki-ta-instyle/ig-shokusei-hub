@@ -3,6 +3,7 @@
  * 未来の日付（予約した昇格など）は today を過ぎるまで数えない。
  */
 import { compareGrades } from "./grades";
+import { periodKeyOf, previousHalfKey } from "./metrics";
 
 export type GradeChangeIn = { effectiveOn: string; grade: string };
 export type CompensationIn = { effectiveOn: string; monthlySalary: number; annualSalary: number };
@@ -39,6 +40,31 @@ export function lastPromotionOrDemotion(changes: readonly GradeChangeIn[], today
 export function currentCompensation<T extends CompensationIn>(records: readonly T[], today: string): T | null {
   const past = upTo(records, today);
   return past.length > 0 ? past[past.length - 1] : null;
+}
+
+/**
+ * グレードの履歴の各行に添える報酬（月収・年収）。キーはグレードの行の適用日。
+ * そのグレードの期間（適用日〜次のグレードの適用日の前日）に効き始めた報酬のうち最も新しいもの。
+ * 期間中に報酬の行が無ければ、グレードの適用日に効いていた報酬（昇格と昇給の日がずれても、期間中の最新の額を出すため）。
+ */
+export function compensationByGrade<T extends CompensationIn>(changes: readonly GradeChangeIn[], records: readonly T[]): Map<string, T | null> {
+  const grades = [...changes].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
+  const comps = [...records].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
+  const out = new Map<string, T | null>();
+  grades.forEach((g, i) => {
+    const next = grades[i + 1]?.effectiveOn ?? null;
+    const within = comps.filter((c) => c.effectiveOn >= g.effectiveOn && (next === null || c.effectiveOn < next));
+    out.set(g.effectiveOn, within.length > 0 ? within[within.length - 1] : currentCompensation(comps, g.effectiveOn));
+  });
+  return out;
+}
+
+/**
+ * ボーナスの期（半期キー 'YYYYH1' / 'YYYYH2'）。ボーナスは期で表記する。
+ * 支給した日（報酬の行の適用日）の直前に終わった半期の評価のボーナスとみなす（12 月支給 → その年の上期、6 月支給 → 前年の下期）。
+ */
+export function bonusPeriodKey(paidOn: string): string {
+  return previousHalfKey(periodKeyOf("half", paidOn));
 }
 
 /** 勤続（満年数・端数の月数）。入社日が無い・未来なら null。 */

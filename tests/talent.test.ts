@@ -10,7 +10,7 @@ import { computeEditLeadNote, computeTalentAccess, computeTalentEdit } from "@/l
 import { parseBasicCsv, parseMetricsCsv, type ImportContext } from "@/lib/talent/csv-import";
 import { compareGrades, GRADES, gradeMonthlySalary, isGrade, isPayUndisclosed } from "@/lib/talent/grades";
 import { handleOf, isReservedHandle, RESERVED_HANDLES } from "@/lib/talent/handle";
-import { ageOn, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
+import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { parseMbti } from "@/lib/talent/mbti";
 import {
   canSeeMetric,
@@ -486,5 +486,36 @@ describe("talent: 今期・前期のまとめ", () => {
     expect(parseMetricValue("hours", "-1").ok).toBe(false);
     expect(parseMetricValue("hours", "1.234").ok).toBe(false);
     expect(formatMetricValue("hours", 12.5)).toBe("12.5 時間");
+  });
+});
+
+describe("compensationByGrade（グレードの履歴に添える月収・年収）", () => {
+  const grades = [
+    { effectiveOn: "2025-04-01", grade: "E" },
+    { effectiveOn: "2026-04-01", grade: "E'" },
+  ];
+  const comp = (effectiveOn: string, monthlySalary: number) => ({ effectiveOn, monthlySalary, annualSalary: monthlySalary * 12 });
+  it("グレードの期間に効き始めた報酬のうち最も新しいもの", () => {
+    const m = compensationByGrade(grades, [comp("2025-04-01", 250_000), comp("2025-10-01", 260_000), comp("2026-04-25", 280_000)]);
+    expect(m.get("2025-04-01")?.monthlySalary).toBe(260_000);
+    expect(m.get("2026-04-01")?.monthlySalary).toBe(280_000);
+  });
+  it("期間中に報酬の行が無ければ、適用日に効いていた報酬", () => {
+    const m = compensationByGrade(grades, [comp("2024-04-01", 240_000)]);
+    expect(m.get("2025-04-01")?.monthlySalary).toBe(240_000);
+    expect(m.get("2026-04-01")?.monthlySalary).toBe(240_000);
+  });
+  it("報酬が 1 行も無ければ null", () => {
+    expect(compensationByGrade(grades, []).get("2025-04-01")).toBeNull();
+  });
+});
+
+describe("bonusPeriodKey（ボーナスは期で表記）", () => {
+  it("2026/12/25 支給は 2026 上期", () => {
+    expect(bonusPeriodKey("2026-12-25")).toBe("2026H1");
+    expect(bonusPeriodKey("2026-12-01")).toBe("2026H1");
+  });
+  it("2027/6 支給は 2026 下期", () => {
+    expect(bonusPeriodKey("2027-06-25")).toBe("2026H2");
   });
 });

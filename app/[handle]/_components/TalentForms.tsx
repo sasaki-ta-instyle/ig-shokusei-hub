@@ -8,6 +8,7 @@ import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components
 import { formatDate, formatYen } from "@/lib/format";
 import { GRADES, gradeMonthlySalary, isPayUndisclosed } from "@/lib/talent/grades";
 import { GRANULARITY_LABEL, UNIT_LABEL, formatMetricValue, periodLabel } from "@/lib/talent/metrics";
+import { bonusPeriodKey } from "@/lib/talent/history";
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
 import {
   addCompensation,
@@ -86,13 +87,13 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
       <Input id="comp-lastBonus" label="前回ボーナス（円・任意）" name="lastBonus" type="number" min={0} step={1} placeholder="なしなら空" className="w-40 text-right" />
       <Input id="comp-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
       <Input id="comp-note" label="メモ（任意）" name="note" className="w-48" />
-      <span className="pb-2 text-xs text-muted">{ref !== null ? `現グレード ${currentGrade} の目安から入れています` : "現グレードの目安がありません"}</span>
+      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の目安から入れています` : "現グレードの目安がありません"}</span>
     </ActionForm>
   );
 }
 
 /**
- * 報酬の履歴。管理者は行ごとに「直す」（その下に入力行が開く）と「消す」。
+ * 報酬の行の一覧（管理者の「入力・訂正する」の枠）。行ごとに「直す」（その下に入力行が開く）と「消す」。
  * その日にグレード I だった行（hidden）は金額を受け取らず「-」だけ出し、直すは出さない（消すだけ）。
  */
 export type CompensationRow =
@@ -118,7 +119,7 @@ function CompensationHistoryRow({ memberId, row, editable }: { memberId: number;
         <Td className="tabular-nums whitespace-nowrap">{formatDate(row.effectiveOn, { withYear: true })}</Td>
         <Td num>{row.hidden ? "-" : formatYen(row.monthlySalary)}</Td>
         <Td num>{row.hidden ? "-" : formatYen(row.annualSalary)}</Td>
-        <Td num>{row.hidden || row.lastBonus === null ? "-" : formatYen(row.lastBonus)}</Td>
+        <Td num>{row.hidden || row.lastBonus === null ? "-" : `${formatYen(row.lastBonus)}（${periodLabel(bonusPeriodKey(row.effectiveOn))}）`}</Td>
         {editable ? (
           <Td>
             <div className="flex items-center justify-end gap-2">

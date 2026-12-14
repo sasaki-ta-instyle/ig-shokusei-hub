@@ -58,6 +58,13 @@ export function formatDate(iso: string | null | undefined, options: { withYear?:
   return options.withYear ? `${m[1]}/${md}` : md;
 }
 
+/** 'YYYY-MM-DD' → "2026/10"（年と月だけ）。 */
+export function formatYearMonth(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const m = /^(\d{4})-(\d{2})/.exec(iso);
+  return m ? `${m[1]}/${Number(m[2])}` : "—";
+}
+
 /** Date（timestamptz）→ "2026/11/21 14:05"（日本時間）。 */
 export function formatDateTime(d: Date | string | null | undefined): string {
   if (!d) return "—";

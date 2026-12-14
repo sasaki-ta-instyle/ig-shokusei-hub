@@ -11,9 +11,9 @@ import { HomeDashboard } from "@/app/_components/HomeDashboard";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
-import { formatDate, formatYen } from "@/lib/format";
+import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
 import { canEditLeadNote, talentAccess } from "@/lib/talent/access";
-import { ageOn, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
+import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
 import { trioGroupsOf } from "@/lib/talent/trio";
 import { MBTI_EXAMPLE } from "@/lib/talent/mbti";
@@ -78,6 +78,11 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const comp = compensation ? currentCompensation(compensation, today) : null;
   // グレード I は月収・年収を明かさず、ボーナスも出ない：記録の有無にかかわらず一律「-」
   const payUndisclosed = isPayUndisclosed(grade);
+  // グレードの履歴に添える月収・年収と、ボーナスの履歴（どちらも detail のときだけ。グレード I の期間の行は出さない）
+  const payByGrade = gradeHistory && compensation ? compensationByGrade(gradeHistory, compensation) : new Map<string, null>();
+  const bonusRows = (compensation ?? []).flatMap((c) =>
+    c.lastBonus !== null && !isPayUndisclosed(currentGrade(changes, c.effectiveOn)) ? [{ id: c.id, effectiveOn: c.effectiveOn, lastBonus: c.lastBonus, note: c.note }] : [],
+  );
   const t = tenure(basic.hireDate, today);
   const age = personal ? ageOn(personal.birthDate, today) : null;
   const currentHalf = periodKeyOf("half", today);
@@ -130,7 +135,11 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
             <div className="mb-6 grid grid-cols-4 gap-3">
               <Fact label="月収" value={payUndisclosed ? "-" : comp ? formatYen(comp.monthlySalary) : "未登録"} sub={!payUndisclosed && comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
               <Fact label="年収" value={payUndisclosed ? "-" : comp ? formatYen(comp.annualSalary) : "未登録"} sub={payUndisclosed ? undefined : (comp?.note ?? undefined)} />
-              <Fact label="前回ボーナス" value={payUndisclosed ? "-" : comp ? (comp.lastBonus !== null ? formatYen(comp.lastBonus) : "-") : "未登録"} />
+              <Fact
+                label="前回ボーナス"
+                value={payUndisclosed ? "-" : comp ? (comp.lastBonus !== null ? formatYen(comp.lastBonus) : "-") : "未登録"}
+                sub={!payUndisclosed && comp && comp.lastBonus !== null ? periodLabel(bonusPeriodKey(comp.effectiveOn)) : undefined}
+              />
             </div>
           ) : null}
 
@@ -156,11 +165,16 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 {gradeHistory.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th>適用日</Th><Th>グレード</Th><Th>メモ</Th>{access.edit ? <Th /> : null}</tr>}>
-                    {gradeHistory.map((g) => (
+                  <Table dense head={<tr><Th>適用月</Th><Th>グレード</Th><Th num>月収</Th><Th num>年収</Th><Th>メモ</Th>{access.edit ? <Th /> : null}</tr>}>
+                    {gradeHistory.map((g) => {
+                      // そのグレードの期間の報酬。グレード I は月収・年収を明かさない（一律「-」）
+                      const pay = isPayUndisclosed(g.grade) ? null : (payByGrade.get(g.effectiveOn) ?? null);
+                      return (
                       <tr key={g.id}>
-                        <Td className="tabular-nums whitespace-nowrap">{formatDate(g.effectiveOn, { withYear: true })}</Td>
+                        <Td className="tabular-nums whitespace-nowrap">{formatYearMonth(g.effectiveOn)}</Td>
                         <Td className="font-medium">{g.grade}</Td>
+                        <Td num>{pay ? formatYen(pay.monthlySalary) : "-"}</Td>
+                        <Td num>{pay ? formatYen(pay.annualSalary) : "-"}</Td>
                         <Td className="text-muted">{g.note ?? ""}</Td>
                         {access.edit ? (
                           <Td>
@@ -171,25 +185,26 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                           </Td>
                         ) : null}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </Table>
                 )}
               </div>
               <div>
-                <h4 className="mb-2 text-sm font-semibold">報酬の履歴</h4>
-                {compensation.length === 0 ? (
+                <h4 className="mb-2 text-sm font-semibold">ボーナスの履歴</h4>
+                {bonusRows.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <CompensationHistory
-                    memberId={memberId}
-                    editable={access.edit}
-                    // その日にグレード I（報酬を明かさない）だった行は、上のカードと同じく一律「-」。金額はクライアントへ渡さない
-                    rows={compensation.map((c): CompensationRow =>
-                      isPayUndisclosed(currentGrade(changes, c.effectiveOn))
-                        ? { id: c.id, effectiveOn: c.effectiveOn, hidden: true }
-                        : { ...c, hidden: false },
-                    )}
-                  />
+                  <Table dense head={<tr><Th>期</Th><Th>支給月</Th><Th num>ボーナス</Th><Th>メモ</Th></tr>}>
+                    {bonusRows.map((c) => (
+                      <tr key={c.id}>
+                        <Td className="whitespace-nowrap">{periodLabel(bonusPeriodKey(c.effectiveOn))}</Td>
+                        <Td className="tabular-nums whitespace-nowrap">{formatYearMonth(c.effectiveOn)}</Td>
+                        <Td num>{formatYen(c.lastBonus)}</Td>
+                        <Td className="text-muted">{c.note ?? ""}</Td>
+                      </tr>
+                    ))}
+                  </Table>
                 )}
               </div>
             </div>
@@ -213,8 +228,22 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 <EditBlock title="グレード" how="適用日ごとに履歴へ足します。間違えた行は上の「グレードの履歴」で消してから入れ直します">
                   <GradeChangeForm memberId={memberId} today={today} currentGrade={grade} />
                 </EditBlock>
-                <EditBlock title="報酬" how="適用日ごとに履歴へ足します。入れた行は上の「報酬の履歴」の「直す」「消す」で直せます">
+                <EditBlock title="報酬（月収・年収・ボーナス）" how="適用日ごとに足します。入れた行は下の表の「直す」「消す」で直せます。月収・年収は上の「グレードの履歴」、ボーナスは「ボーナスの履歴」に出ます">
                   <CompensationForm memberId={memberId} today={today} currentGrade={grade} />
+                  {compensation && compensation.length > 0 ? (
+                    <div className="mt-4">
+                      <CompensationHistory
+                        memberId={memberId}
+                        editable
+                        // その日にグレード I（報酬を明かさない）だった行は一律「-」。金額はクライアントへ渡さない
+                        rows={compensation.map((c): CompensationRow =>
+                          isPayUndisclosed(currentGrade(changes, c.effectiveOn))
+                            ? { id: c.id, effectiveOn: c.effectiveOn, hidden: true }
+                            : { ...c, hidden: false },
+                        )}
+                      />
+                    </div>
+                  ) : null}
                 </EditBlock>
                 <EditBlock title="指標" how="同じ指標・同じ期間の値は上書きします。入れた値は各指標の「これまでの値」で直す・消すができます">
                   <MetricValueForm
