@@ -111,9 +111,8 @@ export const SEED_TALENT_METRICS: readonly {
   // 値はサンクスカードのシステムから出す予定
   { key: "thanks_sent_count", label: "ありがとうを送った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "thanks_received_count", label: "ありがとうを貰った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
-  // イベントの出席率は食事会も含める（食事会の出席率はアーカイブ済み、migration 0018）
+  // イベントの出席率は食事会も含める（食事会の出席率は 0018、お弁当の注文率は 0019 でアーカイブ済み）
   { key: "event_attendance", label: "イベントの出席率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
-  { key: "bento_order", label: "お弁当の注文率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
 ];
 
 const BUSINESS_TYPES: readonly BusinessType[] = ["cosme", "food", "apparel", "invest", "other"];
