@@ -451,6 +451,11 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 .table tbody tr:nth-child(even) td {
   background: var(--color-bg);
 }
+/* 列の区切りは細い縦線（行は背景の段差で区切る）。見やすさのための例外（2026-12-14 指示） */
+.table th + th,
+.table td + td {
+  border-left: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+}
 .table.table-dense td { padding: 4px 8px; }
 .table.table-dense th { padding: 8px; }
 
