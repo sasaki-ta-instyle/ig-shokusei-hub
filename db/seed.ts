@@ -103,17 +103,17 @@ export const SEED_TALENT_METRICS: readonly {
   comparePrevious: boolean;
 }[] = [
   { key: "review_360", label: "360評価", unit: "score", granularity: "half", visibility: "line", comparePrevious: false },
-  { key: "dinner_attendance", label: "食事会の出席率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
-  { key: "event_attendance", label: "イベントの出席率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
-  { key: "bento_order", label: "お弁当の注文率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
-  { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "overtime_hours", label: "残業時間", unit: "hours", granularity: "month", visibility: "line", comparePrevious: true },
+  { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "flex_ticket_count", label: "フレックスチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
   { key: "telework_ticket_count", label: "テレワークチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
   { key: "paid_leave_usage", label: "有休消化率", unit: "percent", granularity: "half", visibility: "line", comparePrevious: false },
   // 値はサンクスカードのシステムから出す予定
   { key: "thanks_sent_count", label: "ありがとうを送った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "thanks_received_count", label: "ありがとうを貰った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
+  // イベントの出席率は食事会も含める（食事会の出席率はアーカイブ済み、migration 0018）
+  { key: "event_attendance", label: "イベントの出席率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
+  { key: "bento_order", label: "お弁当の注文率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
 ];
 
 const BUSINESS_TYPES: readonly BusinessType[] = ["cosme", "food", "apparel", "invest", "other"];
