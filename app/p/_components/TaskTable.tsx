@@ -18,6 +18,7 @@ import { splitByHours, tierLabel } from "@/lib/pl/orders";
 import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
 import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
+import type { ItemIconKey } from "@/lib/item-icons";
 import { SaverMessage, useSaver } from "./useSaver";
 
 export type TaskActual = {
@@ -90,6 +91,7 @@ export function TaskTable({
   const topLevel = (list: TaskRowData[]) => list.filter((t) => t.parentTaskId === null).map((t) => t.id);
   const [order, setOrder] = useState<number[]>(() => topLevel(tasks));
   const [newTitle, setNewTitle] = useState("");
+  const [newIcon, setNewIcon] = useState<ItemIconKey | null>(null);
   const [ordering, setOrdering] = useState<TaskRowData | null>(null);
   const [reordering, setReordering] = useState<TaskRowData | null>(null);
 
@@ -375,11 +377,15 @@ export function TaskTable({
             e.preventDefault();
             const title = newTitle.trim();
             if (!title) return;
-            void run("POST", `/api/projects/${projectId}/tasks`, { title }, "タスクを追加しました").then((r) => {
-              if (r.ok) setNewTitle("");
+            void run("POST", `/api/projects/${projectId}/tasks`, { title, icon: newIcon }, "タスクを追加しました").then((r) => {
+              if (r.ok) {
+                setNewTitle("");
+                setNewIcon(null);
+              }
             });
           }}
         >
+          <IconPicker icon={newIcon} label="新しいタスクのアイコン" onChange={setNewIcon} />
           <input
             aria-label="新しいタスクのタイトル"
             className="input max-w-md"

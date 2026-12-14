@@ -270,10 +270,11 @@ export async function saveProjectBody(actor: Actor, projectId: number, src: Reco
 
 // ─── タスク ───────────────────────────────────────────────────────────
 
-const TASK_CREATE_KEYS = new Set(["title", "assigneeMemberId", "startDate", "dueDate", "estimatedHours"]);
+const TASK_CREATE_KEYS = new Set(["title", "icon", "assigneeMemberId", "startDate", "dueDate", "estimatedHours"]);
 
 type NewTask = {
   title: string;
+  icon: string | null;
   assigneeMemberId: number | null;
   startDate: string | null;
   dueDate: string | null;
@@ -284,6 +285,7 @@ function parseNewTask(src: Record<string, unknown>): NewTask {
   assertKnownKeys(src, TASK_CREATE_KEYS);
   const t: NewTask = {
     title: v.text(src, "title", "タイトル", { max: 200 }),
+    icon: src.icon === undefined ? null : itemIcon(src),
     assigneeMemberId: v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 }),
     startDate: optionalDate(src, "startDate", "開始日"),
     dueDate: optionalDate(src, "dueDate", "締め切り"),
