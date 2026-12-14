@@ -9,8 +9,10 @@ import type { AuthMode } from "@/lib/auth-mode";
 export type TalentAccess = {
   /** 名前・職制・入社日（現グレードは talent.viewGrade で別に判定）。 */
   basic: boolean;
-  /** 報酬・昇降格の履歴・360・line の指標。本人と上長ライン。 */
+  /** 昇降格の履歴・年齢・360・line の指標。本人・管理者・三人組の上長・職制長（部下だけ）。 */
   detail: boolean;
+  /** 月収・年収・ボーナスとその履歴。本人・管理者・職制長（部下だけ）。 */
+  compensation: boolean;
   /** 上長メモ・lead_only の指標。上長ラインだけ（本人は管理者でも見ない）。 */
   notes: boolean;
   /** 上長メモを書く。 */
@@ -19,13 +21,14 @@ export type TalentAccess = {
   edit: boolean;
 };
 
-export const NO_TALENT_ACCESS: TalentAccess = { basic: false, detail: false, notes: false, writeNote: false, edit: false };
+export const NO_TALENT_ACCESS: TalentAccess = { basic: false, detail: false, compensation: false, notes: false, writeNote: false, edit: false };
 
 export function computeTalentAccess(actor: Actor | null, ref: MemberRef, mode: AuthMode): TalentAccess {
   const verified = mode !== "open";
   return {
     basic: can(actor, "talent.viewBasic", ref),
     detail: verified && can(actor, "talent.viewDetail", ref),
+    compensation: verified && can(actor, "talent.viewCompensation", ref),
     notes: verified && can(actor, "talent.viewLeadNotes", ref),
     writeNote: verified && can(actor, "talent.writeLeadNote", ref),
     edit: computeTalentEdit(actor, mode),

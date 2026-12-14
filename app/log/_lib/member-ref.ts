@@ -27,6 +27,19 @@ export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWit
     .select()
     .from(schema.memberShokusei)
     .where(inArray(schema.memberShokusei.memberId, rows.map((r) => r.id).concat(-1)));
+  // 上長ラインをたどるため、全メンバーの上長を引く（人数は数十人）
+  const leads = new Map(
+    (await db.select({ id: schema.members.id, lead: schema.members.leadMemberId }).from(schema.members)).map((m) => [m.id, m.lead]),
+  );
+  const upperOf = (id: number): number[] => {
+    const out: number[] = [];
+    let cur = leads.get(id) ?? null;
+    while (cur !== null && cur !== id && !out.includes(cur)) {
+      out.push(cur);
+      cur = leads.get(cur) ?? null;
+    }
+    return out;
+  };
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
     .map((r) => {
@@ -36,7 +49,7 @@ export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWit
         id: r.id,
         name: r.name,
         archived: r.archivedAt !== null,
-        ref: { memberId: r.id, shokuseiIds: [...s], leadMemberId: r.leadMemberId, role: r.role },
+        ref: { memberId: r.id, shokuseiIds: [...s], leadMemberId: r.leadMemberId, role: r.role, upperLeadIds: upperOf(r.id) },
       };
     });
 }

@@ -49,6 +49,11 @@ export type MemberRef = {
   leadMemberId: number | null;
   /** 対象メンバーの実務の役割（職制長が見るのは上長の分。lib/authz の coversMember）。 */
   role: MemberRole;
+  /**
+   * 上長ラインを上にたどった人（直属の上長 → その上長 → …）。職制長の「部下」（直属と、部下の上長の下の人）の判定に使う。
+   * 無ければ直属の上長だけで判定する（狭い方に倒す）。
+   */
+  upperLeadIds?: readonly number[];
 };
 
 /** 操作ごとの resource の型。null は対象を取らない操作。 */
@@ -102,6 +107,8 @@ export type Resources = {
   "talent.viewGrade": { memberId: number };
   /** タレントの詳細（報酬・昇降格の履歴・360・本人と上長ラインの指標）。本人と上長ライン（職制長は自職制の全員）。 */
   "talent.viewDetail": MemberRef;
+  /** 月収・年収・ボーナスとその履歴。管理者・本人・職制長（部下だけ）。上長は見ない。 */
+  "talent.viewCompensation": MemberRef;
   /** 上長メモ（と上長ラインだけの指標）を見る。上長ラインと管理者。本人は管理者でも見ない。 */
   "talent.viewLeadNotes": MemberRef;
   /** 上長メモを書く。見られる人と同じ。 */
@@ -154,6 +161,27 @@ const talentLineCovers = (a: Actor, r: MemberRef): boolean => {
       return true;
     case "chief":
       return r.role !== "chief" && r.shokuseiIds.some((id) => inOwnShokusei(a, id));
+    case "lead":
+      return r.leadMemberId === a.id;
+    case "member":
+      return false;
+  }
+};
+
+/** 職制長の部下＝上長ラインをたどると職制長に行き着く人（直属と、部下の上長の下の人）。 */
+const isUnderChief = (a: Actor, r: MemberRef): boolean =>
+  r.memberId !== a.id && (r.upperLeadIds ?? (r.leadMemberId === null ? [] : [r.leadMemberId])).includes(a.id);
+
+/**
+ * メンバーの数値（グレードの履歴・360・line の指標）：管理者・三人組の上長・職制長（部下だけ）。
+ * 職制長が職制の全員ではなく部下だけを見るのは、数値は人を評価する線の上だけに出すため。上長メモは talentLineCovers のまま。
+ */
+const talentNumbersCover = (a: Actor, r: MemberRef): boolean => {
+  switch (a.role) {
+    case "admin":
+      return true;
+    case "chief":
+      return isUnderChief(a, r);
     case "lead":
       return r.leadMemberId === a.id;
     case "member":
@@ -253,7 +281,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
   // タレント。AUTH_MODE=open では基本情報以外を閉じる（lib/talent/access-rules.ts が重ねる）
   "talent.viewBasic": () => true,
   "talent.viewGrade": (a, r) => a.id === r.memberId || a.role !== "member",
-  "talent.viewDetail": (a, r) => a.id === r.memberId || talentLineCovers(a, r),
+  "talent.viewDetail": (a, r) => a.id === r.memberId || talentNumbersCover(a, r),
+  "talent.viewCompensation": (a, r) => a.id === r.memberId || a.role === "admin" || (a.role === "chief" && isUnderChief(a, r)),
   // 本人は先に外す（管理者が自分のページを見ても自分についてのメモは出さない）
   "talent.viewLeadNotes": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),
   "talent.writeLeadNote": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),

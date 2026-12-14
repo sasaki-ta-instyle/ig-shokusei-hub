@@ -65,7 +65,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     loadGradeChanges([memberId]),
     access.detail ? loadPersonalDetail(memberId) : Promise.resolve(null),
     access.detail ? loadGradeHistoryDetail(memberId) : Promise.resolve(null),
-    access.detail ? loadCompensation(memberId) : Promise.resolve(null),
+    access.compensation ? loadCompensation(memberId) : Promise.resolve(null),
     loadMetricsFor(memberId, visibleLevels(access)),
     access.notes ? loadLeadNotes(memberId) : Promise.resolve(null),
     loadTrioMembers(),
@@ -93,7 +93,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       <PageHeader
         eyebrow={self ? "HOME" : "MEMBER"}
         title={self ? `${basic.name}のホーム` : basic.name}
-        actions={self && access.detail ? <Badge tone="muted">報酬・指標は本人と上長ラインだけに見えています</Badge> : null}
+        actions={self && access.detail ? <Badge tone="muted">報酬は本人・管理者・職制長だけ、指標は本人と上長ラインだけに見えています</Badge> : null}
       />
 
       {/* プロフィール */}
@@ -128,10 +128,10 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       <TrioSection memberId={memberId} members={trioMembers} handles={handles} />
 
       {/* タレント：報酬・指標 */}
-      {access.detail || metrics.metrics.length > 0 ? (
+      {access.detail || access.compensation || metrics.metrics.length > 0 ? (
         <section className="mb-12" aria-label="タレント">
           <h3 className="mb-3">タレント</h3>
-          {access.detail ? (
+          {access.compensation ? (
             <div className="mb-6 grid grid-cols-4 gap-3">
               <Fact label="月収" value={payUndisclosed ? "-" : comp ? formatYen(comp.monthlySalary) : "未登録"} sub={!payUndisclosed && comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
               <Fact label="年収" value={payUndisclosed ? "-" : comp ? formatYen(comp.annualSalary) : "未登録"} sub={payUndisclosed ? undefined : (comp?.note ?? undefined)} />
@@ -158,14 +158,14 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
             </div>
           ) : null}
 
-          {access.detail && gradeHistory && compensation ? (
+          {access.detail && gradeHistory ? (
             <div className="mt-6 grid grid-cols-2 gap-6">
               <div>
                 <h4 className="mb-2 text-sm font-semibold">グレードの履歴</h4>
                 {gradeHistory.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th className="w-24 whitespace-nowrap">適用月</Th><Th className="w-20 whitespace-nowrap">グレード</Th><Th num className="w-32 whitespace-nowrap">月収</Th><Th num className="w-32 whitespace-nowrap">年収</Th><Th className="pl-8!">メモ</Th>{access.edit ? <Th className="w-px whitespace-nowrap" /> : null}</tr>}>
+                  <Table dense head={<tr><Th className="w-24 whitespace-nowrap">適用月</Th><Th className="w-20 whitespace-nowrap">グレード</Th>{compensation ? <><Th num className="w-32 whitespace-nowrap">月収</Th><Th num className="w-32 whitespace-nowrap">年収</Th></> : null}<Th className="pl-8!">メモ</Th>{access.edit ? <Th className="w-px whitespace-nowrap" /> : null}</tr>}>
                     {gradeHistory.map((g) => {
                       // そのグレードの期間の報酬。グレード I は月収・年収を明かさない（一律「-」）
                       const pay = isPayUndisclosed(g.grade) ? null : (payByGrade.get(g.effectiveOn) ?? null);
@@ -173,8 +173,12 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                       <tr key={g.id}>
                         <Td className="tabular-nums whitespace-nowrap">{formatYearMonth(g.effectiveOn)}</Td>
                         <Td className="whitespace-nowrap font-medium">{g.grade}</Td>
-                        <Td num className="whitespace-nowrap">{pay ? formatYen(pay.monthlySalary) : "-"}</Td>
-                        <Td num className="whitespace-nowrap">{pay ? formatYen(pay.annualSalary) : "-"}</Td>
+                        {compensation ? (
+                          <>
+                            <Td num className="whitespace-nowrap">{pay ? formatYen(pay.monthlySalary) : "-"}</Td>
+                            <Td num className="whitespace-nowrap">{pay ? formatYen(pay.annualSalary) : "-"}</Td>
+                          </>
+                        ) : null}
                         <Td className="min-w-40 pl-8! text-muted">{g.note ?? ""}</Td>
                         {access.edit ? (
                           <Td className="w-px">
@@ -190,6 +194,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                   </Table>
                 )}
               </div>
+              {compensation ? (
               <div>
                 <h4 className="mb-2 text-sm font-semibold">ボーナスの履歴</h4>
                 {bonusRows.length === 0 ? (
@@ -207,6 +212,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                   </Table>
                 )}
               </div>
+              ) : null}
             </div>
           ) : null}
 

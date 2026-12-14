@@ -180,7 +180,7 @@ describe("talent: metrics", () => {
   });
 
   it("見られる範囲：all=基本、line=詳細、lead_only=上長メモ", () => {
-    const basicOnly = { basic: true, detail: false, notes: false, writeNote: false, edit: false };
+    const basicOnly = { basic: true, detail: false, compensation: false, notes: false, writeNote: false, edit: false };
     const selfView = { ...basicOnly, detail: true };
     const line = { ...selfView, notes: true, writeNote: true };
     expect(visibleLevels(basicOnly)).toEqual(["all"]);
@@ -361,11 +361,12 @@ describe("talent: authz", () => {
 
   it("talent: member cannot see another member's salary", () => {
     expect(can(memberF, "talent.viewDetail", e)).toBe(false);
-    expect(computeTalentAccess(memberF, e, "google")).toEqual({ basic: true, detail: false, notes: false, writeNote: false, edit: false });
+    expect(can(memberF, "talent.viewCompensation", e)).toBe(false);
+    expect(computeTalentAccess(memberF, e, "google")).toEqual({ basic: true, detail: false, compensation: false, notes: false, writeNote: false, edit: false });
   });
 
   it("talent: a member sees their own detail but not lead notes", () => {
-    expect(computeTalentAccess(memberE, e, "google")).toEqual({ basic: true, detail: true, notes: false, writeNote: false, edit: false });
+    expect(computeTalentAccess(memberE, e, "google")).toEqual({ basic: true, detail: true, compensation: true, notes: false, writeNote: false, edit: false });
   });
 
   it("talent: a person never sees their own lead notes (even admin)", () => {
@@ -380,28 +381,38 @@ describe("talent: authz", () => {
     expect(can(crLead, "talent.viewLeadNotes", { memberId: crLead.id, shokuseiIds: [CR], leadMemberId: null, role: "lead" })).toBe(false);
   });
 
-  it("talent: lead sees subordinate detail but not a peer's", () => {
-    expect(computeTalentAccess(crLead, e, "google")).toEqual({ basic: true, detail: true, notes: true, writeNote: true, edit: false });
-    expect(computeTalentAccess(crLead, peer, "google")).toEqual({ basic: true, detail: false, notes: false, writeNote: false, edit: false });
+  it("talent: lead sees subordinate numbers but not their salary, and nothing of a peer's", () => {
+    expect(computeTalentAccess(crLead, e, "google")).toEqual({ basic: true, detail: true, compensation: false, notes: true, writeNote: true, edit: false });
+    expect(computeTalentAccess(crLead, peer, "google")).toEqual({ basic: true, detail: false, compensation: false, notes: false, writeNote: false, edit: false });
   });
 
-  it("talent: chief sees everyone in their own 職制 line (members under a lead too), not other chiefs or other 職制", () => {
-    expect(can(crChief, "talent.viewDetail", noLead)).toBe(true);
-    expect(can(crChief, "talent.viewLeadNotes", noLead)).toBe(true);
-    expect(can(crChief, "talent.viewDetail", { memberId: 4, shokuseiIds: [CR], leadMemberId: null, role: "lead" })).toBe(true);
-    expect(can(crChief, "talent.viewDetail", e)).toBe(true);
-    expect(can(crChief, "talent.viewLeadNotes", e)).toBe(true);
+  it("talent: chief sees numbers and salary of their subordinates only (direct, and under their leads)", () => {
+    /** crLead の上長が crChief。e（上長 crLead）は crChief の部下。 */
+    const leadUnderChief: MemberRef = { memberId: 4, shokuseiIds: [CR], leadMemberId: 2, role: "lead", upperLeadIds: [2] };
+    const eUnderChief: MemberRef = { ...e, upperLeadIds: [4, 2] };
+    for (const r of [leadUnderChief, eUnderChief]) {
+      expect(can(crChief, "talent.viewDetail", r)).toBe(true);
+      expect(can(crChief, "talent.viewCompensation", r)).toBe(true);
+    }
+    expect(can(crLead, "talent.viewCompensation", eUnderChief)).toBe(false);
+  });
+
+  it("talent: chief does not see numbers of same-職制 members who are not their subordinates", () => {
+    // 同じ職制でも上長ラインに職制長がいなければ部下ではない（e の上長 crLead の上長が登録されていない）
+    expect(can(crChief, "talent.viewDetail", noLead)).toBe(false);
+    expect(can(crChief, "talent.viewCompensation", noLead)).toBe(false);
+    expect(can(crChief, "talent.viewDetail", e)).toBe(false);
     expect(can(crChief, "talent.viewDetail", { memberId: 5, shokuseiIds: [CR], leadMemberId: null, role: "chief" })).toBe(false);
-    expect(can(prChief, "talent.viewDetail", noLead)).toBe(false);
-    expect(can(prChief, "talent.viewDetail", e)).toBe(false);
+    expect(can(prChief, "talent.viewDetail", { ...e, upperLeadIds: [4, 2] })).toBe(false);
+    // 上長メモは今までどおり職制の全員（ほかの職制長は除く）
+    expect(can(crChief, "talent.viewLeadNotes", e)).toBe(true);
+    expect(can(crChief, "talent.viewLeadNotes", noLead)).toBe(true);
   });
 
-  it("talent: ledger scope stays narrower (a chief does not see the ledger of a member under a lead)", () => {
-    expect(can(crChief, "ledger.view", e)).toBe(false);
-    const viewers = [admin, crChief, prChief, crLead, memberE, memberF];
-    const refs = [e, noLead, adminSelf, peer];
-    // 台帳を見られる人は必ずタレントの詳細も見られる（タレントは台帳の範囲を含む）
-    for (const v of viewers) for (const r of refs) if (can(v, "ledger.view", r)) expect(can(v, "talent.viewDetail", r)).toBe(true);
+  it("talent: salary is admin, self and the chief above only", () => {
+    expect(can(admin, "talent.viewCompensation", e)).toBe(true);
+    expect(can(memberE, "talent.viewCompensation", e)).toBe(true);
+    expect(can(crLead, "talent.viewCompensation", e)).toBe(false);
   });
 
   it("talent: lead note edit is author or admin, and only while they can see notes", () => {
@@ -422,7 +433,7 @@ describe("talent: authz", () => {
 
   it("talent: AUTH_MODE=open is fail-closed (basic only, no detail / notes / edit for anyone)", () => {
     for (const [a, r] of [[admin, e], [memberE, e], [crLead, e], [admin, adminSelf]] as const) {
-      expect(computeTalentAccess(a, r, "open")).toEqual({ basic: true, detail: false, notes: false, writeNote: false, edit: false });
+      expect(computeTalentAccess(a, r, "open")).toEqual({ basic: true, detail: false, compensation: false, notes: false, writeNote: false, edit: false });
     }
     expect(computeTalentEdit(admin, "open")).toBe(false);
     expect(computeEditLeadNote(admin, e, 1, "open")).toBe(false);

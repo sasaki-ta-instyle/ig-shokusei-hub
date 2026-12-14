@@ -37,7 +37,7 @@ describe("authz", () => {
       "master.view", "master.edit", "project.create", "project.editProps", "project.archive",
       "project.editContent", "project.view", "log.write", "log.approve", "ledger.view", "cost.viewTotal", "cost.viewByMember",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived",
-      "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
+      "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
