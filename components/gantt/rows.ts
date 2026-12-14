@@ -13,6 +13,8 @@ export type GanttRow = {
   parentKey: string | null;
   depth: number;
   label: string;
+  /** 名前の前に出すアイコン（lib/item-icons.ts のキー）。 */
+  icon?: string | null;
   sublabel?: string;
   href?: string;
   start: string | null;
@@ -27,6 +29,7 @@ export type GanttRow = {
 export type GanttProjectIn = {
   id: number;
   name: string;
+  icon?: string | null;
   shokuseiId: number;
   startDate: string | null;
   endDate: string | null;
@@ -42,6 +45,7 @@ export type GanttTaskIn = {
   id: number;
   projectId: number;
   title: string;
+  icon?: string | null;
   startDate: string | null;
   dueDate: string | null;
   status: TaskStatus;
@@ -81,6 +85,7 @@ export function buildGanttRows(input: {
         parentKey: `p:${p.id}`,
         depth: depth + 1,
         label: t.title,
+        icon: t.icon ?? null,
         sublabel: t.sublabel,
         href: `/p/${p.id}`,
         start: r?.start ?? null,
@@ -111,6 +116,7 @@ export function buildGanttRows(input: {
         parentKey,
         depth,
         label: p.name,
+        icon: p.icon ?? null,
         sublabel: p.sublabel,
         href: `/p/${p.id}`,
         start: range?.start ?? null,

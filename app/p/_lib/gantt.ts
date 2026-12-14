@@ -20,6 +20,7 @@ export function ganttRowsFor(
     projects: input.projects.map((p) => ({
       id: p.id,
       name: p.name,
+      icon: p.icon,
       shokuseiId: p.shokuseiId,
       startDate: p.startDate,
       endDate: p.endDate,
@@ -32,6 +33,7 @@ export function ganttRowsFor(
       id: t.id,
       projectId: t.projectId,
       title: t.title,
+      icon: t.icon,
       startDate: t.startDate,
       dueDate: t.dueDate,
       status: t.status,

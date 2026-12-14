@@ -16,7 +16,7 @@ import Link from "next/link";
 import { asc, eq, isNull } from "drizzle-orm";
 import { CheckCircle, NotePencil, Warning } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
-import { Badge, ButtonLink, Card, EmptyState, Table, Td, Th } from "@/components/ui";
+import { Badge, ButtonLink, Card, EmptyState, ItemIcon, Table, Td, Th } from "@/components/ui";
 import { WalletBar } from "@/components/stage3/WalletBar";
 import { TASK_STATUS } from "@/lib/status";
 import { can } from "@/lib/authz";
@@ -268,7 +268,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
                   .sort((a, b) => PROJECT_STATUS[b.status].order - PROJECT_STATUS[a.status].order)
                   .map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2">
-                      <Link href={`/p/${p.id}`} className="truncate">{p.name}</Link>
+                      <Link href={`/p/${p.id}`} className="flex min-w-0 items-center gap-1"><ItemIcon icon={p.icon} className="shrink-0" /><span className="truncate">{p.name}</span></Link>
                       <Badge status={p.status} />
                     </li>
                   ))}
@@ -408,9 +408,15 @@ function ReceivedOrders({ orders, today, shokuseiName }: { orders: MyReceivedOrd
         {orders.map(({ task: t, project: p, requesterShokuseiId }) => (
           <tr key={t.id}>
             <Td className="whitespace-nowrap">{shokuseiName(requesterShokuseiId)}</Td>
-            <Td>{t.title}</Td>
             <Td>
-              <Link href={`/p/${p.id}`}>{p.name}</Link>
+              <ItemIcon icon={t.icon} className="mr-1 inline align-[-2px]" />
+              {t.title}
+            </Td>
+            <Td>
+              <Link href={`/p/${p.id}`}>
+                <ItemIcon icon={p.icon} className="mr-1 inline align-[-2px]" />
+                {p.name}
+              </Link>
             </Td>
             <Td className={`tabular-nums whitespace-nowrap ${t.dueDate !== null && t.dueDate < today ? "font-semibold text-error" : ""}`}>{formatDate(t.dueDate, { withYear: true })}</Td>
             <Td num title={t.orderAmount !== null ? formatYen(t.orderAmount) : undefined}>{t.orderAmount !== null ? man(t.orderAmount) : "未定"}</Td>

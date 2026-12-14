@@ -301,6 +301,8 @@ export const projects = pgTable("projects", {
     .references(() => shokusei.id),
   companyId: integer("company_id").references(() => companies.id),
   name: text("name").notNull(),
+  /** 一覧・ページで名前の前に出すアイコン（lib/item-icons.ts の ITEM_ICONS のキー）。null はアイコンなし。 */
+  icon: text("icon"),
   status: projectStatusEnum("status").notNull().default("todo"),
   kgi: text("kgi"),
   kgiMeasureAt: date("kgi_measure_at"),
@@ -351,6 +353,8 @@ export const tasks = pgTable(
       onDelete: "cascade",
     }),
     title: text("title").notNull(),
+    /** タイトルの前に出すアイコン（lib/item-icons.ts の ITEM_ICONS のキー）。null はアイコンなし。 */
+    icon: text("icon"),
     assigneeMemberId: integer("assignee_member_id").references(() => members.id),
     startDate: date("start_date"),
     dueDate: date("due_date"),

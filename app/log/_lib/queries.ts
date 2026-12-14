@@ -12,6 +12,7 @@ import { loadMemberRefs } from "./member-ref";
 export type VisibleProject = {
   id: number;
   name: string;
+  icon: string | null;
   companyId: number | null;
   shokuseiId: number;
   status: (typeof schema.projectStatusEnum.enumValues)[number];
@@ -25,6 +26,7 @@ export async function getVisibleProjects(actor: Actor): Promise<VisibleProject[]
       .select({
         id: schema.projects.id,
         name: schema.projects.name,
+        icon: schema.projects.icon,
         companyId: schema.projects.companyId,
         shokuseiId: schema.projects.shokuseiId,
         isPrivate: schema.projects.isPrivate,
@@ -44,7 +46,7 @@ export async function getVisibleProjects(actor: Actor): Promise<VisibleProject[]
       orderReceiverShokuseiIds: (receivers.get(p.id) ?? []).filter((sid) => sid !== p.shokuseiId),
     }))
     .filter((p) => can(actor, "project.view", p))
-    .map((p) => ({ id: p.id, name: p.name, companyId: p.companyId, shokuseiId: p.shokuseiId, status: p.status, memberIds: p.memberIds }));
+    .map((p) => ({ id: p.id, name: p.name, icon: p.icon, companyId: p.companyId, shokuseiId: p.shokuseiId, status: p.status, memberIds: p.memberIds }));
 }
 
 export type PendingLog = {

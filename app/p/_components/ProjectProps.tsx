@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
-import { Badge } from "@/components/ui";
+import { Badge, IconPicker, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 import { SaverMessage, useSaver } from "./useSaver";
@@ -33,24 +33,33 @@ export type ProjectPropsData = {
 
 type Opt = { id: number; name: string };
 
-export function ProjectTitle({ id, name, canEdit }: { id: number; name: string; canEdit: boolean }) {
+export function ProjectTitle({ id, name, icon, canEdit }: { id: number; name: string; icon: string | null; canEdit: boolean }) {
   const { status, run } = useSaver();
   const [value, setValue] = useState(name);
-  if (!canEdit) return <h2 className="min-w-0 break-words">{name}</h2>;
+  if (!canEdit)
+    return (
+      <h2 className="flex min-w-0 items-center gap-2 break-words">
+        <ItemIcon icon={icon} size={24} />
+        {name}
+      </h2>
+    );
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <input
-        aria-label="プロジェクト名"
-        className="hub-title-input"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => {
-          if (value.trim() && value !== name) void run("PATCH", `/api/projects/${id}`, { name: value }, "名前を保存しました");
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        }}
-      />
+      <div className="flex min-w-0 items-center gap-2">
+        <IconPicker icon={icon} size={24} label="プロジェクトのアイコン" onChange={(next) => void run("PATCH", `/api/projects/${id}`, { icon: next }, "アイコンを保存しました")} />
+        <input
+          aria-label="プロジェクト名"
+          className="hub-title-input"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={() => {
+            if (value.trim() && value !== name) void run("PATCH", `/api/projects/${id}`, { name: value }, "名前を保存しました");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          }}
+        />
+      </div>
       <SaverMessage status={status} />
     </div>
   );

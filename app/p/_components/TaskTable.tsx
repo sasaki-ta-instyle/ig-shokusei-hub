@@ -12,7 +12,7 @@ import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowElbowDownRight, CheckCircle, DotsSixVertical, Handshake, Plus, Trash } from "@phosphor-icons/react";
-import { Badge, Button, Modal } from "@/components/ui";
+import { Badge, Button, IconPicker, ItemIcon, Modal } from "@/components/ui";
 import { cost } from "@/lib/pl/cost";
 import { splitByHours, tierLabel } from "@/lib/pl/orders";
 import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
@@ -33,6 +33,7 @@ export type TaskActual = {
 export type TaskRowData = {
   id: number;
   title: string;
+  icon: string | null;
   assigneeMemberId: number | null;
   startDate: string | null;
   dueDate: string | null;
@@ -169,6 +170,11 @@ export function TaskTable({
                             <span className="mt-2 shrink-0 text-muted" title="受けたオーダーからの再依頼">
                               <ArrowElbowDownRight size={16} />
                             </span>
+                          ) : null}
+                          {t.perms.own ? (
+                            <IconPicker icon={t.icon} label="タスクのアイコン" onChange={(icon) => void run("PATCH", `/api/tasks/${t.id}`, { icon })} />
+                          ) : t.icon ? (
+                            <span className="mt-2 shrink-0"><ItemIcon icon={t.icon} /></span>
                           ) : null}
                           {t.perms.own ? (
                             <input

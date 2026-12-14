@@ -142,7 +142,7 @@ export default async function ProjectPage({ params }: Props) {
           <span>プロジェクト</span>
         </nav>
         <header className="flex items-start gap-3">
-          <ProjectTitle id={p.id} name={p.name} canEdit={canEditProps} />
+          <ProjectTitle id={p.id} name={p.name} icon={p.icon} canEdit={canEditProps} />
           <div className="flex shrink-0 items-center gap-2 pt-2">
             {p.isPrivate ? (
               <Badge tone="warning">
@@ -283,6 +283,7 @@ export default async function ProjectPage({ params }: Props) {
           tasks={tasks.map((t) => ({
             id: t.id,
             title: t.title,
+            icon: t.icon,
             assigneeMemberId: t.assigneeMemberId,
             startDate: t.startDate,
             dueDate: t.dueDate,

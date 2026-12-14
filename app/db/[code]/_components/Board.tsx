@@ -7,7 +7,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { LockSimple } from "@phosphor-icons/react";
-import { Badge } from "@/components/ui";
+import { Badge, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, type ProjectStatus } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 import { SaverMessage, useSaver } from "@/app/p/_components/useSaver";
@@ -15,6 +15,7 @@ import { SaverMessage, useSaver } from "@/app/p/_components/useSaver";
 export type BoardCard = {
   id: number;
   name: string;
+  icon: string | null;
   status: ProjectStatus;
   company: string | null;
   endDate: string | null;
@@ -87,6 +88,7 @@ function Card({ card }: { card: BoardCard }) {
     >
       <Link href={`/p/${card.id}`} className="text-sm font-medium hover:underline" onPointerDown={(e) => e.stopPropagation()}>
         {card.isPrivate ? <LockSimple size={16} className="mr-1 inline" aria-label="非公開" /> : null}
+        <ItemIcon icon={card.icon} className="mr-1 inline align-[-2px]" />
         {card.name}
       </Link>
       <div className="flex flex-wrap gap-x-3 text-xs text-muted">

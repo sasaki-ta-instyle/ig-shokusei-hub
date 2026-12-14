@@ -13,7 +13,7 @@ import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
-import { Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td, Th } from "@/components/ui";
+import { Badge, EmptyState, ItemIcon, PageHeader, SortTh, Table, Tabs, Td, Th } from "@/components/ui";
 import { currentGrade } from "@/lib/talent/history";
 import { loadGradeChanges, loadPageHandles, loadShokuseiMembers } from "@/lib/talent/queries";
 import type { MemberRole } from "@/db/schema";
@@ -198,6 +198,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
                 <Td className="min-w-48">
                   <Link href={`/p/${p.id}`} className="font-medium underline underline-offset-4">
                     {p.isPrivate ? <LockSimple size={16} className="mr-1 inline" aria-label="非公開" /> : null}
+                    <ItemIcon icon={p.icon} className="mr-1 inline align-[-2px]" />
                     {p.name}
                   </Link>
                 </Td>
@@ -236,6 +237,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
           cards={projects.map((p) => ({
             id: p.id,
             name: p.name,
+            icon: p.icon,
             status: p.status,
             company: companyName(p.companyId),
             endDate: p.endDate,
@@ -425,10 +427,14 @@ async function OrdersTab({
           <Td className="whitespace-nowrap">{name(masters.companies, p.companyId)}</Td>
           <Td>
             <Link href={`/p/${p.id}`} className="underline underline-offset-4">
+              <ItemIcon icon={p.icon} className="mr-1 inline align-[-2px]" />
               {p.name}
             </Link>
           </Td>
-          <Td>{t.title}</Td>
+          <Td>
+            <ItemIcon icon={t.icon} className="mr-1 inline align-[-2px]" />
+            {t.title}
+          </Td>
           <Td>{name(masters.members, t.assigneeMemberId)}</Td>
           <Td num>{t.orderAmount !== null ? formatYen(t.orderAmount) : "未定"}</Td>
           <Td className="num text-left">{formatDate(t.dueDate, { withYear: true })}</Td>

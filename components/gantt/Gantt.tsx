@@ -16,6 +16,7 @@ import { addDays, parseIsoDate } from "@/lib/dates";
 import { JP_HOLIDAYS } from "@/lib/holidays-data";
 import { withBasePath } from "@/lib/base-path";
 import type { GanttRow } from "./rows";
+import { ItemIcon } from "@/components/ui/ItemIcon";
 
 export type GanttZoom = "day" | "week" | "month";
 const ZOOMS: { key: GanttZoom; label: string; ppd: number }[] = [
@@ -356,6 +357,7 @@ export function Gantt({
                       ) : (
                         <span className="gantt-caret-space" />
                       )}
+                      {r.icon ? <ItemIcon icon={r.icon} className="shrink-0" /> : null}
                       {r.href ? (
                         <Link href={r.href} className="gantt-name" title={r.label}>
                           {r.label}

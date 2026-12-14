@@ -14,6 +14,7 @@ import * as v from "@/lib/validate";
 import { assertActiveMembers, assertKnownKeys, blockNoteBody, idArray, optionalDate, optionalUrl } from "./api";
 import { loadProject, refOf, type ProjectWithMembers } from "./data";
 import { taskPerms, taskRequester } from "./task-perms";
+import { isItemIcon } from "@/lib/item-icons";
 import { splitByHours } from "@/lib/pl/orders";
 
 const TASK_STATUSES = taskStatusEnum.enumValues;
@@ -116,6 +117,7 @@ export async function createProject(
 
 const PROJECT_KEYS = new Set([
   "name",
+  "icon",
   "status",
   "companyId",
   "shokuseiId",
@@ -132,6 +134,14 @@ const PROJECT_KEYS = new Set([
   "ownerMemberId",
 ]);
 
+/** アイコン：null（なし）か lib/item-icons.ts の一覧のキー。知らないキーは拒否する。 */
+function itemIcon(src: Record<string, unknown>): string | null {
+  const x = src.icon;
+  if (x === null || x === "") return null;
+  if (!isItemIcon(x)) throw new v.ValidationError("アイコンは一覧から選んでください");
+  return x;
+}
+
 /** プロパティの部分更新（来た項目だけ）。 */
 export async function patchProject(actor: Actor, projectId: number, src: Record<string, unknown>) {
   const p = await projectOr404(projectId);
@@ -141,6 +151,7 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
 
   const set: Partial<typeof schema.projects.$inferInsert> = {};
   if (has("name")) set.name = v.text(src, "name", "プロジェクト名", { max: 200 });
+  if (has("icon")) set.icon = itemIcon(src);
   if (has("status")) {
     const status = v.oneOf(src, "status", "ステータス", PROJECT_STATUSES);
     if (status === "archived" || p.status === "archived") assertCan(actor, "project.archive", refOf(p));
@@ -329,6 +340,7 @@ export async function reorderTasks(actor: Actor, projectId: number, src: Record<
 
 const TASK_KEYS = new Set([
   "title",
+  "icon",
   "assigneeMemberId",
   "startDate",
   "dueDate",
@@ -355,6 +367,7 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   const has = (k: string) => Object.hasOwn(src, k);
   const set: Partial<typeof schema.tasks.$inferInsert> = {};
   if (has("title")) set.title = v.text(src, "title", "タイトル", { max: 200 });
+  if (has("icon")) set.icon = itemIcon(src);
   if (has("assigneeMemberId")) {
     // 担当（個人）を決めるのは、受けたオーダーなら受け手の職制長（頼む側は職制に頼み、人は選ばない）
     if (!perms.assign) throw new v.ValidationError("担当を決められるのは受け手の職制の職制長です");

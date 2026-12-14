@@ -506,3 +506,28 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 }
 .notice-success { background: var(--color-badge-success-bg); color: var(--color-badge-success-fg); }
 .notice-error { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }
+
+/* プロジェクト・タスクのアイコン（components/ui/ItemIcon.tsx） */
+.item-icon-picker { position: relative; display: inline-flex; flex-shrink: 0; }
+.item-icon-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--r-sm); corner-shape: var(--corner-shape);
+  background: transparent; color: var(--color-text); cursor: pointer;
+  transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.item-icon-button.is-empty { color: var(--color-text-muted); opacity: 0.5; }
+.item-icon-button:hover, .item-icon-button[aria-expanded="true"] { background: var(--color-surface-2); opacity: 1; }
+.item-icon-button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-focus-ring); }
+.item-icon-panel {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+  display: grid; grid-template-columns: repeat(8, 32px); gap: 4px; padding: 8px;
+  border-radius: var(--r); corner-shape: var(--corner-shape); background: var(--color-surface-3);
+}
+.item-icon-option {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--r-sm); corner-shape: var(--corner-shape);
+  background: transparent; color: var(--color-text); cursor: pointer;
+}
+.item-icon-option:hover { background: var(--color-surface); }
+.item-icon-option.is-selected { background: var(--color-bg); }
+.item-icon-option:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-focus-ring); }
