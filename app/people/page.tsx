@@ -7,6 +7,7 @@ import Link from "next/link";
 import { PageHeader, Table, Td, Th } from "@/components/ui";
 import { todayIso } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
+import { can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { currentGrade } from "@/lib/talent/history";
 import { loadGradeChanges, loadPageHandles, loadPeople } from "@/lib/talent/queries";
@@ -14,7 +15,7 @@ import { loadGradeChanges, loadPageHandles, loadPeople } from "@/lib/talent/quer
 export const metadata: Metadata = { title: "メンバー | 職制ハブ" };
 
 export default async function PeoplePage() {
-  await requireActorPage();
+  const actor = await requireActorPage();
   const today = todayIso();
   const [people, handles] = await Promise.all([loadPeople(), loadPageHandles()]);
   const changes = await loadGradeChanges(people.map((p) => p.id));
@@ -40,7 +41,7 @@ export default async function PeoplePage() {
                 {handle ? null : <span className="ml-2 text-xs font-normal text-muted">ページなし（メール未登録など）</span>}
               </Td>
               <Td>{p.primaryShokuseiName ?? "—"}</Td>
-              <Td>{currentGrade(changes.filter((c) => c.memberId === p.id), today) ?? "—"}</Td>
+              <Td>{can(actor, "talent.viewGrade", { memberId: p.id }) ? (currentGrade(changes.filter((c) => c.memberId === p.id), today) ?? "—") : null}</Td>
               <Td className="tabular-nums">{formatDate(p.hireDate, { withYear: true })}</Td>
             </tr>
           );

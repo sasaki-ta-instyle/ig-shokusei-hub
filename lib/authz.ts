@@ -96,8 +96,10 @@ export type Resources = {
    * 受けたオーダーの一部を別の職制に頼み直す（再依頼）のも、再依頼の中身・金額を持つのもこの人たち（再依頼の依頼元になる）。
    */
   "task.workReceived": { receiverShokuseiId: number; assigneeMemberId: number | null };
-  /** タレントの基本情報（名前・職制・入社日・現グレード）。対象メンバー。 */
+  /** タレントの基本情報（名前・職制・入社日）。対象メンバー。 */
   "talent.viewBasic": MemberRef;
+  /** その人の現グレードを見る。本人と、メンバーでない人（上長・職制長・管理者）。メンバーは他の人のグレードを見ない。 */
+  "talent.viewGrade": { memberId: number };
   /** タレントの詳細（報酬・昇降格の履歴・360・本人と上長ラインの指標）。本人と上長ライン（職制長は自職制の全員）。 */
   "talent.viewDetail": MemberRef;
   /** 上長メモ（と上長ラインだけの指標）を見る。上長ラインと管理者。本人は管理者でも見ない。 */
@@ -250,6 +252,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
 
   // タレント。AUTH_MODE=open では基本情報以外を閉じる（lib/talent/access-rules.ts が重ねる）
   "talent.viewBasic": () => true,
+  "talent.viewGrade": (a, r) => a.id === r.memberId || a.role !== "member",
   "talent.viewDetail": (a, r) => a.id === r.memberId || talentLineCovers(a, r),
   // 本人は先に外す（管理者が自分のページを見ても自分についてのメモは出さない）
   "talent.viewLeadNotes": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),

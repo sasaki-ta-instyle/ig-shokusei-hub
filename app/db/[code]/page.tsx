@@ -21,7 +21,7 @@ import { setUserSort } from "@/lib/actions/user-sort";
 import { getUserSort } from "@/lib/user-sort";
 import { sortRows, type SortSpec } from "@/lib/table-sort";
 import { Gantt, type GanttZoom } from "@/components/gantt/Gantt";
-import { can } from "@/lib/authz";
+import { can, type Actor } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatHours, formatPct, formatYen } from "@/lib/format";
@@ -252,7 +252,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
 
       {tab === "orders" ? <OrdersTab actor={actor} shokuseiId={s.id} masters={masters} /> : null}
 
-      {tab === "members" ? <MembersTab shokuseiId={s.id} today={today} /> : null}
+      {tab === "members" ? <MembersTab actor={actor} shokuseiId={s.id} today={today} /> : null}
     </div>
   );
 }
@@ -280,7 +280,7 @@ function HoursCells({ budget, s }: { budget: number | null; s: ProjectHoursSumma
 
 const ROLE_LABEL: Record<MemberRole, string> = { chief: "職制長", lead: "上長", member: "メンバー" };
 
-async function MembersTab({ shokuseiId, today }: { shokuseiId: number; today: string }) {
+async function MembersTab({ actor, shokuseiId, today }: { actor: Actor; shokuseiId: number; today: string }) {
   const [members, handles] = await Promise.all([loadShokuseiMembers(shokuseiId), loadPageHandles()]);
   if (members.length === 0) {
     return <EmptyState title="所属メンバーがいません" description="管理 → メンバー で主な職制か兼務にこの職制を入れると並びます。" />;
@@ -312,7 +312,7 @@ async function MembersTab({ shokuseiId, today }: { shokuseiId: number; today: st
               <Td>{m.kind === "primary" ? "主な職制" : "兼務"}</Td>
               <Td>{ROLE_LABEL[m.role]}</Td>
               <Td>{m.leadName ?? "—"}</Td>
-              <Td>{currentGrade(changes.filter((c) => c.memberId === m.id), today) ?? "—"}</Td>
+              <Td>{can(actor, "talent.viewGrade", { memberId: m.id }) ? (currentGrade(changes.filter((c) => c.memberId === m.id), today) ?? "—") : null}</Td>
               <Td className="tabular-nums">{formatDate(m.hireDate, { withYear: true })}</Td>
             </tr>
           );

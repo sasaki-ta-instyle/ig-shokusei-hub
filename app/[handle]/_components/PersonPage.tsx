@@ -94,7 +94,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       {/* プロフィール */}
       <section className="mb-8 grid grid-cols-3 gap-3" aria-label="プロフィール">
         <Fact label="職制" value={shokuseiLabel} />
-        <Fact label="グレード" value={grade ?? "未登録"} />
+        {can(viewer, "talent.viewGrade", { memberId }) ? <Fact label="グレード" value={grade ?? "未登録"} /> : null}
         <Fact
           label="入社日"
           value={basic.hireDate ? formatDate(basic.hireDate, { withYear: true }) : "未登録"}

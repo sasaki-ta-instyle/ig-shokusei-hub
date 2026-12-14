@@ -7,7 +7,7 @@ import { can, type Actor, type MemberRef } from "@/lib/authz";
 import type { AuthMode } from "@/lib/auth-mode";
 
 export type TalentAccess = {
-  /** 名前・職制・入社日・現グレード。 */
+  /** 名前・職制・入社日（現グレードは talent.viewGrade で別に判定）。 */
   basic: boolean;
   /** 報酬・昇降格の履歴・360・line の指標。本人と上長ライン。 */
   detail: boolean;

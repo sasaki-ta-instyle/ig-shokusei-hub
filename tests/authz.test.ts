@@ -37,7 +37,7 @@ describe("authz", () => {
       "master.view", "master.edit", "project.create", "project.editProps", "project.archive",
       "project.editContent", "project.view", "log.write", "log.approve", "ledger.view", "cost.viewTotal", "cost.viewByMember",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived",
-      "talent.viewBasic", "talent.viewDetail", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
+      "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -221,5 +221,30 @@ describe("authz", () => {
   it("管理者でも「メンバーとして見る」ときは他人の円を見ない", () => {
     const adminAsMember = actor("member", { isAdmin: true });
     expect(can(adminAsMember, "cost.viewByMember", { memberId: 99 })).toBe(false);
+  });
+});
+
+describe("talent.viewGrade（現グレード）", () => {
+  const mk = (id: number, role: "admin" | "chief" | "lead" | "member"): Actor => ({
+    id,
+    name: `m${id}`,
+    role,
+    baseRole: role === "admin" ? "chief" : role,
+    isAdmin: role === "admin",
+    primaryShokuseiId: 1,
+    shokuseiIds: new Set([1]),
+    subordinateIds: new Set(),
+  });
+  it("does not let a member see another member's grade", () => {
+    expect(can(mk(1, "member"), "talent.viewGrade", { memberId: 2 })).toBe(false);
+  });
+  it("メンバーも自分のグレードは見る", () => {
+    expect(can(mk(1, "member"), "talent.viewGrade", { memberId: 1 })).toBe(true);
+  });
+  it("上長・職制長・管理者は見る", () => {
+    for (const r of ["lead", "chief", "admin"] as const) expect(can(mk(1, r), "talent.viewGrade", { memberId: 2 })).toBe(true);
+  });
+  it("未ログインは見ない", () => {
+    expect(can(null, "talent.viewGrade", { memberId: 2 })).toBe(false);
   });
 });
