@@ -165,7 +165,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 {gradeHistory.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th className="w-24 whitespace-nowrap">適用月</Th><Th className="w-20 whitespace-nowrap">グレード</Th><Th num className="w-32 whitespace-nowrap">月収</Th><Th num className="w-32 whitespace-nowrap">年収</Th><Th>メモ</Th>{access.edit ? <Th className="w-px whitespace-nowrap" /> : null}</tr>}>
+                  <Table dense head={<tr><Th className="w-24 whitespace-nowrap">適用月</Th><Th className="w-20 whitespace-nowrap">グレード</Th><Th num className="w-32 whitespace-nowrap">月収</Th><Th num className="w-32 whitespace-nowrap">年収</Th><Th className="pl-8!">メモ</Th>{access.edit ? <Th className="w-px whitespace-nowrap" /> : null}</tr>}>
                     {gradeHistory.map((g) => {
                       // そのグレードの期間の報酬。グレード I は月収・年収を明かさない（一律「-」）
                       const pay = isPayUndisclosed(g.grade) ? null : (payByGrade.get(g.effectiveOn) ?? null);
@@ -175,7 +175,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                         <Td className="whitespace-nowrap font-medium">{g.grade}</Td>
                         <Td num className="whitespace-nowrap">{pay ? formatYen(pay.monthlySalary) : "-"}</Td>
                         <Td num className="whitespace-nowrap">{pay ? formatYen(pay.annualSalary) : "-"}</Td>
-                        <Td className="text-muted">{g.note ?? ""}</Td>
+                        <Td className="pl-8! text-muted">{g.note ?? ""}</Td>
                         {access.edit ? (
                           <Td>
                             <ActionForm action={deleteGradeChange} submitLabel="消す" submitVariant="secondary" confirmMessage="このグレードの行を消します。よろしいですか？">
@@ -195,13 +195,13 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 {bonusRows.length === 0 ? (
                   <p className="text-sm text-muted">まだありません</p>
                 ) : (
-                  <Table dense head={<tr><Th className="w-24 whitespace-nowrap">期</Th><Th className="w-24 whitespace-nowrap">支給月</Th><Th num className="w-32 whitespace-nowrap">ボーナス</Th><Th>メモ</Th></tr>}>
+                  <Table dense head={<tr><Th className="w-24 whitespace-nowrap">期</Th><Th className="w-24 whitespace-nowrap">支給月</Th><Th num className="w-32 whitespace-nowrap">ボーナス</Th><Th className="pl-8!">メモ</Th></tr>}>
                     {bonusRows.map((c) => (
                       <tr key={c.id}>
                         <Td className="whitespace-nowrap">{periodLabel(bonusPeriodKey(c.effectiveOn))}</Td>
                         <Td className="tabular-nums whitespace-nowrap">{formatYearMonth(c.effectiveOn)}</Td>
                         <Td num className="whitespace-nowrap">{formatYen(c.lastBonus)}</Td>
-                        <Td className="text-muted">{c.note ?? ""}</Td>
+                        <Td className="pl-8! text-muted">{c.note ?? ""}</Td>
                       </tr>
                     ))}
                   </Table>
