@@ -472,6 +472,9 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
   width: min(640px, calc(100vw - 48px));
   max-height: calc(100vh - 96px);
 }
+.modal.modal-wide {
+  width: min(960px, calc(100vw - 48px));
+}
 .modal-head {
   display: flex;
   align-items: center;

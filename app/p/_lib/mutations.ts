@@ -14,6 +14,7 @@ import * as v from "@/lib/validate";
 import { assertActiveMembers, assertKnownKeys, blockNoteBody, idArray, optionalDate, optionalUrl } from "./api";
 import { loadProject, refOf, type ProjectWithMembers } from "./data";
 import { taskPerms, taskRequester } from "./task-perms";
+import { splitByHours } from "@/lib/pl/orders";
 
 const TASK_STATUSES = taskStatusEnum.enumValues;
 const JUDGEMENTS = judgementEnum.enumValues;
@@ -355,6 +356,8 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   const set: Partial<typeof schema.tasks.$inferInsert> = {};
   if (has("title")) set.title = v.text(src, "title", "タイトル", { max: 200 });
   if (has("assigneeMemberId")) {
+    // 担当（個人）を決めるのは、受けたオーダーなら受け手の職制長（頼む側は職制に頼み、人は選ばない）
+    if (!perms.assign) throw new v.ValidationError("担当を決められるのは受け手の職制の職制長です");
     const a = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
     if (a !== null) {
       await assertActiveMembers([a]);
@@ -432,7 +435,7 @@ async function assertMemberInShokusei(memberId: number, shokuseiId: number) {
 export async function setTaskOrder(actor: Actor, taskId: number, src: Record<string, unknown>) {
   const { task, project, parent, requester } = await taskOr404(taskId);
   if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
-  assertKnownKeys(src, new Set(["receiverShokuseiId", "assigneeMemberId", "orderAmount"]));
+  assertKnownKeys(src, new Set(["receiverShokuseiId", "orderAmount"]));
   if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は変えられません");
   const receiverShokuseiId = v.id(src, "receiverShokuseiId", "受け手の職制");
   if (receiverShokuseiId === requester) throw new v.ValidationError("受け手は依頼元と別の職制にしてください");
@@ -440,11 +443,8 @@ export async function setTaskOrder(actor: Actor, taskId: number, src: Record<str
     throw new v.ValidationError("受け手が別の職制に再依頼しているため、受け手は変えられません");
   }
   await assertActiveShokusei(receiverShokuseiId);
-  const assigneeMemberId = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
-  if (assigneeMemberId !== null) {
-    await assertActiveMembers([assigneeMemberId]);
-    await assertMemberInShokusei(assigneeMemberId, receiverShokuseiId);
-  }
+  // 頼む側は職制に頼む。担当は受け手の職制長が決める（同じ受け手のままなら今の担当を残し、受け手を変えたら外す）
+  const assigneeMemberId = receiverShokuseiId === task.receiverShokuseiId ? task.assigneeMemberId : null;
   const orderAmount = v.int(src, "orderAmount", "合意金額", { min: 0, max: 2_000_000_000 });
   await db
     .update(schema.tasks)
@@ -486,38 +486,94 @@ export async function acceptTask(actor: Actor, taskId: number, accepted: boolean
  * 再依頼：受けたオーダーの一部を別の職制に頼む（2 次受けが 3 次受けに頼む など）。
  * 親タスクの子として作り、依頼元 = 親の受け手。検収すると親の受け手の社内外注・この受け手の社内売上になる。
  */
-export async function createReorder(actor: Actor, parentTaskId: number, src: Record<string, unknown>) {
+const SPLIT_ROW_KEYS = new Set(["id", "title", "receiverShokuseiId", "estimatedHours", "kpi", "dueDate"]);
+
+function splitHours(src: Record<string, unknown>, key: string, label: string): number {
+  const h = Number(v.decimal(src, key, label, { min: 0, max: 9999, scale: 1 }));
+  if ((h * 2) % 1 !== 0) throw new v.ValidationError(`${label}は 0.5 刻みで入力してください`);
+  return h;
+}
+
+/**
+ * 分担する（上から割る）：受けたオーダー（parent）を、受けた職制の自分の分と、別の職制への再依頼に分ける。
+ * 金額は受けた額を見込み時間の比で割る（lib/pl の splitByHours。端数は受けた職制が持つ）。
+ * 検収済み・中止の再依頼は割り直さず、検収済みの額を先に引く。担当（個人）は付けない（受け手の職制長が決める）。
+ * 入力 { selfHours, rows: [{ id?, title, receiverShokuseiId, estimatedHours, kpi?, dueDate? }] }。id のある行は今の再依頼（見込みだけ変えられる）。
+ */
+export async function splitOrder(actor: Actor, parentTaskId: number, src: Record<string, unknown>) {
   const { task: parent, project, parent: grand } = await taskOr404(parentTaskId);
   if (!taskPerms(actor, refOf(project), parent, grand).reorder) forbidden();
   assertCan(actor, "project.view", refOf(project));
-  if (parent.receiverShokuseiId === null) throw new v.ValidationError("他の職制から受けたタスクだけ再依頼できます");
-  assertKnownKeys(src, new Set(["title", "receiverShokuseiId", "assigneeMemberId", "orderAmount", "dueDate"]));
-  const title = v.text(src, "title", "タイトル", { max: 200 });
-  const receiverShokuseiId = v.id(src, "receiverShokuseiId", "受け手の職制");
-  if (receiverShokuseiId === parent.receiverShokuseiId) throw new v.ValidationError("受け手は依頼元（受けた職制）と別の職制にしてください");
-  await assertActiveShokusei(receiverShokuseiId);
-  const assigneeMemberId = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
-  if (assigneeMemberId !== null) {
-    await assertActiveMembers([assigneeMemberId]);
-    await assertMemberInShokusei(assigneeMemberId, receiverShokuseiId);
-  }
-  const orderAmount = v.int(src, "orderAmount", "合意金額", { min: 0, max: 2_000_000_000 });
-  const dueDate = optionalDate(src, "dueDate", "締め切り");
-  const [row] = await db
-    .insert(schema.tasks)
-    .values({
-      projectId: parent.projectId,
-      parentTaskId: parent.id,
-      title,
+  if (parent.receiverShokuseiId === null) throw new v.ValidationError("他の職制から受けたタスクだけ分担できます");
+  if (parent.orderAmount === null) throw new v.ValidationError("受けた額が決まっていないため分担できません（依頼元に金額を入れてもらってください）");
+  if (parent.acceptedAt) throw new v.ValidationError("検収済みのオーダーは分担し直せません");
+  assertKnownKeys(src, new Set(["selfHours", "rows"]));
+  const selfHours = splitHours(src, "selfHours", "自分の職制の見込み時間");
+  if (!Array.isArray(src.rows) || src.rows.length > 30) throw new v.ValidationError("分担の行が正しくありません");
+
+  const children = await db.select().from(schema.tasks).where(eq(schema.tasks.parentTaskId, parent.id));
+  const fixed = children.filter((c) => c.acceptedAt !== null || c.status === "canceled");
+  const open = children.filter((c) => !fixed.includes(c));
+  const pool = parent.orderAmount - fixed.filter((c) => c.acceptedAt !== null).reduce((a, c) => a + (c.orderAmount ?? 0), 0);
+  if (pool < 0) throw new v.ValidationError("検収済みの再依頼が受けた額を超えています");
+
+  type Row = { id: number | null; title: string; receiverShokuseiId: number; hours: number; kpi: string | null; dueDate: string | null };
+  const rows: Row[] = [];
+  for (const raw of src.rows as unknown[]) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new v.ValidationError("分担の行が正しくありません");
+    const r = raw as Record<string, unknown>;
+    assertKnownKeys(r, SPLIT_ROW_KEYS);
+    const id = r.id === undefined || r.id === null ? null : v.id(r, "id", "再依頼");
+    const existing = id === null ? null : open.find((c) => c.id === id);
+    if (id !== null && !existing) throw new v.ValidationError("分担し直せない行があります（検収済みか、もう無い）。再読込してください");
+    const receiverShokuseiId = existing ? existing.receiverShokuseiId! : v.id(r, "receiverShokuseiId", "頼む職制");
+    if (!existing) {
+      if (receiverShokuseiId === parent.receiverShokuseiId) throw new v.ValidationError("自分の職制の分は「自分の職制の見込み」に入れてください");
+      await assertActiveShokusei(receiverShokuseiId);
+    }
+    rows.push({
+      id,
+      title: existing ? existing.title : v.text(r, "title", "頼む中身", { max: 200 }),
       receiverShokuseiId,
-      assigneeMemberId,
-      orderAmount,
-      dueDate,
-      sortOrder: parent.sortOrder,
-    })
-    .returning({ id: schema.tasks.id });
-  await db.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, parent.projectId));
-  return { ok: true, id: row.id };
+      hours: splitHours(r, "estimatedHours", "見込み時間"),
+      kpi: existing ? existing.kpi : v.optionalText(r, "kpi", "KPI", { max: 1000 }),
+      dueDate: existing ? existing.dueDate : optionalDate(r, "dueDate", "締め切り"),
+    });
+  }
+  const listed = new Set(rows.flatMap((r) => (r.id === null ? [] : [r.id])));
+  if (open.some((c) => !listed.has(c.id))) throw new v.ValidationError("今の再依頼が全部そろっていません。再読込してください");
+
+  const amounts = splitByHours(pool, [selfHours, ...rows.map((r) => r.hours)]);
+  const ids = await db.transaction(async (tx) => {
+    await tx.update(schema.tasks).set({ estimatedHours: String(selfHours), updatedAt: new Date() }).where(eq(schema.tasks.id, parent.id));
+    const out: number[] = [];
+    for (const [i, r] of rows.entries()) {
+      const orderAmount = amounts[i + 1];
+      if (r.id !== null) {
+        await tx.update(schema.tasks).set({ estimatedHours: String(r.hours), orderAmount, updatedAt: new Date() }).where(eq(schema.tasks.id, r.id));
+        out.push(r.id);
+      } else {
+        const [row] = await tx
+          .insert(schema.tasks)
+          .values({
+            projectId: parent.projectId,
+            parentTaskId: parent.id,
+            title: r.title,
+            receiverShokuseiId: r.receiverShokuseiId,
+            estimatedHours: String(r.hours),
+            kpi: r.kpi,
+            dueDate: r.dueDate ?? parent.dueDate,
+            orderAmount,
+            sortOrder: parent.sortOrder,
+          })
+          .returning({ id: schema.tasks.id });
+        out.push(row.id);
+      }
+    }
+    await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, parent.projectId));
+    return out;
+  });
+  return { ok: true, ids, selfAmount: amounts[0] };
 }
 
 // ─── 議事録 ───────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { can, type Actor, type ProjectRef } from "@/lib/authz";
-import { internalOrders, internalOrdersCommitted, internalSales, projectOrderFlow, requesterOf, tierLabel, type FlowTaskIn, type TaskIn } from "@/lib/pl";
+import { internalOrders, internalOrdersCommitted, internalSales, projectOrderFlow, requesterOf, splitByHours, tierLabel, type FlowTaskIn, type TaskIn } from "@/lib/pl";
 import { taskPerms } from "@/app/p/_lib/task-perms";
 
 const MAN = 10_000;
@@ -129,22 +129,58 @@ describe("行ごとの権限（taskPerms）", () => {
 
   it("元請け（PR の職制長）：1 段目の依頼を持ち検収する。EC の再依頼は見るだけ", () => {
     const prChief = who("chief", PR);
-    expect(taskPerms(prChief, project, order, null)).toEqual({ own: true, work: true, accept: true, reorder: false });
-    expect(taskPerms(prChief, project, reorder, order)).toEqual({ own: false, work: false, accept: false, reorder: false });
+    expect(taskPerms(prChief, project, order, null)).toEqual({ own: true, work: true, accept: true, reorder: false, assign: false });
+    expect(taskPerms(prChief, project, reorder, order)).toEqual({ own: false, work: false, accept: false, reorder: false, assign: false });
   });
 
   it("2 次受け（EC の職制長）：受けた仕事の進行と再依頼、再依頼の中身と検収を持つ", () => {
     const ecChief = who("chief", EC);
-    expect(taskPerms(ecChief, project, order, null)).toEqual({ own: false, work: true, accept: false, reorder: true });
-    expect(taskPerms(ecChief, project, reorder, order)).toEqual({ own: true, work: true, accept: true, reorder: false });
+    expect(taskPerms(ecChief, project, order, null)).toEqual({ own: false, work: true, accept: false, reorder: true, assign: true });
+    expect(taskPerms(ecChief, project, reorder, order)).toEqual({ own: true, work: true, accept: true, reorder: false, assign: false });
   });
 
   it("3 次受け（CR の上長）：再依頼の進行だけ。さらに頼み直すこともできる", () => {
     const crLead = who("lead", CR);
-    expect(taskPerms(crLead, project, reorder, order)).toEqual({ own: false, work: true, accept: false, reorder: true });
+    expect(taskPerms(crLead, project, reorder, order)).toEqual({ own: false, work: true, accept: false, reorder: true, assign: false });
   });
 
   it("中止したオーダーからは再依頼できない", () => {
     expect(taskPerms(who("chief", EC), project, { ...order, status: "canceled" }, null).reorder).toBe(false);
+  });
+});
+
+describe("分担（上から割る：受けた額を見込み時間の比で分ける）", () => {
+  it("LP 50 万を EC 10h・PR 20h・CR 5h で分ける。端数は受けた職制（EC）が持つ", () => {
+    const [ec, pr, cr] = splitByHours(500_000, [10, 20, 5]);
+    expect(pr).toBe(285_714);
+    expect(cr).toBe(71_428);
+    expect(ec + pr + cr).toBe(500_000);
+  });
+  it("見込みが全部 0 なら全額が受けた職制の分", () => {
+    expect(splitByHours(300_000, [0, 0])).toEqual([300_000, 0]);
+  });
+  it("自分の分が 0h なら、他の職制で全部を分ける", () => {
+    expect(splitByHours(100_000, [0, 1, 1])).toEqual([0, 50_000, 50_000]);
+  });
+  it("頼む側（元請け）の財布から出る額は分けても変わらない", () => {
+    const parts = splitByHours(123_457, [3, 7, 11]);
+    expect(parts.reduce((a, b) => a + b, 0)).toBe(123_457);
+  });
+  it("負の額・負の時間は受け付けない（fail-closed）", () => {
+    expect(() => splitByHours(-1, [1])).toThrow();
+    expect(() => splitByHours(100, [1, -1])).toThrow();
+  });
+});
+
+describe("担当（個人）を決めるのは受け手の職制長", () => {
+  const who = (role: Actor["role"], shokuseiId: number): Actor => ({
+    id: 60, name: "x", role, baseRole: role === "admin" ? "chief" : role, isAdmin: role === "admin",
+    primaryShokuseiId: shokuseiId, shokuseiIds: new Set([shokuseiId]), subordinateIds: new Set(),
+  });
+  it("does not let the requester or a receiving lead pick the person on a received order", () => {
+    expect(can(who("chief", EC), "task.assignReceived", { receiverShokuseiId: EC })).toBe(true);
+    expect(can(who("lead", EC), "task.assignReceived", { receiverShokuseiId: EC })).toBe(false);
+    expect(can(who("chief", PR), "task.assignReceived", { receiverShokuseiId: EC })).toBe(false);
+    expect(can(who("admin", PR), "task.assignReceived", { receiverShokuseiId: EC })).toBe(true);
   });
 });

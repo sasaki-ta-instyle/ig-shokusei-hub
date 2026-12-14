@@ -22,8 +22,10 @@ export type TaskPerms = {
   work: boolean;
   /** 検収できる。 */
   accept: boolean;
-  /** 受けたオーダーの一部を別の職制に再依頼できる。 */
+  /** 受けたオーダーの一部を別の職制に再依頼できる（分担する）。 */
   reorder: boolean;
+  /** 担当（個人）を決められる。受けたオーダーは受け手の職制長だけ、自職制のタスクは進行を持つ人。 */
+  assign: boolean;
 };
 
 const receivedBy = (actor: Actor, t: TaskForPerms) =>
@@ -43,5 +45,9 @@ export function taskPerms(actor: Actor, project: ProjectRef, task: TaskForPerms,
     work: own || received,
     accept: task.receiverShokuseiId !== null && can(actor, "task.accept", { requesterShokuseiId: taskRequester(project, parent) }),
     reorder: received && task.status !== "canceled",
+    assign:
+      task.receiverShokuseiId === null
+        ? own || received
+        : can(actor, "task.assignReceived", { receiverShokuseiId: task.receiverShokuseiId }),
   };
 }

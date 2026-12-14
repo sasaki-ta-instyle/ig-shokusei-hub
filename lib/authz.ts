@@ -101,6 +101,8 @@ export type Resources = {
    * 受けたオーダーの一部を別の職制に頼み直す（再依頼）のも、再依頼の中身・金額を持つのもこの人たち（再依頼の依頼元になる）。
    */
   "task.workReceived": { receiverShokuseiId: number; assigneeMemberId: number | null };
+  /** 受けたオーダーに、受け手の職制のメンバー（個人）を割り振る。受け手の職制長と管理者だけ（頼む側は職制に頼み、人は選ばない）。 */
+  "task.assignReceived": { receiverShokuseiId: number };
   /** タレントの基本情報（名前・職制・入社日）。対象メンバー。 */
   "talent.viewBasic": MemberRef;
   /** その人の現グレードを見る。本人と、メンバーでない人（上長・職制長・管理者）。メンバーは他の人のグレードを見ない。 */
@@ -274,6 +276,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
     ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.receiverShokuseiId)) ||
     (r.assigneeMemberId === a.id && inOwnShokusei(a, r.receiverShokuseiId)),
 
+  "task.assignReceived": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.receiverShokuseiId)),
   "task.accept": (a, r) =>
     a.role === "admin" ||
     ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.requesterShokuseiId)),

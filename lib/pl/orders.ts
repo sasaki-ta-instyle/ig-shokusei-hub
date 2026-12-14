@@ -166,3 +166,18 @@ export function projectOrderFlow(
   const order = [...parties.values()].sort((a, b) => rank(a.tier) - rank(b.tier) || a.shokuseiId - b.shokuseiId);
   return { edges, parties: order };
 }
+
+/**
+ * 受けた額を、見込み時間の比で分ける（上から割る）。parts[0] は受けた職制の自分の分で、端数と残りを持つ。
+ * 他の分は 円未満を切り捨て。見込みが全部 0 なら全額を自分の分にする。
+ * 例：50 万を EC 10h・PR 20h・CR 5h で分ける → PR 285,714 / CR 71,428 / EC 142,858。
+ */
+export function splitByHours(total: number, hours: readonly number[]): number[] {
+  if (!Number.isInteger(total) || total < 0) throw new Error(`splitByHours: total must be a non-negative integer (${total})`);
+  if (hours.length === 0) throw new Error("splitByHours: needs at least the receiver's own part");
+  if (hours.some((h) => !Number.isFinite(h) || h < 0)) throw new Error("splitByHours: hours must be non-negative");
+  const sum = hours.reduce((a, b) => a + b, 0);
+  if (sum === 0) return hours.map((_, i) => (i === 0 ? total : 0));
+  const others = hours.slice(1).map((h) => Math.floor((total * h) / sum));
+  return [total - others.reduce((a, b) => a + b, 0), ...others];
+}

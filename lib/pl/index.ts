@@ -25,6 +25,7 @@ export {
   type FlowEdge,
   type FlowParty,
   type ProjectOrderFlow,
+  splitByHours,
 } from "./orders";
 export { laborCost, logHours, remainingWeeks, recentWeeklyAverageCost, laborCommitted, type LaborCost } from "./labor";
 export { externalSpend, type ExternalSpend } from "./expenses";

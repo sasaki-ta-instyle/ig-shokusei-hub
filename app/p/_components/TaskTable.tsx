@@ -14,7 +14,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowElbowDownRight, CheckCircle, DotsSixVertical, Handshake, Plus, Trash } from "@phosphor-icons/react";
 import { Badge, Button, Modal } from "@/components/ui";
 import { cost } from "@/lib/pl/cost";
-import { tierLabel } from "@/lib/pl/orders";
+import { splitByHours, tierLabel } from "@/lib/pl/orders";
 import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
 import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
@@ -56,7 +56,7 @@ export type TaskRowData = {
   perms: TaskPerms;
 };
 
-export type TaskPerms = { own: boolean; work: boolean; accept: boolean; reorder: boolean };
+export type TaskPerms = { own: boolean; work: boolean; accept: boolean; reorder: boolean; assign: boolean };
 
 export type MemberOpt = { id: number; name: string; shokuseiIds: number[] };
 type Opt = { id: number; name: string };
@@ -186,7 +186,7 @@ export function TaskTable({
                           </div>
                         </td>
                         <td>
-                          {t.perms.work ? (
+                          {t.perms.assign ? (
                             <select
                               aria-label="担当"
                               className="select min-w-24"
@@ -391,7 +391,6 @@ export function TaskTable({
         {ordering ? (
           <OrderForm
             task={ordering}
-            members={members}
             receivers={shokusei.filter((x) => x.id !== ordering.requesterShokuseiId)}
             requesterName={shokuseiName(ordering.requesterShokuseiId)}
             orderRates={orderRates}
@@ -403,14 +402,14 @@ export function TaskTable({
         ) : null}
       </Modal>
 
-      <Modal open={reordering !== null} onClose={() => setReordering(null)} title="受けた仕事の一部を別の職制に頼む">
+      <Modal wide open={reordering !== null} onClose={() => setReordering(null)} title="受けた仕事を分担する">
         {reordering ? (
-          <ReorderForm
+          <SplitForm
             parent={reordering}
-            members={members}
+            current={childrenOf.get(reordering.id) ?? []}
             receivers={shokusei.filter((x) => x.id !== reordering.receiverShokuseiId)}
-            requesterName={shokuseiName(reordering.receiverShokuseiId)}
-            orderRates={orderRates}
+            receiverName={shokuseiName(reordering.receiverShokuseiId)}
+            shokuseiName={shokuseiName}
             onDone={(text) => {
               setReordering(null);
               setStatus({ ok: true, text });
@@ -495,14 +494,12 @@ function TextCell({
 
 function OrderForm({
   task,
-  members,
   receivers,
   requesterName,
   orderRates,
   onDone,
 }: {
   task: TaskRowData;
-  members: MemberOpt[];
   receivers: Opt[];
   requesterName: string;
   orderRates: Record<number, number>;
@@ -510,29 +507,23 @@ function OrderForm({
 }) {
   const { status, run, busy } = useSaver();
   const [receiver, setReceiver] = useState<number | null>(task.receiverShokuseiId ?? receivers[0]?.id ?? null);
-  const [assignee, setAssignee] = useState<number | null>(task.receiverShokuseiId !== null ? task.assigneeMemberId : null);
   const est = task.estimatedHours ? Number(task.estimatedHours) : null;
   const rate = receiver !== null && Object.hasOwn(orderRates, receiver) ? orderRates[receiver] : null;
   const suggestion = est !== null && rate !== null ? cost(est, rate) : null;
   const [amount, setAmount] = useState<string>(task.orderAmount !== null ? String(task.orderAmount) : suggestion !== null ? String(suggestion) : "");
-  const candidates = members.filter((m) => receiver !== null && m.shokuseiIds.includes(receiver));
 
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void run("PUT", `/api/tasks/${task.id}/order`, {
-          receiverShokuseiId: receiver,
-          assigneeMemberId: assignee,
-          orderAmount: amount,
-        }, "依頼を保存しました").then((r) => {
+        void run("PUT", `/api/tasks/${task.id}/order`, { receiverShokuseiId: receiver, orderAmount: amount }, "依頼を保存しました").then((r) => {
           if (r.ok) onDone("依頼を保存しました");
         });
       }}
     >
       <p className="text-sm">
-        「{task.title}」を他の職制に頼みます。依頼元は{requesterName}です。検収すると合意金額が受け手の社内売上・{requesterName}の社内外注になります。
+        「{task.title}」を他の職制に頼みます。依頼元は{requesterName}です。金額はこの仕事の予算で、受け手が別の職制と分担するときは、この額を見込み時間の比で分けます。検収すると合意金額が受け手の社内売上・{requesterName}の社内外注になります。
       </p>
       <label>
         <span className="field-label">受け手の職制</span>
@@ -542,9 +533,8 @@ function OrderForm({
           onChange={(e) => {
             const r = e.target.value ? Number(e.target.value) : null;
             setReceiver(r);
-            setAssignee(null);
             const rt = r !== null && Object.hasOwn(orderRates, r) ? orderRates[r] : null;
-            if (est !== null && rt !== null) setAmount(String(cost(est, rt)));
+            if (task.orderAmount === null && est !== null && rt !== null) setAmount(String(cost(est, rt)));
           }}
         >
           {receivers.map((r) => (
@@ -553,26 +543,15 @@ function OrderForm({
             </option>
           ))}
         </select>
+        <span className="mt-1 block text-xs text-muted">担当（個人）は受け手の職制長が決めます</span>
       </label>
       <label>
-        <span className="field-label">担当（受け手職制のメンバー）</span>
-        <select className="select" value={assignee ?? ""} onChange={(e) => setAssignee(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">未定（受け手が決める）</option>
-          {candidates.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        {candidates.length === 0 ? <span className="text-xs text-muted">この職制に所属するメンバーがいません</span> : null}
-      </label>
-      <label>
-        <span className="field-label">合意金額（円）</span>
+        <span className="field-label">予算（合意金額・円）</span>
         <input className="input" type="number" min={0} step={1} required value={amount} onChange={(e) => setAmount(e.target.value)} />
         <span className="mt-1 block text-xs text-muted">
           {suggestion !== null && rate !== null
-            ? `提案：見込み ${formatHours(est!)} × 単価 ${formatNumber(rate)} 円 = ${formatYen(suggestion)}`
-            : "見込み時間を入れると、受け手の単価から金額を提案します"}
+            ? `目安：見込み ${formatHours(est!)} × 単価 ${formatNumber(rate)} 円 = ${formatYen(suggestion)}`
+            : "見込み時間を入れると、受け手の単価から目安を出します"}
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
@@ -664,8 +643,8 @@ function OrderCell({
           </>
         )}
         {t.perms.reorder ? (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onReorder} title="受けた仕事の一部を別の職制に頼む">
-            <Plus size={16} /> 再依頼
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onReorder} title="受けた仕事を自分の職制と別の職制で分ける">
+            <Plus size={16} /> 分担する
           </button>
         ) : null}
       </span>
@@ -673,35 +652,55 @@ function OrderCell({
   );
 }
 
-/** 再依頼：受けたオーダー（parent）の一部を、受け手がさらに別の職制に頼む。 */
-function ReorderForm({
+type SplitLine = { key: string; id: number | null; title: string; receiverShokuseiId: number | null; hours: string; kpi: string; locked: boolean; amount: number | null };
+
+let splitSeq = 0;
+
+/**
+ * 分担する（上から割る）：受けたオーダーを、自分の職制の分と別の職制への再依頼に分ける。
+ * 金額は受けた額を見込み時間の比で割る（端数は自分の職制）。検収済み・中止の再依頼は割り直さない。保存時はサーバが同じ式で計算し直す。
+ */
+function SplitForm({
   parent,
-  members,
+  current,
   receivers,
-  requesterName,
-  orderRates,
+  receiverName,
+  shokuseiName,
   onDone,
 }: {
   parent: TaskRowData;
-  members: MemberOpt[];
+  current: TaskRowData[];
   receivers: Opt[];
-  requesterName: string;
-  orderRates: Record<number, number>;
+  receiverName: string;
+  shokuseiName: (id: number | null) => string;
   onDone: (message: string) => void;
 }) {
   const { status, run, busy } = useSaver();
-  const [title, setTitle] = useState("");
-  const [receiver, setReceiver] = useState<number | null>(receivers[0]?.id ?? null);
-  const [assignee, setAssignee] = useState<number | null>(null);
-  const [hours, setHours] = useState("");
-  const [amount, setAmount] = useState("");
-  const [dueDate, setDueDate] = useState(parent.dueDate ?? "");
-  const rate = receiver !== null && Object.hasOwn(orderRates, receiver) ? orderRates[receiver] : null;
-  const est = hours !== "" && Number.isFinite(Number(hours)) ? Number(hours) : null;
-  const suggestion = est !== null && rate !== null ? cost(est, rate) : null;
-  const candidates = members.filter((m) => receiver !== null && m.shokuseiIds.includes(receiver));
-  const left = parent.orderAmount !== null && amount !== "" ? parent.orderAmount - Number(amount) : null;
+  const [selfHours, setSelfHours] = useState(parent.estimatedHours ? String(Number(parent.estimatedHours)) : "");
+  const [lines, setLines] = useState<SplitLine[]>(() =>
+    current.map((c) => ({
+      key: `c${c.id}`,
+      id: c.id,
+      title: c.title,
+      receiverShokuseiId: c.receiverShokuseiId,
+      hours: c.estimatedHours ? String(Number(c.estimatedHours)) : "",
+      kpi: c.kpi ?? "",
+      locked: c.acceptedAt !== null || c.status === "canceled",
+      amount: c.orderAmount,
+    })),
+  );
+  const blank = (): SplitLine => ({ key: `n${++splitSeq}`, id: null, title: "", receiverShokuseiId: receivers[0]?.id ?? null, hours: "", kpi: "", locked: false, amount: null });
+  const num = (x: string) => (x !== "" && Number.isFinite(Number(x)) && Number(x) >= 0 ? Number(x) : 0);
+  const open = lines.filter((l) => !l.locked);
+  const acceptedTotal = lines.filter((l) => l.locked && current.find((c) => c.id === l.id)?.acceptedAt).reduce((a, l) => a + (l.amount ?? 0), 0);
+  const pool = parent.orderAmount !== null ? parent.orderAmount - acceptedTotal : null;
+  const split = pool !== null && pool >= 0 ? splitByHours(pool, [num(selfHours), ...open.map((l) => num(l.hours))]) : null;
+  const amountOf = (l: SplitLine) => (l.locked ? l.amount : split ? split[1 + open.indexOf(l)] : null);
+  const update = (key: string, patch: Partial<SplitLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
+  if (parent.orderAmount === null) {
+    return <p className="text-sm">受けた額がまだ決まっていません。依頼元（頼んだ職制）に金額を入れてもらってから分担してください。</p>;
+  }
   return (
     <form
       className="flex flex-col gap-4"
@@ -710,84 +709,106 @@ function ReorderForm({
         void run(
           "POST",
           `/api/tasks/${parent.id}/reorders`,
-          { title, receiverShokuseiId: receiver, assigneeMemberId: assignee, orderAmount: amount, dueDate: dueDate || null },
-          "再依頼しました",
+          {
+            selfHours: selfHours || "0",
+            rows: open.map((l) =>
+              l.id !== null
+                ? { id: l.id, estimatedHours: l.hours || "0" }
+                : { title: l.title, receiverShokuseiId: l.receiverShokuseiId, estimatedHours: l.hours || "0", kpi: l.kpi || null },
+            ),
+          },
+          "分担を保存しました",
         ).then((r) => {
-          if (r.ok) onDone("再依頼しました");
+          if (r.ok) onDone("分担を保存しました");
         });
       }}
     >
       <p className="text-sm">
-        {requesterName}が受けた「{parent.title}」（{parent.orderAmount !== null ? formatYen(parent.orderAmount) : "金額未定"}）の一部を、別の職制に頼みます。
-        依頼元は{requesterName}です。検収すると合意金額が受け手の社内売上・{requesterName}の社内外注になります。
+        {receiverName}が受けた「{parent.title}」（{formatYen(parent.orderAmount)}）を、{receiverName}の分と別の職制への依頼に分けます。
+        金額は見込み時間の比で自動で割ります（端数は{receiverName}の分）。担当（個人）は、それぞれの職制の職制長が決めます。
       </p>
-      <label>
-        <span className="field-label">頼む中身（タスク名）</span>
-        <input className="input" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例：アートディレクション" />
-      </label>
-      <label>
-        <span className="field-label">受け手の職制</span>
-        <select
-          className="select"
-          value={receiver ?? ""}
-          onChange={(e) => {
-            setReceiver(e.target.value ? Number(e.target.value) : null);
-            setAssignee(null);
-          }}
-        >
-          {receivers.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
+      <table className="table table-dense">
+        <thead>
+          <tr>
+            <th>頼む中身</th>
+            <th>職制</th>
+            <th>KPI</th>
+            <th className="num">見込み時間</th>
+            <th className="num">金額</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="font-medium">{receiverName}の分（{parent.title}）</td>
+            <td>{receiverName}</td>
+            <td className="text-muted">{parent.kpi ?? ""}</td>
+            <td className="num">
+              <input aria-label={`${receiverName}の見込み時間`} className="input w-20 text-right" type="number" min={0} step={0.5} value={selfHours} onChange={(e) => setSelfHours(e.target.value)} />
+            </td>
+            <td className="num">{split ? formatYen(split[0]) : "—"}</td>
+            <td />
+          </tr>
+          {lines.map((l) => (
+            <tr key={l.key}>
+              <td>
+                {l.id === null ? (
+                  <input aria-label="頼む中身" className="input" required maxLength={200} value={l.title} placeholder="例：デザイン" onChange={(e) => update(l.key, { title: e.target.value })} />
+                ) : (
+                  l.title
+                )}
+              </td>
+              <td>
+                {l.id === null ? (
+                  <select aria-label="頼む職制" className="select" value={l.receiverShokuseiId ?? ""} onChange={(e) => update(l.key, { receiverShokuseiId: e.target.value ? Number(e.target.value) : null })}>
+                    {receivers.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  shokuseiName(l.receiverShokuseiId)
+                )}
+              </td>
+              <td>
+                {l.id === null ? (
+                  <input aria-label="KPI" className="input" maxLength={1000} value={l.kpi} placeholder="例：2 案・期待どおり以上" onChange={(e) => update(l.key, { kpi: e.target.value })} />
+                ) : (
+                  <span className="text-muted">{l.kpi}</span>
+                )}
+              </td>
+              <td className="num">
+                {l.locked ? (
+                  l.hours ? formatHours(Number(l.hours)) : "—"
+                ) : (
+                  <input aria-label="見込み時間" className="input w-20 text-right" type="number" min={0} step={0.5} value={l.hours} onChange={(e) => update(l.key, { hours: e.target.value })} />
+                )}
+              </td>
+              <td className="num">
+                {amountOf(l) !== null ? formatYen(amountOf(l)!) : "—"}
+                {l.locked ? <div className="text-xs text-muted">{current.find((c) => c.id === l.id)?.acceptedAt ? "検収済み" : "中止"}</div> : null}
+              </td>
+              <td>
+                {l.id === null ? (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                    外す
+                  </button>
+                ) : null}
+              </td>
+            </tr>
           ))}
-        </select>
-      </label>
-      <label>
-        <span className="field-label">担当（受け手職制のメンバー）</span>
-        <select className="select" value={assignee ?? ""} onChange={(e) => setAssignee(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">未定（受け手が決める）</option>
-          {candidates.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="flex flex-wrap gap-3">
-        <label className="w-32">
-          <span className="field-label">見込み時間</span>
-          <input className="input text-right" type="number" min={0} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} />
-        </label>
-        <label className="w-44">
-          <span className="field-label">合意金額（円）</span>
-          <input className="input text-right" type="number" min={0} step={1} required value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <label className="w-40">
-          <span className="field-label">締め切り</span>
-          <input className="input" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-        </label>
-      </div>
-      <div className="flex flex-col gap-1 text-xs text-muted">
-        {suggestion !== null && rate !== null ? (
-          <span className="inline-flex items-center gap-2">
-            提案：{formatHours(est!)} × 単価 {formatNumber(rate)} 円 = {formatYen(suggestion)}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAmount(String(suggestion))}>
-              使う
-            </button>
-          </span>
-        ) : (
-          <span>見込み時間を入れると、受け手の単価から金額を提案します</span>
-        )}
-        {left !== null ? (
-          <span className={left < 0 ? "text-error" : ""}>
-            {requesterName}の手元に残る分（受けた額 − この再依頼）：{formatYen(left)}
-            {left < 0 ? "（受けた額を超えています）" : ""}
-          </span>
-        ) : null}
+        </tbody>
+      </table>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLines((ls) => [...ls, blank()])}>
+          <Plus size={16} /> 別の職制に頼む行を足す
+        </button>
+        {pool !== null && pool < 0 ? <span className="text-xs text-error">検収済みの依頼が受けた額を超えています</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn btn-primary" disabled={busy || receiver === null || !title.trim()}>
-          頼む
+        <button type="submit" className="btn btn-primary" disabled={busy || split === null || open.some((l) => l.id === null && (!l.title.trim() || l.receiverShokuseiId === null))}>
+          分担を保存する
         </button>
         <SaverMessage status={status} />
       </div>
