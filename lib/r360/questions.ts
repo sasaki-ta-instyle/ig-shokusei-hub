@@ -2,7 +2,7 @@
  * 360度評価の設問（111 問・8 区分・はい = 1 点）。中身は lib/r360/questions.data.ts（`pnpm questions` = scripts/build-questions.mjs が
  * 正本 ig-360-questions/360度_設問111_v2.md から生成。手で直さない）。点数の計算は lib/r360/score.ts。ここは型と引き方だけ。
  */
-import { FREE_TEXT_PROMPTS, QUESTIONS, SECTIONS } from "./questions.data";
+import { QUESTIONS, SECTIONS } from "./questions.data";
 
 export type Section = {
   /** 1〜8。 */
@@ -35,7 +35,7 @@ export type Question = {
   book: string;
 };
 
-export { FREE_TEXT_PROMPTS, QUESTIONS, SECTIONS };
+export { QUESTIONS, SECTIONS };
 
 export const QUESTION_COUNT = 111;
 /** 満点。 */

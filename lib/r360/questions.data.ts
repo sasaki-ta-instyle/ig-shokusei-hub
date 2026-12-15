@@ -1,5 +1,5 @@
 // このファイルは scripts/build-questions.mjs が生成する。手で直さない。
-// 正本: ig-360-questions/360度_設問111_v2.md（8 区分・111 問・はい = 1 点 / いいえ = 0 点、自由記述 2 問）
+// 正本: ig-360-questions/360度_設問111_v2.md（8 区分・111 問・はい = 1 点 / いいえ = 0 点。自由記述の章は読まない）
 import type { Question, Section } from "./questions";
 
 export const SECTIONS: readonly Section[] = [
@@ -1181,5 +1181,3 @@ export const QUESTIONS: readonly Question[] = [
     "book": "信頼の原則――最高の組織をつくる10のルール"
   }
 ];
-
-export const FREE_TEXT_PROMPTS: readonly [string, string] = ["この人が「もっとこうすれば伸びる」と思うこと","この人の「一番いいところ」"];

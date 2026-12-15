@@ -24,7 +24,7 @@ export default async function R360Page() {
     <PageHeader
       eyebrow="360"
       title="360評価"
-      description="三人組の相手と自分について、111 問に はい／いいえ で答えます。押すたびに保存され、111 問そろうと提出できます。結果は本人と上長ラインに出し、誰がどう答えたかは出しません。"
+      description="三人組の相手と自分について、111 問に はい／いいえ で答えます。押すたびに保存され、111 問そろうと提出できます。結果は点数だけで、期を締めた後に本人・上長・職制長・管理者が見ます。誰がどう答えたかは出しません。回答中は本人だけが自分の自己評価の点を見られます。"
     />
   );
 
@@ -41,7 +41,7 @@ export default async function R360Page() {
     );
   }
 
-  const [cycle, withResults] = await Promise.all([getOpenCycle(), cyclesWithResultsFor(actor.id)]);
+  const [cycle, withResults] = await Promise.all([getOpenCycle(), cyclesWithResultsFor(actor.id, { includeOpen: true })]);
   const rows = cycle ? await myAssignments(cycle.id, actor.id) : [];
   const done = rows.filter((r) => r.submittedAt !== null).length;
   const latestResult = withResults[0] ?? null;

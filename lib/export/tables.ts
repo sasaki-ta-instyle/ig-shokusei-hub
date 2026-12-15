@@ -17,7 +17,6 @@ export const EXCLUDED_TABLES: readonly string[] = [
   "r360_cycle_people",
   "r360_assignments",
   "r360_answers",
-  "r360_comments",
 ];
 
 /** 書き出さない列（表名 → 列名。パスワードのハッシュ・各種トークン）。 */

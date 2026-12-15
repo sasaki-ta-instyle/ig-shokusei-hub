@@ -132,7 +132,7 @@ async function writeReviewMetric(tx: Tx, cycle: R360Cycle, metricId: number, act
     .orderBy(asc(schema.r360Assignments.rateeId));
   let written = 0;
   for (const { rateeId } of ratees) {
-    const { summary } = await loadResults(cycle.id, rateeId, null, tx);
+    const { summary } = await loadResults(cycle.id, rateeId, tx);
     if (summary.peerAverage === null || summary.peerCount === 0) continue;
     const value = String(round1(summary.peerAverage));
     const note = `360度評価 ${cycle.name}：他者 ${summary.peerCount} 人の平均`;
@@ -203,15 +203,6 @@ export async function assignmentAnswers(id: number): Promise<{ questionNo: numbe
     .orderBy(asc(schema.r360Answers.questionNo));
 }
 
-export async function assignmentComments(id: number): Promise<{ free1: string; free2: string }> {
-  const [c] = await db
-    .select({ free1: schema.r360Comments.free1, free2: schema.r360Comments.free2 })
-    .from(schema.r360Comments)
-    .where(eq(schema.r360Comments.assignmentId, id))
-    .limit(1);
-  return c ?? { free1: "", free2: "" };
-}
-
 /**
  * 書いてよい割り当て（評価者が本人・未提出・期が回答中）の条件。
  * 割り当ての行を FOR UPDATE、期の行を FOR SHARE で押さえる：提出（割り当ての行を更新）・締め（期の行を FOR UPDATE）と
@@ -229,15 +220,6 @@ export async function saveAnswer(id: number, raterId: number, questionNo: number
     insert into ${schema.r360Answers} (assignment_id, question_no, value)
     select ${id}, ${questionNo}, ${value} where ${writable(id, raterId)}
     on conflict (assignment_id, question_no) do update set value = excluded.value, updated_at = now()
-  `);
-  return (res.rowCount ?? 0) > 0;
-}
-
-export async function saveComments(id: number, raterId: number, free1: string, free2: string): Promise<boolean> {
-  const res = await db.execute(sql`
-    insert into ${schema.r360Comments} (assignment_id, free1, free2)
-    select ${id}, ${free1}, ${free2} where ${writable(id, raterId)}
-    on conflict (assignment_id) do update set free1 = excluded.free1, free2 = excluded.free2, updated_at = now()
   `);
   return (res.rowCount ?? 0) > 0;
 }
@@ -265,40 +247,27 @@ export async function submitAssignment(id: number, raterId: number): Promise<{ o
 
 // ─── 結果 ───────────────────────────────────────────────────────────
 
-/**
- * 結果を見ている人。seesOpenCycle = 回答中の期の途中経過を見てよいか（期を運用する管理者だけ）。
- * それ以外の人には回答中の期の他者評価を出さない：提出のたびに数字が変わるのを見比べると、直前に出した人の答えが分かるため。
- */
-export type R360Viewer = { id: number; seesOpenCycle: boolean };
-
 export type R360Results = {
+  /** 点数（合計と区分ごと）だけ。設問ごとの内訳は持たない。 */
   summary: ResultSummary;
-  /** 回答中の期のため他者評価（平均・内訳・自由記述）を伏せているか。伏せているとき summary の他者分は空。 */
+  /** 回答中の期のため他者評価を伏せているか（締めるまで誰にも出さない）。伏せているとき summary の他者分は空。 */
   peerWithheld: boolean;
   selfSubmitted: boolean;
   /** 他者の割り当ての数（提出済み・未提出を含む）。 */
   peerAssigned: number;
-  /** 自由記述。書いた人は出さない（他者の分は文の順に並べ替える）。 */
-  selfComments: { free1: string; free2: string } | null;
-  peerComments: { free1: string[]; free2: string[] };
 };
 
 /**
- * ある人の結果（その期）。集計に使うのは提出済みの割り当てだけ。呼ぶ前に canViewR360 を確かめる。
- * viewer = null は人に見せない計算（review_360 への反映）だけで使う。人に見せるときは必ず viewer を渡す
- * （回答中の期の他者評価を伏せる・見ている人自身の回答を引いて内訳を伏せるかを決める）。
+ * ある人の結果（その期）。集計に使うのは提出済みの割り当てだけ。呼ぶ前に canViewR360（と、回答中の期なら本人か）を確かめる。
+ * 他者評価は期を締めた後だけ数える：回答中に出すと、提出のたびに変わる数字の差から直前に出した人の点が分かるため。
+ * 締めの中（同じトランザクションで status を closed にした後）でも呼ぶので、期の状態は q から読む。
  */
-export async function loadResults(cycleId: number, rateeId: number, viewer: R360Viewer | null, q: Q = db): Promise<R360Results> {
+export async function loadResults(cycleId: number, rateeId: number, q: Q = db): Promise<R360Results> {
   const [cycle] = await q.select({ status: schema.r360Cycles.status }).from(schema.r360Cycles).where(eq(schema.r360Cycles.id, cycleId)).limit(1);
   if (!cycle) throw new R360Error("期が見つかりません");
-  const peerWithheld = viewer !== null && cycle.status !== "closed" && !viewer.seesOpenCycle;
+  const peerWithheld = cycle.status !== "closed";
   const list = await q
-    .select({
-      id: schema.r360Assignments.id,
-      kind: schema.r360Assignments.kind,
-      raterId: schema.r360Assignments.raterId,
-      submittedAt: schema.r360Assignments.submittedAt,
-    })
+    .select({ id: schema.r360Assignments.id, kind: schema.r360Assignments.kind, submittedAt: schema.r360Assignments.submittedAt })
     .from(schema.r360Assignments)
     .where(and(eq(schema.r360Assignments.cycleId, cycleId), eq(schema.r360Assignments.rateeId, rateeId)));
   const submitted = list.filter((a) => a.submittedAt !== null && !(peerWithheld && a.kind === "peer"));
@@ -309,7 +278,6 @@ export async function loadResults(cycleId: number, rateeId: number, viewer: R360
         .from(schema.r360Answers)
         .where(inArray(schema.r360Answers.assignmentId, ids))
     : [];
-  const commentRows = ids.length ? await q.select().from(schema.r360Comments).where(inArray(schema.r360Comments.assignmentId, ids)) : [];
   const byAssignment = new Map<number, { questionNo: number; value: number }[]>();
   for (const r of answerRows) {
     const arr = byAssignment.get(r.assignmentId) ?? [];
@@ -317,33 +285,18 @@ export async function loadResults(cycleId: number, rateeId: number, viewer: R360
     byAssignment.set(r.assignmentId, arr);
   }
   const selfA = submitted.find((a) => a.kind === "self") ?? null;
-  const peerA = submitted.filter((a) => a.kind === "peer");
   const summary = summarize({
     self: selfA ? toSheet(byAssignment.get(selfA.id) ?? []) : null,
-    peers: peerA.map((a) => toSheet(byAssignment.get(a.id) ?? [])),
-    knownPeers: viewer ? peerA.filter((a) => a.raterId === viewer.id).length : 0,
+    peers: submitted.filter((a) => a.kind === "peer").map((a) => toSheet(byAssignment.get(a.id) ?? [])),
   });
-  const commentOf = new Map(commentRows.map((c) => [c.assignmentId, c]));
-  // 内訳を伏せるとき（誰か分からない他者が 2 人未満）は他者の自由記述も出さない：文面から書いた人が分かるため
-  const peerIds = new Set(summary.peerDetailHidden ? [] : peerA.map((a) => a.id));
-  const peerComments = commentRows.filter((c) => peerIds.has(c.assignmentId));
-  const nonEmptySorted = (xs: string[]) => xs.map((s) => s.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b, "ja"));
-  const selfC = selfA ? commentOf.get(selfA.id) : undefined;
-  return {
-    summary,
-    peerWithheld,
-    selfSubmitted: selfA !== null,
-    peerAssigned: list.filter((a) => a.kind === "peer").length,
-    selfComments: selfC ? { free1: selfC.free1.trim(), free2: selfC.free2.trim() } : null,
-    peerComments: {
-      free1: nonEmptySorted(peerComments.map((c) => c.free1)),
-      free2: nonEmptySorted(peerComments.map((c) => c.free2)),
-    },
-  };
+  return { summary, peerWithheld, selfSubmitted: selfA !== null, peerAssigned: list.filter((a) => a.kind === "peer").length };
 }
 
-/** その人の結果がある期（下書き以外で、その人についての提出が 1 件以上）。新しい順。 */
-export async function cyclesWithResultsFor(memberId: number): Promise<R360Cycle[]> {
+/**
+ * その人の結果がある期（下書き以外で、その人についての提出が 1 件以上）。新しい順。
+ * includeOpen = false は締めた期だけ（本人以外は回答中の期の結果を見られない）。
+ */
+export async function cyclesWithResultsFor(memberId: number, opts: { includeOpen: boolean }): Promise<R360Cycle[]> {
   return db
     .selectDistinct({
       id: schema.r360Cycles.id,
@@ -358,7 +311,7 @@ export async function cyclesWithResultsFor(memberId: number): Promise<R360Cycle[
     .innerJoin(schema.r360Assignments, eq(schema.r360Assignments.cycleId, schema.r360Cycles.id))
     .where(
       and(
-        ne(schema.r360Cycles.status, "draft"),
+        opts.includeOpen ? ne(schema.r360Cycles.status, "draft") : eq(schema.r360Cycles.status, "closed"),
         eq(schema.r360Assignments.rateeId, memberId),
         isNotNull(schema.r360Assignments.submittedAt),
       ),
@@ -424,9 +377,9 @@ export async function cycleProgress(cycleId: number): Promise<ProgressRow[]> {
     .filter((r) => r.toRate > 0 || r.peerAssigned > 0);
 }
 
-/** 人のページの「360評価」：結果がある一番新しい期とその結果。無ければ null。呼ぶ前に canViewR360 を確かめる。 */
-export async function latestResultFor(memberId: number, viewer: R360Viewer): Promise<{ cycle: R360Cycle; results: R360Results } | null> {
-  const [cycle] = await cyclesWithResultsFor(memberId);
+/** 人のページの「360評価」：結果がある一番新しい期とその結果。無ければ null。呼ぶ前に canViewR360 を確かめる。includeOpen は本人のときだけ true。 */
+export async function latestResultFor(memberId: number, opts: { includeOpen: boolean }): Promise<{ cycle: R360Cycle; results: R360Results } | null> {
+  const [cycle] = await cyclesWithResultsFor(memberId, opts);
   if (!cycle) return null;
-  return { cycle, results: await loadResults(cycle.id, memberId, viewer) };
+  return { cycle, results: await loadResults(cycle.id, memberId) };
 }

@@ -8,7 +8,7 @@ import { LockSimple } from "@phosphor-icons/react/dist/ssr";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { requireActorPage } from "@/lib/session";
 import { canAnswerR360, showR360Nav } from "@/lib/talent/access";
-import { assignmentAnswers, assignmentComments, getAssignment } from "@/lib/r360/data";
+import { assignmentAnswers, getAssignment } from "@/lib/r360/data";
 import { AnswerClient } from "./AnswerClient";
 
 export const metadata: Metadata = { title: "360評価の回答 | 職制ハブ" };
@@ -34,7 +34,7 @@ export default async function R360AnswerPage({ params }: { params: Promise<{ ass
   const a = await getAssignment(Number(raw));
   if (!a) notFound();
   if (!canAnswerR360(actor, a.raterId)) forbidden();
-  const [rows, comments] = await Promise.all([assignmentAnswers(a.id), assignmentComments(a.id)]);
+  const rows = await assignmentAnswers(a.id);
   const initial: Record<number, 0 | 1> = {};
   for (const r of rows) initial[r.questionNo] = r.value === 1 ? 1 : 0;
   return (
@@ -46,7 +46,6 @@ export default async function R360AnswerPage({ params }: { params: Promise<{ ass
       readOnly={a.submittedAt !== null || a.cycleStatus !== "open"}
       submitted={a.submittedAt !== null}
       initialAnswers={initial}
-      initialComments={comments}
     />
   );
 }

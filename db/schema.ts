@@ -761,7 +761,7 @@ export const leadNotes = pgTable(
 );
 
 // ─── 360度評価（三人組） ──────────────────────────────────────────────
-// r360_cycles（期）→ r360_cycle_people（開いた時点の三人組の写し）→ r360_assignments（誰が誰を評価するか）→ r360_answers / r360_comments
+// r360_cycles（期）→ r360_cycle_people（開いた時点の三人組の写し）→ r360_assignments（誰が誰を評価するか）→ r360_answers（自由記述は持たない。全社向けの 360 で書く）
 // 割り当ての決め方は lib/r360/plan.ts、読み書きは lib/r360/data.ts、権限は lib/authz の r360.*。
 
 export const r360CycleStatusEnum = pgEnum("r360_cycle_status", ["draft", "open", "closed"]);
@@ -856,13 +856,3 @@ export const r360Answers = pgTable(
     check("r360_answers_value_01", sql`${t.value} in (0, 1)`),
   ],
 );
-
-/** 自由記述 2 問（「もっとこうすれば伸びる」「一番いいところ」）。結果には書いた人を出さない。 */
-export const r360Comments = pgTable("r360_comments", {
-  assignmentId: integer("assignment_id")
-    .primaryKey()
-    .references(() => r360Assignments.id, { onDelete: "cascade" }),
-  free1: text("free1").notNull().default(""),
-  free2: text("free2").notNull().default(""),
-  updatedAt: updatedAt(),
-});

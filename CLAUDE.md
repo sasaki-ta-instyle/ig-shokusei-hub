@@ -116,10 +116,10 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 
 | 場所 | 中身 |
 |---|---|
-| `lib/r360/questions.ts` `lib/r360/questions.data.ts` | 設問 111 問・8 区分・自由記述 2 問。`questions.data.ts` は `pnpm questions`（`scripts/build-questions.mjs`）が `ig-360-questions/360度_設問111_v2.md` から作る生成物（手で直さない） |
-| `lib/r360/score.ts` `lib/r360/plan.ts` | 点数・集計（純関数）と割り当て（三人組は `lib/talent/trio.ts` をそのまま使う）。テストは `tests/r360.test.ts` |
-| `lib/r360/data.ts` | DB の読み書き。期を開く（在籍メンバーの写し＋割り当て）・締める（`R360_AUDIENCE=all` のとき同じトランザクションで `review_360` に他者評価の平均を書く）・回答の保存（SQL の条件で評価者本人・未提出・回答中だけ。行を押さえて提出・締めと競らない）・結果（見ている人を渡す：回答中の期は管理者以外に他者評価を出さない、自分の回答を引いて 2 人未満なら内訳と自由記述を伏せる） |
-| テーブル `r360_cycles` `r360_cycle_people` `r360_assignments` `r360_answers` `r360_comments` | 期 / 開いた時点のメンバーの写し / 割り当て（self・peer）/ 回答（0・1）/ 自由記述。CSV の書き出し（`lib/export/tables.ts`）には入れない |
+| `lib/r360/questions.ts` `lib/r360/questions.data.ts` | 設問 111 問・8 区分（自由記述は無い。全社向けの 360 で書く）。`questions.data.ts` は `pnpm questions`（`scripts/build-questions.mjs`）が `ig-360-questions/360度_設問111_v2.md` から作る生成物（手で直さない） |
+| `lib/r360/score.ts` `lib/r360/plan.ts` | 点数（合計と区分ごとだけ。設問ごとの内訳は出さない）の集計（純関数）と割り当て（三人組は `lib/talent/trio.ts` をそのまま使う）。テストは `tests/r360.test.ts` |
+| `lib/r360/data.ts` | DB の読み書き。期を開く（在籍メンバーの写し＋割り当て）・締める（`R360_AUDIENCE=all` のとき同じトランザクションで `review_360` に他者評価の平均を書く）・回答の保存（SQL の条件で評価者本人・未提出・回答中だけ。行を押さえて提出・締めと競らない）・結果（他者評価は締めた期だけ数える。回答中の期の結果は本人だけが開ける） |
+| テーブル `r360_cycles` `r360_cycle_people` `r360_assignments` `r360_answers` | 期 / 開いた時点のメンバーの写し / 割り当て（self・peer）/ 回答（0・1）。CSV の書き出し（`lib/export/tables.ts`）には入れない |
 | `app/360/` | `/360`（自分の割り当て）・`/360/answer/[assignmentId]`・`/360/results/[cycleId]/[memberId]`。人のページのブロックは `app/[handle]/_components/R360Block.tsx` |
 | `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360評価（期を作る・開く・締める・再計算して反映・進み具合） |
 

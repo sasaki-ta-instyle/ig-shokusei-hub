@@ -7,8 +7,8 @@ import { can, type Actor, type MemberRef } from "@/lib/authz";
 import { parseR360Audience, r360OpenTo } from "@/lib/r360/audience";
 import { computeR360Admin, computeR360Answer, computeR360View, computeTalentAccess } from "@/lib/talent/access-rules";
 import { peersOf, planAssignments, R360_PERIOD_KEY } from "@/lib/r360/plan";
-import { FREE_TEXT_PROMPTS, MAX_SCORE, QUESTIONS, QUESTION_COUNT, SECTIONS, sectionOf } from "@/lib/r360/questions";
-import { MIN_PEERS_FOR_DETAIL, round1, sectionTotals, sheetTotal, summarize, toSheet, type Sheet } from "@/lib/r360/score";
+import { MAX_SCORE, QUESTIONS, QUESTION_COUNT, SECTIONS, sectionOf } from "@/lib/r360/questions";
+import { round1, sectionTotals, sheetTotal, summarize, toSheet, type Sheet } from "@/lib/r360/score";
 import { trioGroupsOf } from "@/lib/talent/trio";
 
 // ─── 設問 ─────────────────────────────────────────────────────────────
@@ -40,9 +40,6 @@ describe("r360: 設問データ（v2 md から生成）", () => {
     expect(QUESTIONS[35]).toMatchObject({ no: 36, question: "目的を理解している" });
     expect(QUESTIONS[110].question).toBe("組織にとって何が最善かで考えている");
     expect(SECTIONS.map((s) => s.roman)).toEqual(["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]);
-  });
-  it("自由記述は 2 問", () => {
-    expect(FREE_TEXT_PROMPTS).toEqual(["この人が「もっとこうすれば伸びる」と思うこと", "この人の「一番いいところ」"]);
   });
 });
 
@@ -87,36 +84,13 @@ describe("r360: 点数", () => {
     expect(r.peerAverage).toBe(22.5);
     expect(r.peerCount).toBe(2);
     expect(r.sections[0]).toEqual({ no: 1, max: 15, self: 15, peerAverage: 10 });
-    expect(r.perQuestion[14]).toEqual({ no: 15, self: 1, peerYes: 2 });
+    // 点数（合計と区分）だけを持ち、設問ごとの内訳は持たない
+    expect(Object.keys(r).sort()).toEqual(["peerAverage", "peerCount", "sections", "selfScore"]);
   });
-  it("気づきにくいところ＝本人はい・他者の過半数いいえ（同数は入れない）", () => {
-    const peers = [yesOn([2, 3]), yesOn([3]), yesOn([3, 4]), yesOn([4])];
-    expect(summarize({ self: yesOn([1, 2, 3, 4]), peers }).blindSpots).toEqual([1, 2]);
-  });
-  it(`他者が ${MIN_PEERS_FOR_DETAIL} 人未満なら設問ごとの内訳と気づきにくいところを伏せる（平均と区分は出す）`, () => {
+  it("他者が 1 人でも平均と区分は出す（その人の合計・小計は分かるが、設問ごとは出さない）", () => {
     const r = summarize({ self: all(1), peers: [yesOn(range(1, 50))] });
-    expect(MIN_PEERS_FOR_DETAIL).toBe(2);
-    expect(r.peerDetailHidden).toBe(true);
-    expect(r.perQuestion.every((q) => q.peerYes === null)).toBe(true);
-    expect(r.blindSpots).toEqual([]);
     expect(r.peerAverage).toBe(50);
     expect(r.sections[0].peerAverage).toBe(15);
-  });
-  it("見ている人自身が評価者なら、その 1 件を数えずに伏せるか決める（上長が自分の回答を引いて残り 1 人の答えを出せない）", () => {
-    const peers = [yesOn(range(1, 50)), yesOn(range(20, 80))];
-    const asOutsider = summarize({ self: all(1), peers });
-    expect(asOutsider.peerDetailHidden).toBe(false);
-    const asRater = summarize({ self: all(1), peers, knownPeers: 1 });
-    expect(asRater.peerDetailHidden).toBe(true);
-    expect(asRater.perQuestion.every((q) => q.peerYes === null)).toBe(true);
-    expect(asRater.blindSpots).toEqual([]);
-    expect(asRater.peerAverage).toBe(asOutsider.peerAverage);
-    // 3 人なら自分を引いても 2 人残るので出す
-    expect(summarize({ self: all(1), peers: [...peers, all(0)], knownPeers: 1 }).peerDetailHidden).toBe(false);
-  });
-  it("knownPeers が範囲外なら例外（黙って出さない）", () => {
-    expect(() => summarize({ self: null, peers: [all(1)], knownPeers: 2 })).toThrow(/knownPeers/);
-    expect(() => summarize({ self: null, peers: [], knownPeers: -1 })).toThrow(/knownPeers/);
   });
 });
 

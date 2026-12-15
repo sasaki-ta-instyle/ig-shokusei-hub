@@ -55,11 +55,6 @@ export function canAdminR360(actor: Actor | null): boolean {
   return computeR360Admin(actor, getAuthMode());
 }
 
-/** 結果を読むときに渡す「見ている人」。回答中の期の途中経過を見てよいのは期を運用する管理者だけ（lib/r360/data の R360Viewer）。 */
-export function r360ViewerOf(actor: Actor): { id: number; seesOpenCycle: boolean } {
-  return { id: actor.id, seesOpenCycle: canAdminR360(actor) };
-}
-
 /**
  * 締めたときにタレント指標 review_360 へ書くか。R360_AUDIENCE=all のときだけ。
  * review_360 は本人・上長ラインにも見えるので、管理者だけに出している間（admin）は書かない。

@@ -28,27 +28,20 @@ function fail(msg) {
 const lines = fs.readFileSync(src, "utf8").split(/\r?\n/);
 const sections = [];
 const questions = [];
-const freeText = [];
 let section = null;
 let item = null;
-let inFree = false;
 
 for (const [i, raw] of lines.entries()) {
   const line = raw.trimEnd();
   let m;
   if ((m = line.match(/^## ([IVX]+)\. (.+?)（(\d+)問・(\d+)点満点）$/))) {
     item = null;
-    inFree = false;
     section = { no: sections.length + 1, roman: m[1], title: m[2], count: Number(m[3]) };
     sections.push(section);
-  } else if (/^## 自由記述/.test(line)) {
-    item = null;
-    section = null;
-    inFree = true;
   } else if (/^## /.test(line)) {
+    // 区分以外の章（使い方・自由記述など）は読まない。自由記述はこの 360 では使わない（全社向けの 360 で書く）
     item = null;
     section = null;
-    inFree = false;
   } else if ((m = line.match(/^### (\d+)\. (.+)$/))) {
     if (!section) fail(`L${i + 1}: 区分の外に設問があります`);
     item = { no: Number(m[1]), section: section.no, question: m[2].trim() };
@@ -58,8 +51,6 @@ for (const [i, raw] of lines.entries()) {
     if (!key) fail(`L${i + 1}: 知らない項目「${m[1]}」`);
     if (Object.hasOwn(item, key)) fail(`L${i + 1}: No.${item.no} の「${m[1]}」が 2 回あります`);
     item[key] = m[2].trim();
-  } else if ((m = line.match(/^- (.+)$/)) && inFree) {
-    freeText.push(m[1].trim());
   }
 }
 
@@ -77,7 +68,6 @@ questions.forEach((q, idx) => {
   }
 });
 if (questions.length !== 111) fail(`設問が ${questions.length} 問（111 問のはず）`);
-if (freeText.length !== 2) fail(`自由記述が ${freeText.length} 問（2 問のはず）`);
 
 let from = 1;
 const sectionRows = sections.map((s) => {
@@ -98,14 +88,12 @@ const ordered = questions.map((q) => ({
 }));
 
 const body = `// このファイルは scripts/build-questions.mjs が生成する。手で直さない。
-// 正本: ig-360-questions/360度_設問111_v2.md（8 区分・111 問・はい = 1 点 / いいえ = 0 点、自由記述 2 問）
+// 正本: ig-360-questions/360度_設問111_v2.md（8 区分・111 問・はい = 1 点 / いいえ = 0 点。自由記述の章は読まない）
 import type { Question, Section } from "./questions";
 
 export const SECTIONS: readonly Section[] = ${JSON.stringify(sectionRows, null, 2)};
 
 export const QUESTIONS: readonly Question[] = ${JSON.stringify(ordered, null, 2)};
-
-export const FREE_TEXT_PROMPTS: readonly [string, string] = ${JSON.stringify(freeText)};
 `;
 fs.writeFileSync(out, body, "utf8");
-console.log(`build-questions: ${questions.length} 問 / ${sections.length} 区分 / 自由記述 ${freeText.length} 問 → ${path.relative(root, out)}`);
+console.log(`build-questions: ${questions.length} 問 / ${sections.length} 区分 → ${path.relative(root, out)}`);

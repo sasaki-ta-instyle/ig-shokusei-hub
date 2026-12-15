@@ -12,7 +12,7 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canEditInfra, canEditLeadNote, canViewR360, r360ViewerOf, talentAccess } from "@/lib/talent/access";
+import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
 import { latestResultFor } from "@/lib/r360/data";
 import { R360Block } from "./R360Block";
 import { PersonalInfra } from "./PersonalInfra";
@@ -62,7 +62,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const self = viewer.id === memberId;
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
-  // 360評価の結果：talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）。見られないときは読まない
+  // 360評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
   const r360View = canViewR360(viewer, subject.ref);
 
   const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360] = await Promise.all([
@@ -75,7 +75,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     access.notes ? loadLeadNotes(memberId) : Promise.resolve(null),
     loadTrioMembers(),
     loadPageHandles(),
-    r360View ? latestResultFor(memberId, r360ViewerOf(viewer)) : Promise.resolve(null),
+    r360View ? latestResultFor(memberId, { includeOpen: self }) : Promise.resolve(null),
   ]);
   if (!basic) notFound();
 

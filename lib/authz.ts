@@ -127,7 +127,7 @@ export type Resources = {
   "talent.editInfra": { memberId: number };
   /** 360度評価の割り当てに答える・提出する。評価者本人だけ（管理者も他人の分は答えない）。 */
   "r360.answer": { raterId: number };
-  /** 360度評価の結果（自己評価・他者の平均・区分・設問ごと・自由記述）。talent.viewDetail と同じ人（本人＋talentNumbersCover）。 */
+  /** 360度評価の結果（点数だけ：自己評価・他者の平均・区分）。talent.viewDetail と同じ人（本人＋talentNumbersCover）。回答中の期は本人だけ（画面側で締めたかを見る）。 */
   "r360.viewResult": MemberRef;
   /** 360度評価の期の運用（作る・開く・締める・review_360 への反映）。talent.edit と同じ（管理者として見ている管理者）。 */
   "r360.admin": null;
