@@ -158,6 +158,7 @@ export default async function ProjectPage({ params }: Props) {
             name: p.name,
             status: p.status,
             companyId: p.companyId,
+            brandId: p.brandId,
             shokuseiId: p.shokuseiId,
             memberIds: p.memberIds,
             startDate: p.startDate,
@@ -173,6 +174,7 @@ export default async function ProjectPage({ params }: Props) {
           }}
           canEdit={canEditProps}
           companies={masters.companies}
+          brands={masters.brands}
           shokusei={masters.shokusei.filter((s) => s.id === p.shokuseiId || can(actor, "project.create", { shokuseiId: s.id }))}
           members={masters.members}
           owners={ownerCandidates(masters.members, p.shokuseiId)}

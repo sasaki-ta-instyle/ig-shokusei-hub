@@ -88,6 +88,21 @@ export async function loadCompaniesSorted(periodId: number | null, q: Q = db) {
   return { rows: sortRows(rows, getters, sort), sort };
 }
 
+// ─── ブランド・プロジェクト（並びは固定：会社の並び → ブランドの並び順。見出しでの並べ替えはしない）──
+export async function loadBrandsByCompany() {
+  return db
+    .select({
+      id: schema.brands.id,
+      companyId: schema.brands.companyId,
+      name: schema.brands.name,
+      sortOrder: schema.brands.sortOrder,
+      archivedAt: schema.brands.archivedAt,
+    })
+    .from(schema.brands)
+    .innerJoin(schema.companies, eq(schema.companies.id, schema.brands.companyId))
+    .orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id), asc(schema.brands.sortOrder), asc(schema.brands.id));
+}
+
 // ─── 業態比率（行＝職制。並びはこの表だけ。職制の並びは変えない）──
 export async function loadRatiosSorted(periodId: number) {
   const [{ rows: shokusei }, ratios, sort] = await Promise.all([

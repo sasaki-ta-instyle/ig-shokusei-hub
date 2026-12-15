@@ -17,6 +17,8 @@ export type ProjectWithMembers = ProjectRow & { memberIds: number[]; taskAssigne
 export type MemberLite = { id: number; name: string; role: (typeof schema.members.$inferSelect)["role"]; shokuseiIds: number[]; leadMemberId: number | null };
 export type ShokuseiLite = { id: number; code: string; name: string };
 export type CompanyLite = { id: number; name: string };
+/** ブランド・プロジェクト。archived はアーカイブ済み（選択肢には出さないが、付いている名前は出す）。 */
+export type BrandLite = { id: number; companyId: number; name: string; archived: boolean };
 
 export function refOf(p: {
   shokuseiId: number;
@@ -34,13 +36,14 @@ export function refOf(p: {
   };
 }
 
-/** アーカイブしていない職制・会社・メンバー（メンバーは職制＝主＋兼務つき）。 */
+/** アーカイブしていない職制・会社・メンバー（メンバーは職制＝主＋兼務つき）と、ブランド（アーカイブも含む。archived で見分ける）。 */
 export async function loadMasters(): Promise<{
   shokusei: ShokuseiLite[];
   companies: CompanyLite[];
+  brands: BrandLite[];
   members: MemberLite[];
 }> {
-  const [shokusei, companies, members, extra] = await Promise.all([
+  const [shokusei, companies, brands, members, extra] = await Promise.all([
     db
       .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
       .from(schema.shokusei)
@@ -51,6 +54,15 @@ export async function loadMasters(): Promise<{
       .from(schema.companies)
       .where(isNull(schema.companies.archivedAt))
       .orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id)),
+    db
+      .select({
+        id: schema.brands.id,
+        companyId: schema.brands.companyId,
+        name: schema.brands.name,
+        archivedAt: schema.brands.archivedAt,
+      })
+      .from(schema.brands)
+      .orderBy(asc(schema.brands.sortOrder), asc(schema.brands.id)),
     db
       .select({
         id: schema.members.id,
@@ -67,6 +79,7 @@ export async function loadMasters(): Promise<{
   return {
     shokusei,
     companies,
+    brands: brands.map((b) => ({ id: b.id, companyId: b.companyId, name: b.name, archived: b.archivedAt !== null })),
     members: members.map((m) => {
       const ids = new Set<number>(extra.filter((e) => e.memberId === m.id).map((e) => e.shokuseiId));
       if (m.primaryShokuseiId !== null) ids.add(m.primaryShokuseiId);

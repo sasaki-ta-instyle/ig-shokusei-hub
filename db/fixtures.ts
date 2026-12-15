@@ -2,7 +2,7 @@
  * 開発専用のテストデータ（`pnpm fixtures`）。NODE_ENV=production では止まる。
  * design.md §11・§16 の PR 職制の例（期末の状態）を再現する。先に `pnpm seed` が必要。
  *
- *   メビウス（化粧品）売上予算 8 億 → PR 1.5% = 1,200 万
+ *   メビウス製薬（化粧品）売上予算 8 億 → PR 1.5% = 1,200 万
  *   PR 4 人がメビウスに 1,280h（うち Bさん 160h）→ 人件費 640 万、Bさんの担った金額 150 万
  *   PR → CR アートディレクション 120 万・PR → EC 実装 200 万（どちらも検収済み）→ 社内外注 320 万
  *   社外支出 40 万（paid）→ PR のメビウス分の利益 200 万
@@ -70,8 +70,8 @@ async function main() {
       if (id === undefined) throw new Error(`職制 ${code} がありません`);
       return id;
     };
-    const mebius = company.get("メビウス");
-    if (mebius === undefined) throw new Error("会社 メビウス がありません");
+    const mebius = company.get("メビウス製薬");
+    if (mebius === undefined) throw new Error("会社 メビウス製薬 がありません");
     const [admin] = await tx.select().from(schema.members).where(eq(schema.members.name, "佐々木"));
     if (!admin) throw new Error("メンバー 佐々木 がありません");
 

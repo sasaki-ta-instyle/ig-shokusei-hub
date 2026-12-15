@@ -1,14 +1,25 @@
 /** マスタの表示名（業態・役割）。値の漏れは Record<…> の型で分かる。クライアントからも読める。 */
 import type { BusinessType, MemberRole } from "@/db/schema";
 
-export const BUSINESS_TYPES = ["cosme", "food", "apparel", "invest", "other"] as const satisfies readonly BusinessType[];
+/** 業態の並び（選択肢・比率の表の列・並べ替えの順）。other は区分が決まっていない会社。 */
+export const BUSINESS_TYPES = [
+  "cosme",
+  "food",
+  "apparel",
+  "consult",
+  "media",
+  "invest",
+  "other",
+] as const satisfies readonly BusinessType[];
 
 export const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = {
-  cosme: "化粧品（D2C・EC）",
+  cosme: "美容・ウェルネス",
   food: "飲食",
-  apparel: "アパレル・雑貨",
-  invest: "投資・不動産",
-  other: "その他",
+  apparel: "ファッション・ライフスタイル",
+  consult: "コンサル・クリエイティブ",
+  media: "メディア・教育・エンタメ",
+  invest: "投資",
+  other: "未分類",
 };
 
 export const BUSINESS_TYPE_OPTIONS = BUSINESS_TYPES.map((t) => ({ value: t, label: BUSINESS_TYPE_LABEL[t] }));

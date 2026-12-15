@@ -148,6 +148,34 @@
       "when": 1797259478393,
       "tag": "0020_item_icons",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797297570196,
+      "tag": "0021_brands",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797297571608,
+      "tag": "0022_company_master",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797298854763,
+      "tag": "0023_business_type_six",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797298858707,
+      "tag": "0024_business_type_assignments",
+      "breakpoints": true
     }
   ]
 }

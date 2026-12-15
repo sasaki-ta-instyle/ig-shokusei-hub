@@ -87,6 +87,13 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
   const masters = await loadMasters();
   const filter = { shokuseiId: s.id, companyId, memberId, statuses };
   const companyName = (id: number | null) => masters.companies.find((c) => c.id === id)?.name ?? null;
+  /** 表の会社セル：ブランドがあれば「会社 / ブランド」。 */
+  const companyBrandLabel = (p: { companyId: number | null; brandId: number | null }) => {
+    const company = companyName(p.companyId);
+    if (company === null) return null;
+    const brand = masters.brands.find((b) => b.id === p.brandId)?.name;
+    return brand ? `${company} / ${brand}` : company;
+  };
   const memberName = (id: number | null) => masters.members.find((m) => m.id === id)?.name ?? null;
   const projectSort = await getUserSort("dbProjects", actor.id);
   const loaded = tab === "orders" || tab === "members" ? [] : await loadVisibleProjects(actor, filter);
@@ -98,8 +105,11 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
       : sortRows(
           loaded,
           {
-            // 会社は表面の並び（管理 → 会社の並び）の順
-            company: (p) => (p.companyId === null ? null : masters.companies.findIndex((c) => c.id === p.companyId)),
+            // 会社は表面の並び（管理 → 会社の並び）の順。同じ会社の中はブランドの並び順（ブランドなしが先）
+            company: (p) =>
+              p.companyId === null
+                ? null
+                : masters.companies.findIndex((c) => c.id === p.companyId) * 10000 + (masters.brands.findIndex((x) => x.id === p.brandId) + 1),
             name: (p) => p.name,
             status: (p) => (PROJECT_STATUSES as readonly string[]).indexOf(p.status),
             members: (p) => p.memberIds.map((id) => memberName(id)).filter(Boolean).join("、"),
@@ -194,7 +204,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
           >
             {projects.map((p) => (
               <tr key={p.id}>
-                <Td className="whitespace-nowrap">{companyName(p.companyId) ?? "—"}</Td>
+                <Td className="whitespace-nowrap">{companyBrandLabel(p) ?? "—"}</Td>
                 <Td className="min-w-48">
                   <Link href={`/p/${p.id}`} className="font-medium underline underline-offset-4">
                     {p.isPrivate ? <LockSimple size={16} className="mr-1 inline" aria-label="非公開" /> : null}

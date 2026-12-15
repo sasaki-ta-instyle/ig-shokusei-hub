@@ -201,6 +201,49 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
   });
 }
 
+// ─── ブランド・プロジェクト（会社の下の 1 段） ─────────────────────────
+
+export async function saveBrand(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const brandId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const values = {
+      companyId: v.id(fd, "companyId", "会社"),
+      name: v.text(fd, "name", "ブランド名", { max: 60 }),
+      sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
+      archivedAt: v.bool(fd, "archived") ? new Date() : null,
+    };
+
+    await db.transaction(async (tx) => {
+      const [company] = await tx
+        .select({ id: schema.companies.id, archivedAt: schema.companies.archivedAt })
+        .from(schema.companies)
+        .where(eq(schema.companies.id, values.companyId));
+      if (!company) throw new v.ValidationError("会社が見つかりません");
+
+      if (brandId) {
+        const [cur] = await tx.select().from(schema.brands).where(eq(schema.brands.id, brandId));
+        if (!cur) throw new v.ValidationError("ブランドが見つかりません");
+        if (cur.companyId !== values.companyId) {
+          if (company.archivedAt !== null) throw new v.ValidationError("アーカイブした会社には移せません");
+          // プロジェクトのブランドは会社のものだけ（lib/brand-rule.ts）。使われているブランドの会社は変えない
+          const [used] = await tx
+            .select({ id: schema.projects.id })
+            .from(schema.projects)
+            .where(eq(schema.projects.brandId, brandId))
+            .limit(1);
+          if (used) throw new v.ValidationError("このブランドを使っているプロジェクトがあるので、会社は変えられません");
+        }
+        const archivedAt = values.archivedAt ? (cur.archivedAt ?? values.archivedAt) : null;
+        await tx.update(schema.brands).set({ ...values, archivedAt }).where(eq(schema.brands.id, brandId));
+      } else {
+        if (company.archivedAt !== null) throw new v.ValidationError("アーカイブした会社には追加できません");
+        await tx.insert(schema.brands).values(values);
+      }
+    });
+    return brandId ? "ブランドを保存しました" : "ブランドを追加しました";
+  });
+}
+
 // ─── 業態比率 ─────────────────────────────────────────────────────────
 
 /** 表全体（職制 × 業態）を一度に保存する。項目名は r_<業態>_<職制id> / m_<業態>_<職制id>。 */

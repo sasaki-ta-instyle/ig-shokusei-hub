@@ -1,0 +1,409 @@
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <a href="#top" aria-label="ページの先頭へ"><img src="https://cpc.instyle.group/_shared/static/logo.svg" alt="INSTYLE GROUP"></a>
+      <div class="sidebar-brand-label">職制ハブ マニュアル / メンバー</div>
+    </div>
+    <a class="sidebar-switch" href="./leader.html">職制長・上長向けはこちら<small>プロジェクトの作り方・承認・PL</small></a>
+
+    <details class="toc-collapse" open>
+      <summary>目次</summary>
+      <div class="toc-section">
+        <div class="toc-title">概要</div>
+        <ul class="toc-list">
+          <li><a href="#top">トップ</a></li>
+          <li><a href="#what">職制ハブってなに</a></li>
+          <li><a href="#todo">あなたがやることは 3 つ</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">考え方</div>
+        <ul class="toc-list">
+          <li><a href="#idea">職制ハブの考え方</a></li>
+          <li><a href="#idea-map">全体の地図</a></li>
+          <li><a href="#idea-mvv">グループとして — MVV</a></li>
+          <li><a href="#idea-client">クライアント（会社）</a></li>
+          <li><a href="#idea-wallet">職制 PL と財布</a></li>
+          <li><a href="#idea-kgi">KGI と KPI</a></li>
+          <li><a href="#idea-numbers">定量 — 時間とお金</a></li>
+          <li><a href="#idea-guarantee">ギャランティ</a></li>
+          <li><a href="#idea-grade">昇格・降格とボーナス</a></li>
+          <li><a href="#idea-own">自分事として持つ</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">はじめる</div>
+        <ul class="toc-list">
+          <li><a href="#login">ログインする</a></li>
+          <li><a href="#sidebar">画面の見方</a></li>
+          <li><a href="#home">ホームを見る</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">毎週やること</div>
+        <ul class="toc-list">
+          <li><a href="#log">ログを書く</a></li>
+          <li><a href="#log-rules">ログのきまり</a></li>
+          <li><a href="#overtime">うち残業の書き方</a></li>
+          <li><a href="#approved">承認されたら</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">仕事を進める</div>
+        <ul class="toc-list">
+          <li><a href="#project">プロジェクトのページ</a></li>
+          <li><a href="#task">タスクを進める</a></li>
+          <li><a href="#received">他の職制から頼まれた仕事</a></li>
+          <li><a href="#meeting">議事録を書く</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">見る</div>
+        <ul class="toc-list">
+          <li><a href="#gantt">ガントとカレンダー</a></li>
+          <li><a href="#ledger">台帳（自分の時間）</a></li>
+          <li><a href="#pl">職制 PL</a></li>
+          <li><a href="#privacy">誰に何が見えるか</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">困ったとき</div>
+        <ul class="toc-list">
+          <li><a href="#faq">よくある質問</a></li>
+          <li><a href="#contact">聞く先</a></li>
+        </ul>
+      </div>
+    </details>
+  </aside>
+
+  <main class="main">
+
+    <header class="hero" id="top">
+      <span class="hero-eyebrow">職制ハブ マニュアル / メンバー向け</span>
+      <h1>週に 1 回、<br>やったことを書くだけ</h1>
+      <p>職制ハブは、プロジェクトとタスクとやったことを 1 か所にまとめる社内アプリです。メンバーがやることは、毎週のログを書くことと、自分のタスクを進めることだけ。このページを上から順に読めば、迷わず使えます。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://app.instyle.group/ig-shokusei-hub/" target="_blank" rel="noopener">職制ハブを開く</a>
+        <a class="btn btn-secondary" href="#log">ログの書き方へ</a>
+      </div>
+      <p class="mt-note" style="margin-top:20px;font-size:0.75rem;">画面の写真はテスト用のデータです。人の名前・数字は本物ではありません。</p>
+    </header>
+
+<!--INCLUDE philosophy.html-->
+
+
+    <section id="what">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">職制ハブってなに</h2>
+      <p class="section-lead">これまで Notion の職制 DB やスプレッドシートに分かれていたものを、1 つのアプリにまとめました。</p>
+      <div class="flow">
+        <div class="flow-item"><b>プロジェクト</b><span>クライアントのための仕事。ゴール（KGI）を持つ</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-item"><b>タスク</b><span>仕事を進める手段。担当・締め切り・KPI を持つ</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-item"><b>ログ</b><span>週 1 回、やったことと時間を書く</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-item"><b>台帳・PL</b><span>ログから時間と数字が自動で出る</span></div>
+      </div>
+      <p>大事なのは<mark>ログ</mark>です。あなたが書いたログが、プロジェクトの「使った時間」、自分の台帳、職制の PL（お金の表）に自動で入ります。ログを書かないと、どこにも数字が出ません。</p>
+      <div class="card-grid">
+        <div class="card"><span class="card-eyebrow">言葉 1</span><h4>職制</h4><p>CR・PR・EC・FC・人事などのチーム。あなたは主な職制に入っています</p></div>
+        <div class="card"><span class="card-eyebrow">言葉 2</span><h4>上長</h4><p>あなたのログを承認する人。三人組の長です。上長がいない人は職制長が承認します</p></div>
+        <div class="card"><span class="card-eyebrow">言葉 3</span><h4>KGI / KPI</h4><p>KGI はプロジェクトのゴール。KPI はタスクの目標（例：2 案・掲載 3 件）</p></div>
+        <div class="card"><span class="card-eyebrow">言葉 4</span><h4>オーダー</h4><p>ほかの職制に仕事を頼むこと。頼まれた仕事も「タスク」として並びます</p></div>
+      </div>
+    </section>
+
+    <section id="todo">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">あなたがやることは 3 つ</h2>
+      <ul class="checklist">
+        <li><strong>毎週、ログを書く</strong>　その週にやったことと時間を、行ごとに書く（<a href="#log">書き方</a>）</li>
+        <li><strong>自分のタスクを動かす</strong>　始めたら「進行中」、終わったら「完了」にする（<a href="#task">進め方</a>）</li>
+        <li><strong>ホームを見る</strong>　今週のタスク・遅れ・今月の残業を確かめる（<a href="#home">見方</a>）</li>
+      </ul>
+      <div class="callout"><div class="callout-icon info">i</div><div><strong>プロジェクトは作れません</strong><p>プロジェクトを作るのは職制長・上長です。新しい仕事が始まったら、上長に「プロジェクトを作ってください」と頼んでください。タスクは、自分が入っているプロジェクトなら足せます。</p></div></div>
+    </section>
+
+    <section id="login">
+      <div class="section-eyebrow">はじめる</div>
+      <h2 class="section-title">ログインする</h2>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>職制ハブを開く</h3>
+        <p><a href="https://app.instyle.group/ig-shokusei-hub/" target="_blank" rel="noopener">https://app.instyle.group/ig-shokusei-hub/</a> を開きます。ブラウザのブックマークに入れておくと楽です。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>「Google でログイン」を押す</h3>
+        <p>会社の Google アカウント（<strong>@instyle.group</strong>）を選びます。パスワードは要りません。</p>
+        <figure class="shot narrow"><a href="img/login.png" target="_blank"><img src="img/login.png" alt="ログイン画面。Google でログインのボタンがある" loading="lazy"></a><figcaption>ログイン画面。黒いボタンを押すだけです</figcaption></figure>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>自分のホームが開けば OK</h3>
+        <p>「〇〇 のホーム」と自分の名前が出ていれば、ログインできています。</p>
+        <div class="callout"><div class="callout-icon warn">!</div><div><strong>「メンバーに登録されていません」と出たら</strong><p>個人の Gmail で入ろうとしているか、まだ登録されていません。@instyle.group のアカウントか確かめて、それでもダメなら管理者（佐々木）に連絡してください。</p></div></div>
+      </div></div>
+    </section>
+
+    <section id="sidebar">
+      <div class="section-eyebrow">はじめる</div>
+      <h2 class="section-title">画面の見方</h2>
+      <p class="section-lead">左のメニューから、どの画面にも行けます。</p>
+      <figure class="shot narrow" style="max-width:260px"><a href="img/sidebar.png" target="_blank"><img src="img/sidebar.png" alt="左のメニュー" loading="lazy"></a><figcaption>左のメニュー</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>メニュー</th><th>何がある</th><th>使う頻度</th></tr>
+        <tr><td><span class="ui">ホーム</span></td><td>自分のタスク・今週のログ時間・今月の残業・自分のプロジェクト</td><td class="c">毎日</td></tr>
+        <tr><td><span class="ui">ログ</span></td><td>やったことを書く画面</td><td class="c">毎週</td></tr>
+        <tr><td><span class="ui">ガント</span></td><td>プロジェクトとタスクの日程を横棒で見る</td><td class="c">ときどき</td></tr>
+        <tr><td><span class="ui">カレンダー</span></td><td>締め切り・議事録を月の表で見る。Google カレンダーにも出せる</td><td class="c">ときどき</td></tr>
+        <tr><td><span class="ui">台帳</span></td><td>自分がどの仕事に何時間使ったかの一覧</td><td class="c">月に 1 回</td></tr>
+        <tr><td><span class="ui">PL</span></td><td>職制のお金の表（メンバーは時間と予算が見える）</td><td class="c">たまに</td></tr>
+        <tr><td><span class="ui">メンバー</span></td><td>社内のメンバー一覧。名前を押すとその人のページ</td><td class="c">たまに</td></tr>
+        <tr><td><span class="ui">職制 DB</span></td><td>職制ごとのプロジェクト一覧（表・ボード・ガント・カレンダー・受けたオーダー）</td><td class="c">よく使う</td></tr>
+      </table></div>
+      <p>左下の自分の名前の横のボタンでログアウトできます。</p>
+    </section>
+
+    <section id="home">
+      <div class="section-eyebrow">はじめる</div>
+      <h2 class="section-title">ホームを見る</h2>
+      <p class="section-lead">ホームは「自分のページ」です。朝いちばんにここを見れば、今日やることが分かります。</p>
+      <figure class="shot"><a href="img/m-home.png" target="_blank"><img src="img/m-home.png" alt="ホームのダッシュボード" loading="lazy"></a><figcaption>ホームの下の段（ダッシュボード）</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>場所</th><th>読み方</th></tr>
+        <tr><td>今週のログ</td><td>今週書いた時間 / 働ける時間（40h）。「承認待ち」は上長がまだ承認していない時間</td></tr>
+        <tr><td>今月の時間</td><td>今月の承認済みの時間と、自分のコスト（円は本人だけに見えます）</td></tr>
+        <tr><td>今月の残業（固定 11h）</td><td>ログに書いた「うち残業」の今月の合計。<mark>11 時間を超えると警告</mark>が出ます</td></tr>
+        <tr><td>自分のタスク</td><td>終わっていない担当タスクを締め切り順に。締め切りを過ぎたものは<span style="color:var(--color-error);font-weight:700">遅れ</span>に出ます</td></tr>
+        <tr><td>参加プロジェクト</td><td>自分が入っているプロジェクトとステータス</td></tr>
+        <tr><td>自分のプロジェクト</td><td>プロジェクトごとの自分の時間・プロジェクト全体の消化率（予算時間をどれだけ使ったか）・KPI 達成</td></tr>
+      </table></div>
+      <p>ホームの上の段には、自分のプロフィール・三人組（上長と同じ組の人）・タレント（グレード・報酬・指標）が出ます。報酬が見えるのは<strong>本人・管理者・職制長だけ</strong>です。同じ職制のメンバーには見えません。</p>
+      <p>ホームの <span class="ui">今週のログを書く</span> を押すと、そのままログの画面に行けます。</p>
+    </section>
+
+    <section id="log">
+      <div class="section-eyebrow">毎週やること</div>
+      <h2 class="section-title">ログを書く</h2>
+      <p class="section-lead">週に 1 回、その週にやったことと時間を書きます。目安は<mark>週の終わり（金曜）</mark>。忘れたら翌週でも書けます。</p>
+      <figure class="shot"><a href="img/log-week.png" target="_blank"><img src="img/log-week.png" alt="ログの画面" loading="lazy"></a><figcaption>ログの画面。1 つの枠が 1 行です。灰色の上の枠は承認済み（もう直せない行）</figcaption></figure>
+
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>週を選ぶ</h3>
+        <p>左のメニューの <span class="ui">ログ</span> を開くと、今週が出ています。前の週を書くときは <span class="ui">‹</span> で戻ります。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>行を足す</h3>
+        <p><span class="ui">今週の担当タスクから行を作る</span> を押すと、自分のタスクの行がまとめてできます。いちばん楽な方法です。<br>タスクが無い仕事（定例・教育など）は <span class="ui">行を足す</span> で 1 行ずつ足します。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>1 行ずつ埋める</h3>
+        <div class="table-wrap"><table>
+          <tr><th>欄</th><th>書くこと</th><th>例</th></tr>
+          <tr><td>会社</td><td>どのクライアントの仕事か</td><td>メビウス製薬</td></tr>
+          <tr><td>仕事（プロジェクト）</td><td>どのプロジェクトか。無ければ「仕事なし：教育・定例など」</td><td>SIMIUS LP 改善</td></tr>
+          <tr><td>タスク</td><td>どのタスクか。2 時間未満の細かい作業は「タスクなし」でよい</td><td>下層のデザイン</td></tr>
+          <tr><td>時間</td><td>その週にかかった時間。<strong>0.5 時間きざみ</strong></td><td>6</td></tr>
+          <tr><td>うち残業</td><td>時間のうち、定時を過ぎた分。無ければ空欄（0）</td><td>2</td></tr>
+          <tr><td>やったこと（1 行）</td><td>何をしたか。<strong>1 行で</strong>（改行できません）</td><td>下層 3 セクションのデザイン</td></tr>
+          <tr><td>成果物リンク</td><td>できたものの URL（Figma・Drive など）。無ければ「リンクなし」にチェックして理由を書く</td><td>https://…</td></tr>
+          <tr><td>結果の数字（任意）</td><td>数で言える結果があれば</td><td>6 セクション中 3</td></tr>
+        </table></div>
+      </div></div>
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h3>行ごとに <span class="ui">保存</span> を押す</h3>
+        <p>行ごとに保存します。右上の「週合計 / 働ける時間」が増えれば保存できています。間違えたら直して、もう一度 <span class="ui">保存</span>。いらない行は <span class="ui">削除</span>。</p>
+      </div></div>
+      <div class="step"><div class="step-num">5</div><div class="step-body">
+        <h3>上長の承認を待つ</h3>
+        <p>書いたログは、上長が承認するまで「未承認」です。承認されると灰色の「承認済みの行」に移って、もう直せなくなります。<a href="#approved">承認されたら</a>へ。</p>
+      </div></div>
+    </section>
+
+    <section id="log-rules">
+      <div class="section-eyebrow">毎週やること</div>
+      <h2 class="section-title">ログのきまり</h2>
+      <ul class="checklist">
+        <li>週に使った時間を、<strong>だいたい全部</strong>書く（定例・教育・移動も「仕事なし」で書く）</li>
+        <li>時間は <strong>0.5 時間きざみ</strong>（30 分 = 0.5）</li>
+        <li>やったことは <strong>1 行</strong>で。読んだ人が何をしたか分かるように</li>
+        <li>成果物は<strong>リンクを貼る</strong>。貼れないときは「リンクなし」＋理由（例：定例のため成果物なし）</li>
+        <li>2 時間以上かかった作業は、<strong>タスクを選ぶ</strong>。タスクが無ければ上長に作ってもらうか、自分でプロジェクトのタスク表に足す</li>
+        <li>職制を兼務している人は、どの職制の仕事として書くかを「職制」で選ぶ</li>
+      </ul>
+      <div class="callout"><div class="callout-icon info">i</div><div><strong>なぜ時間を書くの？</strong><p>プロジェクトに何時間かかったか、予算の時間を超えていないかを、みんなで同じ数字で見るためです。時間は職制の PL（人件費）にもなります。あなたの評価を時間の長さで決めるものではありません。</p></div></div>
+    </section>
+
+    <section id="overtime">
+      <div class="section-eyebrow">毎週やること</div>
+      <h2 class="section-title">うち残業の書き方</h2>
+      <p class="section-lead">「時間」のうち、定時（10:00〜18:00、休憩 1 時間）を過ぎて働いた分を「うち残業」に書きます。</p>
+      <ul>
+        <li>例：火曜にこのタスクを 19:00 まで、水曜に 20:00 までやった → その行の「うち残業」は 1 ＋ 2 = <strong>3</strong></li>
+        <li>うち残業は、その行の時間より多くは書けません</li>
+        <li>残業が無ければ空欄のまま（0 になります）</li>
+      </ul>
+      <p>今月の残業の合計は、ログの画面の右上とホームに出ます。月給には<strong>固定残業 11 時間分</strong>が入っています。11 時間を超えそうなら、早めに上長に相談してください。</p>
+      <div class="callout"><div class="callout-icon warn">!</div><div><strong>勤怠の打刻とは別です</strong><p>ここに書く残業は、どの仕事で残業が出たかを見るためのものです。勤怠システムの打刻はこれまでどおり続けてください。</p></div></div>
+    </section>
+
+    <section id="approved">
+      <div class="section-eyebrow">毎週やること</div>
+      <h2 class="section-title">承認されたら</h2>
+      <ul>
+        <li>承認された行は、ログの画面の上の灰色の枠「承認済みの行（編集できません）」に移ります</li>
+        <li>承認された時間だけが、台帳・プロジェクトの「使った時間」・職制 PL に入ります</li>
+        <li>承認されたあとに間違いに気づいたら、上長に伝えてください（自分では直せません）</li>
+      </ul>
+    </section>
+
+    <section id="project">
+      <div class="section-eyebrow">仕事を進める</div>
+      <h2 class="section-title">プロジェクトのページ</h2>
+      <p class="section-lead">プロジェクトは 1 つずつページになっています。ホームの「自分のプロジェクト」や、左の <span class="ui">職制 DB</span> の表から開きます。</p>
+      <figure class="shot"><a href="img/p-top.png" target="_blank"><img src="img/p-top.png" alt="プロジェクトページの上の部分" loading="lazy"></a><figcaption>上から、名前とステータス → プロパティ → 時間と予算</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>場所</th><th>中身</th></tr>
+        <tr><td>プロパティ</td><td>ステータス・会社・主（ゴールを持つ人）・メンバー・期間・予算時間・KGI など。直せるのは職制長・上長</td></tr>
+        <tr><td>時間と予算</td><td>使った時間（承認済み）/ 予算時間、消化率、うち残業、KPI の達成</td></tr>
+        <tr><td>本文</td><td>自由に書けるメモ。「/」を打つと見出し・リスト・チェックリストなどを選べます。自動で保存されます</td></tr>
+        <tr><td>タスク</td><td>このプロジェクトのタスク表（<a href="#task">次の章</a>）</td></tr>
+        <tr><td>お金の流れ</td><td>ほかの職制に頼んだ仕事があるときに出ます</td></tr>
+        <tr><td>ガント・議事録</td><td>このプロジェクトだけの日程と、議事録の一覧</td></tr>
+      </table></div>
+      <p>名前の左のアイコンは、プロジェクトを見分けるための印です（職制長・上長が付けます）。</p>
+    </section>
+
+    <section id="task">
+      <div class="section-eyebrow">仕事を進める</div>
+      <h2 class="section-title">タスクを進める</h2>
+      <p class="section-lead">自分が入っているプロジェクトのタスクは、自分で動かせます。</p>
+      <figure class="shot"><a href="img/p-tasks.png" target="_blank"><img src="img/p-tasks.png" alt="タスク表" loading="lazy"></a><figcaption>タスク表。1 行が 1 タスク。締め切りを過ぎた日付は赤くなります</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>列</th><th>どうする</th></tr>
+        <tr><td>タイトル（左のアイコン）</td><td>何をするか。アイコンはボタンから選べます</td></tr>
+        <tr><td>担当</td><td>誰がやるか。自分の名前ならあなたのタスク</td></tr>
+        <tr><td>開始 → 締め切り</td><td>日付を選ぶ。完了すると下に完了日が出ます</td></tr>
+        <tr><td>状態</td><td><span class="ui">未着手</span> → 始めたら <span class="ui">進行中</span> → 見てほしいとき <span class="ui">確認待ち</span> → 終わったら <span class="ui">完了</span>。やり直しは <span class="ui">差し戻し</span></td></tr>
+        <tr><td>KPI</td><td>このタスクの目標（例：2 案、掲載 3 件）</td></tr>
+        <tr><td>見込み</td><td>かかりそうな時間</td></tr>
+        <tr><td>実績</td><td>ログから自動で入る時間（承認済み）。未承認の分は下に小さく出ます</td></tr>
+        <tr><td>判定と理由</td><td>KPI に届いたか（期待以上・期待どおり・届かず）。終わったら上長と話して付けます</td></tr>
+      </table></div>
+      <h3>タスクを足す</h3>
+      <p>表の下の <span class="ui">タスクを追加（Enter）</span> にタイトルを入れて Enter。左のボタンでアイコンも選べます。足したら担当と締め切りを入れます。</p>
+      <p>行の左の点々をつかむと、並べ替えられます。変えた内容はその場で保存されます。</p>
+    </section>
+
+    <section id="received">
+      <div class="section-eyebrow">仕事を進める</div>
+      <h2 class="section-title">他の職制から頼まれた仕事</h2>
+      <p class="section-lead">ほかの職制から頼まれた仕事（オーダー）は、自分の職制の職制長が担当を決めます。あなたが担当になると、ホームの「自分のタスク」に出ます。</p>
+      <figure class="shot"><a href="img/db-orders.png" target="_blank"><img src="img/db-orders.png" alt="受けたオーダーのタブ" loading="lazy"></a><figcaption>職制 DB の「受けたオーダー」タブ。自分の職制が頼まれている仕事の一覧</figcaption></figure>
+      <ul>
+        <li>担当になったら、そのタスクの<strong>期間・状態・見込み</strong>を自分で動かせます</li>
+        <li>ログは、頼んだ側のプロジェクト（例：クリエイティブの「SIMIUS パッケージ撮影」）とタスクを選んで書きます</li>
+        <li>終わったら状態を <span class="ui">完了</span> に。頼んだ側が「検収」すると、お金が動きます</li>
+      </ul>
+    </section>
+
+    <section id="meeting">
+      <div class="section-eyebrow">仕事を進める</div>
+      <h2 class="section-title">議事録を書く</h2>
+      <p class="section-lead">打ち合わせのメモは、プロジェクトのページの下の「議事録」に書きます。決まったことは、そのままタスクにできます。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>議事録を作る</h3>
+        <p>プロジェクトのページのいちばん下で、タイトルと日時を入れて <span class="ui">議事録を作る</span>。参加者にチェックを付けます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>決まったことをチェックリストで書く</h3>
+        <p>本文で <strong>[ ]</strong>（角かっこ 2 つと半角スペース）と打つと、チェックリストになります。決まったこと・宿題はチェックリストで書きます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3><span class="ui">決定事項をタスクにする</span> を押す</h3>
+        <p>チェックの付いていないチェックリストが候補に並びます。アイコン・担当・締め切りを選んで <span class="ui">選んだ 〇 件をタスクにする</span>。プロジェクトのタスク表に入ります。</p>
+        <figure class="shot"><a href="img/meeting-modal.png" target="_blank"><img src="img/meeting-modal.png" alt="決定事項をタスクにする画面" loading="lazy"></a><figcaption>候補ごとにアイコン・担当・締め切りを選べます</figcaption></figure>
+        <p>1 件だけなら、議事録の下の <span class="ui">タスクとして追加</span> からも足せます。</p>
+      </div></div>
+    </section>
+
+    <section id="gantt">
+      <div class="section-eyebrow">見る</div>
+      <h2 class="section-title">ガントとカレンダー</h2>
+      <figure class="shot"><a href="img/gantt.png" target="_blank"><img src="img/gantt.png" alt="ガント" loading="lazy"></a><figcaption>ガント。灰色 = プロジェクト、青 = タスク、緑 = 完了、赤 = 締め切りを過ぎた。赤い縦線が今日</figcaption></figure>
+      <p>職制・会社・メンバーで絞り込めます。<span class="ui">日</span> <span class="ui">週</span> <span class="ui">月</span> で拡大・縮小。<br>カレンダーは、タスクの締め切り・議事録・プロジェクトの終了日を月の表で見られます。</p>
+      <figure class="shot"><a href="img/cal.png" target="_blank"><img src="img/cal.png" alt="カレンダー" loading="lazy"></a><figcaption>カレンダー。青 = タスクの締め切り、赤 = 締め切り超過、黄 = 議事録、黒 = プロジェクトの終了日。押すとそのページが開きます</figcaption></figure>
+      <h3>Google カレンダーに出す</h3>
+      <ol>
+        <li>左の <span class="ui">カレンダー</span> を開き、<span class="ui">Google カレンダーと連携</span> を開く</li>
+        <li><span class="ui">自分用の URL を発行</span> → <span class="ui">URL をコピー</span></li>
+        <li>Google カレンダーの左の「他のカレンダー ＋」→「URL で追加」に貼る</li>
+      </ol>
+      <p>締め切りなどが Google カレンダーに出ます（更新は数時間おき）。URL は自分専用なので、人に渡さないでください。<br>同じ枠の右側で、Google カレンダーの自分の予定を職制ハブのカレンダーに重ねることもできます。</p>
+    </section>
+
+    <section id="ledger">
+      <div class="section-eyebrow">見る</div>
+      <h2 class="section-title">台帳（自分の時間）</h2>
+      <p class="section-lead">左の <span class="ui">台帳</span> で、この半期に、どのクライアントのどの仕事に何時間使ったかが一覧になります。</p>
+      <figure class="shot"><a href="img/ledger-lead.png" target="_blank"><img src="img/ledger-lead.png" alt="業務台帳" loading="lazy"></a><figcaption>業務台帳。クライアント → 仕事 → タスクの順に、時間とコストが並びます</figcaption></figure>
+      <ul>
+        <li>数えるのは<strong>承認済みのログだけ</strong>です。未承認は上に別で出ます</li>
+        <li>コスト（円）は、あなたの給与から出した時給で数えたもの。<strong>見えるのは本人と管理者だけ</strong>です</li>
+        <li>右上の <span class="ui">CSV</span> で表計算ソフトに出せます</li>
+      </ul>
+    </section>
+
+    <section id="pl">
+      <div class="section-eyebrow">見る</div>
+      <h2 class="section-title">職制 PL</h2>
+      <p class="section-lead">左の <span class="ui">PL</span> は、職制のお金の表です。予算と、ほかの職制から受けた仕事（社内売上）が収入、人件費・ほかの職制に頼んだ仕事・社外への支払いが支出です。</p>
+      <figure class="shot"><a href="img/pl-wallet.png" target="_blank"><img src="img/pl-wallet.png" alt="職制の財布" loading="lazy"></a><figcaption>メンバーに見える「財布」。予算と、使った時間・未承認の時間</figcaption></figure>
+      <figure class="shot"><a href="img/pl-table.png" target="_blank"><img src="img/pl-table.png" alt="メンバーに見える PL 表" loading="lazy"></a><figcaption>メンバーに見える PL 表。人件費などは「—」で、時間が出ます</figcaption></figure>
+      <p>人件費は給与から出すため、<strong>メンバーには人件費とそこから計算できる円（利益など）は「—」で出ます</strong>。代わりに時間が出ます。予算と社内売上は見えます。<br>全職制の要約（右上の <span class="ui">全職制の要約</span>）では、どの職制が予算と仕事をどれだけ持っているかが見られます。</p>
+    </section>
+
+    <section id="privacy">
+      <div class="section-eyebrow">見る</div>
+      <h2 class="section-title">誰に何が見えるか</h2>
+      <p class="section-lead">あなたの情報が誰に見えるかの一覧です。</p>
+      <div class="table-wrap"><table>
+        <tr><th>あなたの</th><th>本人</th><th>上長</th><th>職制長</th><th>同じ職制のメンバー</th></tr>
+        <tr><td>ログ（やったこと・時間）</td><td class="c">◯</td><td class="c">◯</td><td class="c">上長がいない人だけ</td><td class="c">✕</td></tr>
+        <tr><td>プロジェクトごとの時間</td><td class="c">◯</td><td class="c">◯</td><td class="c">◯</td><td class="c">✕</td></tr>
+        <tr><td>時間から出したコスト（円）</td><td class="c">◯</td><td class="c">✕</td><td class="c">✕</td><td class="c">✕</td></tr>
+        <tr><td>報酬（月収・年収・ボーナス）</td><td class="c">◯</td><td class="c">✕</td><td class="c">◯</td><td class="c">✕</td></tr>
+        <tr><td>グレード</td><td class="c">◯</td><td class="c">◯</td><td class="c">◯</td><td class="c">✕</td></tr>
+        <tr><td>名前・職制・入社日</td><td class="c">◯</td><td class="c">◯</td><td class="c">◯</td><td class="c">◯</td></tr>
+        <tr><td>上長メモ</td><td class="c">✕</td><td class="c">◯</td><td class="c">◯</td><td class="c">✕</td></tr>
+      </table></div>
+      <p style="font-size:0.75rem;color:var(--color-text-muted)">管理者はすべて見られます。上長 = あなたの三人組の長。職制長 = あなたの上長ラインの上の職制長。</p>
+    </section>
+
+    <section id="faq">
+      <div class="section-eyebrow">困ったとき</div>
+      <h2 class="section-title">よくある質問</h2>
+      <details class="faq"><summary>先週のログを書き忘れた</summary><p>ログの画面で <span class="ui">‹</span> を押して先週に戻れば書けます。上長に「先週分を書きました」と一言伝えると承認が早いです。</p></details>
+      <details class="faq"><summary>選びたいプロジェクトやタスクが出てこない</summary><p>会社と仕事の組み合わせが合っているか確かめてください。仕事は、自分が入っているプロジェクトと、自分の職制のプロジェクトから選べます。それでも無ければ、上長にメンバーに入れてもらうか、タスクを作ってもらってください。</p></details>
+      <details class="faq"><summary>保存できない。赤い文字が出る</summary><p>赤い文字に理由が書いてあります。多いのは「時間が 0.5 きざみでない」「成果物リンクが無い（リンクなしにチェックして理由を書く）」「うち残業が時間より多い」の 3 つです。</p></details>
+      <details class="faq"><summary>承認済みの行を直したい</summary><p>承認済みの行は自分では直せません。上長に伝えてください。</p></details>
+      <details class="faq"><summary>タスクを消したい</summary><p>タスク表の行の右のゴミ箱で消せます。ログが付いたタスクは消せないので、状態を <span class="ui">中止</span> にしてください。ほかの職制から頼まれたタスクは、頼んだ側でないと消せません。</p></details>
+      <details class="faq"><summary>スマホで使える？</summary><p>見ることはできます。ログやタスクの入力は、表が横に長いのでパソコンがおすすめです。</p></details>
+      <details class="faq"><summary>職制を兼務している</summary><p>ログの「職制」で、どちらの職制の仕事として書くかを選べます。左のメニューの職制 DB にも両方が出ます。</p></details>
+    </section>
+
+    <section id="contact">
+      <div class="section-eyebrow">困ったとき</div>
+      <h2 class="section-title">聞く先</h2>
+      <ul>
+        <li><strong>仕事の中身・ログの書き方</strong> → あなたの上長</li>
+        <li><strong>ログインできない・画面がおかしい・こうしてほしい</strong> → 管理者（佐々木）。画面の写真と、何をしたらどうなったかを送ってください</li>
+      </ul>
+    </section>
+
+    <footer>
+      INSTYLE GROUP / 職制ハブ マニュアル（メンバー向け）<br>
+      アプリ：<a href="https://app.instyle.group/ig-shokusei-hub/">app.instyle.group/ig-shokusei-hub</a>　／　職制長・上長向け：<a href="./leader.html">leader.html</a>
+    </footer>
+  </main>
+</div>

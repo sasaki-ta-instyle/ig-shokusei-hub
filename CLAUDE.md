@@ -28,6 +28,16 @@
 
 > ポート台帳（`~/Workspace/docs/conoha-port-registry.md`）登録済み。本番 DB のマスタは Mac から SSH トンネル（`ssh -N -L 15432:127.0.0.1:5432 conoha-deploy`）経由で `pnpm seed` を流す。`pnpm fixtures`（design.md §11/§16 の PR 例）は試験公開の見本として本番 DB にも入れてある（Aさん〜Fさん・プロジェクト 3 件など）。実データを入れ始める前に、fixtures が作った行（`db/fixtures.ts` 冒頭のコメントにある範囲）を消す。マイグレーションはデプロイ時にサーバ上で `node scripts/migrate.mjs` が流す。
 
+## 使い方マニュアル（`manual/`）— アプリと一緒に直す
+
+公開先: `https://cpc.instyle.group/html/ig-shokusei-hub-manual/leader.html`（職制長・上長）/ `member.html`（メンバー）。
+
+- **画面・操作・権限・計算を変えたら、同じ変更でマニュアルも直す**。「本番にあげて」でアプリを反映したら、続けて `bash manual/publish.sh` でマニュアルも上げる（組み立て → OGP チェック → cpc へ rsync → 200 確認）
+- 文章は `manual/_src/leader.body.html` / `member.body.html`。2 枚で共通の章（考え方）は `manual/_src/philosophy.html` に 1 つだけ置き、`<!--INCLUDE philosophy.html-->` で差し込む。見た目は `manual/_src/style.css`、組み立ては `manual/_src/build.py`
+- 写真は `manual/img/`。撮るときはローカルの見本 DB（`ig_shokusei_hub_manual`、架空のメンバー・給与）で、報酬が写る部分は切り落とす。撮影の元画像は `manual/_raw/`（git に入れない・サーバに上げない）
+- 権限の書き方は画面の見え方ではなく `lib/authz.ts` に合わせる。決まっていないこと（ボーナスの出し方など）は「検討中」と書く
+- 生成物の `manual/leader.html` `manual/member.html` は git に入れない（publish.sh が毎回作る）
+
 ## 環境変数
 
 | キー | 用途 | 必須 |
@@ -73,7 +83,7 @@ export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"
 createdb ig_shokusei_hub        # 初回のみ
 pnpm install
 pnpm migrate                     # db/migrations を適用
-pnpm seed                        # 職制 11 / 会社 11 / メンバー 8 / 期 1（何回流しても同じ）
+pnpm seed                        # 職制 13 / 会社 37 / ブランド 15 / 今の期の担当表 125 / メンバー 8 / 期 1（何回流しても同じ）
 pnpm fixtures                    # 開発用の例（design.md §11/§16 の PR 例）。本番では止まる
 pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 ```

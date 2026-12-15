@@ -15,6 +15,8 @@ export type ProjectPropsData = {
   name: string;
   status: ProjectStatus;
   companyId: number | null;
+  /** ブランド・プロジェクト（会社のもの）。null = なし。 */
+  brandId: number | null;
   shokuseiId: number;
   memberIds: number[];
   startDate: string | null;
@@ -32,6 +34,7 @@ export type ProjectPropsData = {
 };
 
 type Opt = { id: number; name: string };
+type BrandOpt = { id: number; companyId: number; name: string; archived: boolean };
 
 export function ProjectTitle({ id, name, icon, canEdit }: { id: number; name: string; icon: string | null; canEdit: boolean }) {
   const { status, run } = useSaver();
@@ -69,6 +72,7 @@ export function ProjectProps({
   p,
   canEdit,
   companies,
+  brands,
   shokusei,
   members,
   owners,
@@ -76,6 +80,8 @@ export function ProjectProps({
   p: ProjectPropsData;
   canEdit: boolean;
   companies: Opt[];
+  /** ブランド（アーカイブも含む）。選択肢はプロジェクトの会社の、アーカイブしていないものだけ。 */
+  brands: BrandOpt[];
   shokusei: Opt[];
   members: Opt[];
   /** 主の候補（上長 → ほかのメンバー）。主は基本はその職制の上長。 */
@@ -84,6 +90,9 @@ export function ProjectProps({
   const { status, run } = useSaver();
   const save = (patch: Record<string, unknown>) => run("PATCH", `/api/projects/${p.id}`, patch);
   const nameOf = (list: Opt[], id: number | null) => list.find((x) => x.id === id)?.name ?? "—";
+  const currentBrand = brands.find((b) => b.id === p.brandId);
+  // 今付いているブランドは、アーカイブ済みでも選択肢に残す（表示が「なし」に化けないように）
+  const brandOptions = brands.filter((b) => b.companyId === p.companyId && (!b.archived || b.id === p.brandId));
 
   const textField = (key: "kgi" | "kgiResult" | "url" | "progressNote", label: string, multiline = false) => {
     const current = p[key] ?? "";
@@ -182,6 +191,28 @@ export function ProjectProps({
         </select>
       ) : (
         nameOf(companies, p.companyId)
+      ),
+    },
+    {
+      label: "ブランド",
+      node: canEdit ? (
+        <select
+          aria-label="ブランド"
+          className="select"
+          value={p.brandId ?? ""}
+          disabled={p.companyId === null}
+          title={p.companyId === null ? "先に会社を選んでください" : undefined}
+          onChange={(e) => void save({ brandId: e.target.value ? Number(e.target.value) : null })}
+        >
+          <option value="">なし</option>
+          {brandOptions.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.archived ? `${b.name}（アーカイブ）` : b.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        (currentBrand?.name ?? "—")
       ),
     },
     {

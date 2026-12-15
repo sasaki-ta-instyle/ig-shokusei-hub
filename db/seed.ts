@@ -1,8 +1,8 @@
 /**
  * 本番にも入れる初期データ（冪等。何回流しても件数は変わらない）。docs/spec.md §2 seed。
- *   期 1 / 職制 11 / 単価 11 / 会社 11 / 業態比率（5 業態 × 11 職制）/ メンバー 8 / タレント指標の定義 7
- * 既にある行は上書きしない（/admin で直した値を seed で戻さないため）。
- * 予算・担当表・プロジェクトは入れない（開発用は db/fixtures.ts）。
+ *   期 1 / 職制 13 / 単価 13 / 会社 37 / ブランド 15 / 業態比率（7 業態 × 13 職制）/ 今の期の担当表 125 / メンバー 8 / タレント指標の定義 9
+ * 一覧は db/seed-data.ts。既にある行は上書きしない（/admin で直した値を seed で戻さないため）。
+ * 予算・プロジェクトは入れない（開発用は db/fixtures.ts）。
  * 必須 env：DATABASE_URL、SEED_INITIAL_PASSWORD（メンバーの初期パスワード）
  */
 import { config } from "dotenv";
@@ -11,117 +11,20 @@ config();
 
 import { and, eq } from "drizzle-orm";
 import { closeDb, db, schema } from "./client";
-import type { BusinessType, MemberRole, TalentGranularity, TalentUnit, TalentVisibility } from "./schema";
+import { BUSINESS_TYPES } from "../lib/master-labels";
+import {
+  SEED_ASSIGNMENTS,
+  SEED_BRANDS,
+  SEED_COMPANIES,
+  SEED_HOURLY_RATE,
+  SEED_MEMBERS,
+  SEED_PERIOD,
+  SEED_SHOKUSEI,
+  SEED_TALENT_METRICS,
+  SEED_WORK_RULES,
+  ratioFor,
+} from "./seed-data";
 import { hashPassword, validateNewPassword } from "../lib/auth";
-
-export const SEED_PERIOD = {
-  code: "2026H2",
-  label: "2026 下期",
-  startDate: "2026-10-01",
-  endDate: "2027-03-31",
-  isCurrent: true,
-} as const;
-
-export const SEED_SHOKUSEI: readonly { code: string; name: string }[] = [
-  { code: "cr", name: "クリエイティブ" },
-  { code: "pr", name: "PR" },
-  { code: "ec", name: "EC・FC" },
-  { code: "hr", name: "人事" },
-  { code: "pdt", name: "プロダクト" },
-  { code: "mk", name: "マーケティング" },
-  { code: "cs", name: "CS" },
-  { code: "acc", name: "経理・秘書" },
-  { code: "sys", name: "システム" },
-  { code: "con", name: "コンサルティング" },
-  { code: "sales", name: "セールス" },
-];
-
-/** 社内外注の単価（仮、円/時）。他の職制に頼むときの合意金額の初期値にだけ使う（人件費は実際の給与の時給）。 */
-export const SEED_HOURLY_RATE = 5000;
-
-/**
- * 勤務ルール（時給と残業の割増の元）。2026 年度は 10:00〜18:00、2027 年度から 10:30〜18:00。
- * 休憩 1 時間・固定残業 11 時間/月・割増 1.25・夏期休暇 3 日・年末年始 12/29〜1/3。
- */
-export const SEED_WORK_RULES = [
-  { effectiveOn: "2026-04-01", startTime: "10:00", endTime: "18:00" },
-  { effectiveOn: "2027-04-01", startTime: "10:30", endTime: "18:00" },
-].map((r) => ({
-  ...r,
-  breakMinutes: 60,
-  fixedOvertimeHours: "11",
-  overtimePremium: "1.25",
-  summerLeaveDays: 3,
-  yearEndFrom: "12-29",
-  yearEndTo: "01-03",
-}));
-
-/** 業態は仮。 */
-export const SEED_COMPANIES: readonly { name: string; businessType: BusinessType }[] = [
-  { name: "グループ", businessType: "other" },
-  { name: "メビウス", businessType: "cosme" },
-  { name: "バンプ", businessType: "other" },
-  { name: "Provision", businessType: "other" },
-  { name: "焼鶏S", businessType: "food" },
-  { name: "マルゴット", businessType: "food" },
-  { name: "きぬ川", businessType: "food" },
-  { name: "カヌレ虓", businessType: "food" },
-  { name: "カミーユ", businessType: "food" },
-  { name: "テクベン", businessType: "other" },
-  { name: "Less", businessType: "other" },
-];
-
-/**
- * 業態 × 職制の一般比率（design.md §4-2、すべて仮）。[ratio%, 媒体費%]。
- * 表に無い職制（プロダクト・セールス）と other は 0%。
- */
-export const SEED_RATIOS: Record<Exclude<BusinessType, "other">, Record<string, [number, number]>> = {
-  cosme: { mk: [19, 15], cr: [4, 0], pr: [1.5, 0], ec: [4, 0], cs: [2, 0], hr: [1, 0], acc: [1, 0], sys: [1, 0], con: [1, 0] },
-  food: { mk: [2.5, 2], cr: [2, 0], pr: [0.5, 0], ec: [0.5, 0], cs: [0, 0], hr: [1.5, 0], acc: [1, 0], sys: [0.5, 0], con: [1, 0] },
-  apparel: { mk: [7, 5], cr: [3, 0], pr: [1, 0], ec: [4, 0], cs: [1, 0], hr: [1, 0], acc: [1, 0], sys: [1, 0], con: [1, 0] },
-  invest: { mk: [1, 1], cr: [0.5, 0], pr: [0.5, 0], ec: [0, 0], cs: [0.5, 0], hr: [1, 0], acc: [1, 0], sys: [0.5, 0], con: [1, 0] },
-};
-
-export const SEED_MEMBERS: readonly { name: string; role: MemberRole; isAdmin?: boolean }[] = [
-  { name: "佐々木", role: "chief", isAdmin: true },
-  { name: "山田", role: "member" },
-  { name: "町田", role: "member" },
-  { name: "柏木", role: "member" },
-  { name: "中野", role: "member" },
-  { name: "田邉", role: "member" },
-  { name: "堀内", role: "member" },
-  { name: "近岡", role: "member" },
-];
-
-/** タレント指標の定義（管理 → タレントで足す・直す・アーカイブできる）。 */
-export const SEED_TALENT_METRICS: readonly {
-  key: string;
-  label: string;
-  unit: TalentUnit;
-  granularity: TalentGranularity;
-  visibility: TalentVisibility;
-  comparePrevious: boolean;
-}[] = [
-  { key: "review_360", label: "360評価", unit: "score", granularity: "half", visibility: "line", comparePrevious: false },
-  { key: "overtime_hours", label: "残業時間", unit: "hours", granularity: "month", visibility: "line", comparePrevious: true },
-  { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
-  { key: "flex_ticket_count", label: "フレックスチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
-  { key: "telework_ticket_count", label: "テレワークチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
-  { key: "paid_leave_usage", label: "有休消化率", unit: "percent", granularity: "half", visibility: "line", comparePrevious: false },
-  // 値はサンクスカードのシステムから出す予定
-  { key: "thanks_sent_count", label: "ありがとうを送った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
-  { key: "thanks_received_count", label: "ありがとうを貰った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
-  // イベントの出席率は食事会も含める（食事会の出席率は 0018、お弁当の注文率は 0019 でアーカイブ済み）
-  { key: "event_attendance", label: "イベントの出席率", unit: "percent", granularity: "month", visibility: "line", comparePrevious: false },
-];
-
-const BUSINESS_TYPES: readonly BusinessType[] = ["cosme", "food", "apparel", "invest", "other"];
-
-function ratioFor(type: BusinessType, code: string): [number, number] {
-  if (type === "other") return [0, 0];
-  const row = SEED_RATIOS[type];
-  return Object.hasOwn(row, code) ? row[code] : [0, 0];
-}
 
 async function main() {
   const initialPassword = process.env.SEED_INITIAL_PASSWORD;
@@ -163,6 +66,15 @@ async function main() {
       .insert(schema.companies)
       .values(SEED_COMPANIES.map((c, i) => ({ ...c, sortOrder: (i + 1) * 10 })))
       .onConflictDoNothing({ target: schema.companies.name });
+
+    // ブランド・プロジェクト（会社は名前で引く）
+    const companyIdOf = new Map((await tx.select().from(schema.companies)).map((c) => [c.name, c.id]));
+    const brandValues = SEED_BRANDS.flatMap(({ company, names }) => {
+      const companyId = companyIdOf.get(company);
+      if (companyId === undefined) throw new Error(`会社 ${company} がありません`);
+      return names.map((name, i) => ({ companyId, name, sortOrder: (i + 1) * 10 }));
+    });
+    await tx.insert(schema.brands).values(brandValues).onConflictDoNothing({ target: [schema.brands.companyId, schema.brands.name] });
 
     // 業態比率
     const ratioValues = BUSINESS_TYPES.flatMap((type) =>
@@ -207,6 +119,26 @@ async function main() {
     if (current.length === 0) {
       await tx.update(schema.periods).set({ isCurrent: true }).where(and(eq(schema.periods.id, period.id)));
     }
+
+    // 今の期の担当表（同じ職制・会社・期の行があれば足さない）。一覧の職制・会社が無ければ止める
+    const [currentPeriod] = await tx.select().from(schema.periods).where(eq(schema.periods.isCurrent, true));
+    const shokuseiIdOf = new Map((await tx.select().from(schema.shokusei)).map((s) => [s.code, s.id]));
+    const companyIdNow = new Map((await tx.select().from(schema.companies)).map((c) => [c.name, c.id]));
+    const existing = new Set(
+      (await tx.select().from(schema.assignments).where(eq(schema.assignments.periodId, currentPeriod.id))).map(
+        (a) => `${a.shokuseiId}:${a.companyId}`,
+      ),
+    );
+    const assignmentValues = SEED_ASSIGNMENTS.flatMap(({ code, companies }) => {
+      const shokuseiId = shokuseiIdOf.get(code);
+      if (shokuseiId === undefined) throw new Error(`担当表の職制 ${code} がありません`);
+      return companies.map((name) => {
+        const companyId = companyIdNow.get(name);
+        if (companyId === undefined) throw new Error(`担当表の会社 ${name} がありません`);
+        return { shokuseiId, companyId, periodId: currentPeriod.id, startMonth: 1, endMonth: 6 };
+      });
+    }).filter((a) => !existing.has(`${a.shokuseiId}:${a.companyId}`));
+    if (assignmentValues.length > 0) await tx.insert(schema.assignments).values(assignmentValues);
   });
 
   const counts = await Promise.all(
@@ -217,7 +149,9 @@ async function main() {
         ["shokusei_rates", schema.shokuseiRates],
         ["work_rules", schema.workRules],
         ["companies", schema.companies],
+        ["brands", schema.brands],
         ["ratios", schema.ratios],
+        ["assignments", schema.assignments],
         ["members", schema.members],
         ["talent_metrics", schema.talentMetrics],
       ] as const

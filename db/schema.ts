@@ -25,10 +25,13 @@ import {
 
 // ─── enum ────────────────────────────────────────────────────────────
 
+/** 業態。表示名と並び順は lib/master-labels.ts（other は「未分類」）。 */
 export const businessTypeEnum = pgEnum("business_type", [
   "cosme",
   "food",
   "apparel",
+  "consult",
+  "media",
   "invest",
   "other",
 ]);
@@ -166,6 +169,24 @@ export const companies = pgTable("companies", {
   archivedAt: archivedAt(),
 });
 
+/**
+ * ブランド・プロジェクト（会社の下の 1 段。組織図の「会社/ブランド/プロジェクト」）。
+ * プロジェクトは会社を選んだうえで、その会社のブランドを 1 つ選べる（projects.brand_id、任意）。
+ */
+export const brands = pgTable(
+  "brands",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archivedAt: archivedAt(),
+  },
+  (t) => [unique("brands_company_name_uq").on(t.companyId, t.name)],
+);
+
 export const companyBudgets = pgTable(
   "company_budgets",
   {
@@ -300,6 +321,8 @@ export const projects = pgTable("projects", {
     .notNull()
     .references(() => shokusei.id),
   companyId: integer("company_id").references(() => companies.id),
+  /** ブランド・プロジェクト。company_id の会社のブランドだけ（保存時に lib/brand-rule.ts で確かめる）。null = なし。 */
+  brandId: integer("brand_id").references(() => brands.id),
   name: text("name").notNull(),
   /** 一覧・ページで名前の前に出すアイコン（lib/item-icons.ts の ITEM_ICONS のキー）。null はアイコンなし。 */
   icon: text("icon"),

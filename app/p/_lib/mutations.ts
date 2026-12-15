@@ -16,6 +16,7 @@ import { loadProject, refOf, type ProjectWithMembers } from "./data";
 import { taskPerms, taskRequester } from "./task-perms";
 import { isItemIcon } from "@/lib/item-icons";
 import { splitByHours } from "@/lib/pl/orders";
+import { assertProjectBrand } from "@/lib/brand-rule";
 
 const TASK_STATUSES = taskStatusEnum.enumValues;
 const JUDGEMENTS = judgementEnum.enumValues;
@@ -58,6 +59,17 @@ async function assertActiveCompany(id: number) {
     .from(schema.companies)
     .where(and(eq(schema.companies.id, id), isNull(schema.companies.archivedAt)));
   if (!c) throw new v.ValidationError("会社が見つかりません");
+}
+
+/** 保存後の会社とブランドが合っているか（lib/brand-rule.ts）。ブランドはアーカイブも含めて読む。 */
+async function assertBrandFits(companyId: number | null, brandId: number | null, previousBrandId: number | null) {
+  if (brandId === null) return;
+  const [brand] = await db
+    .select({ id: schema.brands.id, companyId: schema.brands.companyId, archivedAt: schema.brands.archivedAt })
+    .from(schema.brands)
+    .where(eq(schema.brands.id, brandId))
+    .limit(1);
+  assertProjectBrand({ companyId, brandId, brand, previousBrandId });
 }
 
 function assertRange(start: string | null, end: string | null, label = "終了日") {
@@ -130,6 +142,7 @@ const PROJECT_KEYS = new Set([
   "icon",
   "status",
   "companyId",
+  "brandId",
   "shokuseiId",
   "memberIds",
   "startDate",
@@ -172,6 +185,15 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
     const companyId = v.optionalInt(src, "companyId", "会社", { min: 1 });
     if (companyId !== null) await assertActiveCompany(companyId);
     set.companyId = companyId;
+  }
+  if (has("brandId")) set.brandId = v.optionalInt(src, "brandId", "ブランド", { min: 1 });
+  // 会社かブランドが変わるときは、保存後の組み合わせで確かめる（会社を変えて今のブランドが合わなくなるときも拒否）
+  if (has("companyId") || has("brandId")) {
+    await assertBrandFits(
+      set.companyId !== undefined ? set.companyId : p.companyId,
+      set.brandId !== undefined ? set.brandId : p.brandId,
+      p.brandId,
+    );
   }
   if (has("shokuseiId")) {
     const shokuseiId = v.id(src, "shokuseiId", "職制");

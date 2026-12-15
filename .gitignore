@@ -43,3 +43,8 @@ next-env.d.ts
 
 # conversation logs (local working memory)
 _conversation-logs/
+
+# マニュアル：生成物と撮影の元画像（架空の給与が写る）は入れない
+manual/leader.html
+manual/member.html
+manual/_raw/

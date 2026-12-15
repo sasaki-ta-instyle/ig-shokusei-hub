@@ -6,6 +6,8 @@
  * - GLOBAL_ORDER_TABLES（職制・会社・メンバー）は、その並びで sort_order を振り直す＝表面（サイドバー・選択肢など）もそろう
  */
 
+import { BUSINESS_TYPES } from "./master-labels";
+
 export type SortDir = "asc" | "desc";
 export type SortSpec = { column: string; dir: SortDir };
 export type SortValue = string | number | boolean | null | undefined;
@@ -14,7 +16,8 @@ export const ADMIN_SORT_COLUMNS = {
   periods: ["code", "label", "startDate", "endDate", "isCurrent"],
   shokusei: ["code", "name", "hourlyRate", "sortOrder", "archived"],
   companies: ["name", "businessType", "salesBudget", "sortOrder", "archived"],
-  ratios: ["name", "cosme", "food", "apparel", "invest", "other"],
+  // 業態の列は lib/master-labels.ts の BUSINESS_TYPES（業態を足すと列も増える）
+  ratios: ["name", ...BUSINESS_TYPES],
   assignments: ["shokusei", "company", "startMonth", "endMonth"],
   // sortOrder は見出しに出さない（並びを覚えていないときの並び＝表面と同じ順）
   members: ["name", "role", "primaryShokusei", "extraShokusei", "lead", "status", "sortOrder"],
