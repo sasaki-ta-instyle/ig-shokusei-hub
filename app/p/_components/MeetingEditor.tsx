@@ -6,7 +6,8 @@
  */
 import { useCallback, useRef, useState } from "react";
 import { ListChecks, Plus } from "@phosphor-icons/react";
-import { Badge, Button, Modal } from "@/components/ui";
+import { Badge, Button, IconPicker, Modal } from "@/components/ui";
+import type { ItemIconKey } from "@/lib/item-icons";
 import { BlockEditor, type EditorApi } from "./BlockEditor";
 import { send } from "./send";
 import { SaverMessage, useSaver } from "./useSaver";
@@ -33,16 +34,17 @@ export function MeetingEditor({
 }) {
   const { status, run, busy } = useSaver();
   const api = useRef<EditorApi | null>(null);
-  const [candidates, setCandidates] = useState<{ text: string; checked: boolean; assignee: string; due: string }[] | null>(null);
+  const [candidates, setCandidates] = useState<{ text: string; checked: boolean; icon: ItemIconKey | null; assignee: string; due: string }[] | null>(null);
   const [source, setSource] = useState<"selection" | "checklist">("checklist");
   const [quick, setQuick] = useState("");
+  const [quickIcon, setQuickIcon] = useState<ItemIconKey | null>(null);
 
   const save = useCallback((doc: unknown[]) => send("PATCH", `/api/meetings/${meetingId}`, { body: doc }), [meetingId]);
   const onReady = useCallback((a: EditorApi) => {
     api.current = a;
   }, []);
 
-  const createTasks = async (items: { title: string; assigneeMemberId: number | null; dueDate: string | null }[]) =>
+  const createTasks = async (items: { title: string; icon: ItemIconKey | null; assigneeMemberId: number | null; dueDate: string | null }[]) =>
     run("POST", `/api/meetings/${meetingId}/tasks`, { tasks: items }, `${items.length} 件のタスクを作りました`);
 
   return (
@@ -117,7 +119,7 @@ export function MeetingEditor({
               onClick={() => {
                 const c = api.current?.candidates() ?? [];
                 setSource(c[0]?.source ?? "checklist");
-                setCandidates(c.map((x) => ({ text: x.text, checked: true, assignee: "", due: "" })));
+                setCandidates(c.map((x) => ({ text: x.text, checked: true, icon: null, assignee: "", due: "" })));
               }}
             >
               決定事項をタスクにする
@@ -133,15 +135,23 @@ export function MeetingEditor({
           onSubmit={(e) => {
             e.preventDefault();
             if (!quick.trim()) return;
-            void createTasks([{ title: quick.trim(), assigneeMemberId: null, dueDate: null }]).then((r) => {
-              if (r.ok) setQuick("");
+            void createTasks([{ title: quick.trim(), icon: quickIcon, assigneeMemberId: null, dueDate: null }]).then((r) => {
+              if (r.ok) {
+                setQuick("");
+                setQuickIcon(null);
+              }
             });
           }}
         >
-          <label className="min-w-64 flex-1">
-            <span className="field-label">タスクとして追加（このプロジェクトのタスク表に入ります）</span>
-            <input className="input" value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="例：LP の構成案を 12/20 までに出す" />
-          </label>
+          <div className="min-w-64 flex-1">
+            <label className="field-label" htmlFor={`meeting-${meetingId}-quick`}>
+              タスクとして追加（このプロジェクトのタスク表に入ります）
+            </label>
+            <div className="flex items-center gap-2">
+              <IconPicker icon={quickIcon} label="タスクのアイコン" onChange={setQuickIcon} />
+              <input id={`meeting-${meetingId}-quick`} className="input flex-1" value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="例：LP の構成案を 12/20 までに出す" />
+            </div>
+          </div>
           <Button type="submit" size="sm" icon={<Plus size={16} />} disabled={busy || !quick.trim()}>
             追加
           </Button>
@@ -160,7 +170,7 @@ export function MeetingEditor({
               e.preventDefault();
               const items = candidates
                 .filter((c) => c.checked && c.text.trim())
-                .map((c) => ({ title: c.text.trim().slice(0, 200), assigneeMemberId: c.assignee ? Number(c.assignee) : null, dueDate: c.due || null }));
+                .map((c) => ({ title: c.text.trim().slice(0, 200), icon: c.icon, assigneeMemberId: c.assignee ? Number(c.assignee) : null, dueDate: c.due || null }));
               if (items.length === 0) return;
               void createTasks(items).then((r) => {
                 if (r.ok) setCandidates(null);
@@ -176,6 +186,11 @@ export function MeetingEditor({
                     aria-label="タスクにする"
                     checked={c.checked}
                     onChange={(e) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, checked: e.target.checked } : x)))}
+                  />
+                  <IconPicker
+                    icon={c.icon}
+                    label="タスクのアイコン"
+                    onChange={(icon) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, icon } : x)))}
                   />
                   <input
                     className="input"

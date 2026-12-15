@@ -64,8 +64,11 @@
   font-size: 0.8125rem;
   cursor: pointer;
 }
-.hub-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
-@media (max-width: 767px) { .hub-candidate { grid-template-columns: auto minmax(0, 1fr); } }
+.hub-candidate { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+@media (max-width: 767px) {
+  .hub-candidate { grid-template-columns: auto auto minmax(0, 1fr); }
+  .hub-candidate > select, .hub-candidate > input[type="date"] { grid-column: 3; }
+}
 
 .hub-task-table td { vertical-align: top; }
 .hub-drag-handle {

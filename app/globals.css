@@ -519,7 +519,7 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 .item-icon-button:hover, .item-icon-button[aria-expanded="true"] { background: var(--color-surface-2); opacity: 1; }
 .item-icon-button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-focus-ring); }
 .item-icon-panel {
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+  position: fixed; z-index: 1000;
   display: grid; grid-template-columns: repeat(8, 32px); gap: 4px; padding: 8px;
   border-radius: var(--r); corner-shape: var(--corner-shape); background: var(--color-surface-3);
 }
