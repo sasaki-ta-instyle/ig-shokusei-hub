@@ -18,7 +18,9 @@ export function R360Block({ memberId, latest }: { memberId: number; latest: { cy
               {latest.cycle.name}（{latest.cycle.periodKey}）
             </span>
             <CycleBadge status={latest.cycle.status} />
-            {latest.cycle.status === "open" ? <span className="text-xs text-muted">回答中のため途中の集計です</span> : null}
+            {latest.cycle.status === "open" ? (
+              <span className="text-xs text-muted">{latest.results.peerWithheld ? "回答中のため他者評価は締めた後に出ます" : "回答中のため途中の集計です"}</span>
+            ) : null}
             <span className="flex-1" />
             <Link href={`/360/results/${latest.cycle.id}/${memberId}`} className="btn btn-secondary btn-sm">
               設問ごと・自由記述を見る

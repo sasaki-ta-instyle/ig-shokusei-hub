@@ -1,12 +1,12 @@
 "use server";
 /**
- * 管理 → 360評価 の操作：期を作る・開く・締める（同じトランザクションで review_360 に書く）・再計算して反映。
+ * 管理 → 360評価 の操作：期を作る・開く・締める（同じトランザクションで review_360 に書く。R360_AUDIENCE=admin の間は書かない）・再計算して反映。
  * 入口で requireActor → lib/talent/access の canAdminR360（lib/authz の r360.admin＝管理者として見ている管理者。AUTH_MODE=open は閉じる）→ 入力検証。
  */
 import { revalidatePath } from "next/cache";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
-import { assertTalent, canAdminR360 } from "@/lib/talent/access";
+import { assertTalent, canAdminR360, r360WritesMetric } from "@/lib/talent/access";
 import { closeCycle, createCycle, openCycle, recalcCycle, R360Error } from "@/lib/r360/data";
 import { R360_PERIOD_KEY } from "@/lib/r360/plan";
 import type { ActionResult } from "./actions";
@@ -46,13 +46,15 @@ export async function openR360Cycle(_prev: ActionResult, fd: FormData): Promise<
 
 export async function closeR360Cycle(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async (actorId) => {
-    const r = await closeCycle(v.int(fd, "id", "期", { min: 1 }), actorId);
+    const r = await closeCycle(v.int(fd, "id", "期", { min: 1 }), actorId, { writeMetric: r360WritesMetric() });
+    if (r.written === null) return "締めました。運用テスト中（管理者だけに表示）のため、タレント指標 360評価（review_360）には書いていません。全員に出した後で「再計算して反映」を押してください";
     return `締めました。360評価（review_360）に ${r.written} 人分を書きました`;
   });
 }
 
 export async function recalcR360Cycle(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async (actorId) => {
+    if (!r360WritesMetric()) throw new R360Error("運用テスト中（管理者だけに表示）は review_360 に書きません。360評価を全員に出してから押してください");
     const r = await recalcCycle(v.int(fd, "id", "期", { min: 1 }), actorId);
     return `360評価（review_360）に ${r.written} 人分を書き直しました`;
   });

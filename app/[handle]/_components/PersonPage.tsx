@@ -12,7 +12,7 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
+import { canEditInfra, canEditLeadNote, canViewR360, r360ViewerOf, talentAccess } from "@/lib/talent/access";
 import { latestResultFor } from "@/lib/r360/data";
 import { R360Block } from "./R360Block";
 import { PersonalInfra } from "./PersonalInfra";
@@ -75,7 +75,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     access.notes ? loadLeadNotes(memberId) : Promise.resolve(null),
     loadTrioMembers(),
     loadPageHandles(),
-    r360View ? latestResultFor(memberId) : Promise.resolve(null),
+    r360View ? latestResultFor(memberId, r360ViewerOf(viewer)) : Promise.resolve(null),
   ]);
   if (!basic) notFound();
 

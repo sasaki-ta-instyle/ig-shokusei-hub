@@ -1,7 +1,8 @@
 /**
  * 360度評価の結果の部品（サーバ部品）。人のページの「360評価」と結果ページ（/360/results/…）の両方で使う。
  * 渡すのは lib/r360/data の loadResults の結果だけ（呼ぶ側で canViewR360 を確かめてから読む）。
- * 他者が MIN_PEERS_FOR_DETAIL 人未満のときは設問ごとの内訳（気づきにくいところ）を出さない（誰が何と答えたか分からないように）。
+ * 誰か分からない他者が MIN_PEERS_FOR_DETAIL 人未満のときは設問ごとの内訳（気づきにくいところ）と他者の自由記述を出さない（誰が何と答えたか分からないように）。
+ * 回答中の期は、管理者以外には他者評価を出さない（peerWithheld）。
  */
 import { BookOpen, Eye } from "@phosphor-icons/react/dist/ssr";
 import { Badge, Budoux, Table, Td, Th } from "@/components/ui";
@@ -21,6 +22,11 @@ export function CycleBadge({ status }: { status: R360CycleStatus }) {
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
+/** 内訳を伏せているときの説明。見ている人自身の回答は数えない（自分の分を引けば残りの人の答えが分かるため）。 */
+export function peerDetailHiddenText(peerCount: number): string {
+  return `他者の回答は ${peerCount} 人分です。誰が何と答えたか分からないよう、設問ごとの内訳と他者の自由記述は出していません（見ている人自身の回答を除いて、他者が ${MIN_PEERS_FOR_DETAIL} 人以上のときに出ます）。`;
+}
+
 export const fmt1 = (n: number | null) => (n === null ? "—" : round1(n).toFixed(1));
 
 /** 自己評価・他者評価の平均・差。 */
@@ -30,7 +36,12 @@ export function ScoreFacts({ r }: { r: R360Results }) {
   return (
     <div className="grid grid-cols-3 gap-3">
       <Fact label="自己評価" value={s.selfScore === null ? "—" : String(s.selfScore)} max sub={r.selfSubmitted ? "提出済み" : "本人が未提出"} />
-      <Fact label="他者評価の平均" value={fmt1(s.peerAverage)} max sub={`${s.peerCount} 人が提出（${r.peerAssigned} 人中）`} />
+      <Fact
+        label="他者評価の平均"
+        value={fmt1(s.peerAverage)}
+        max
+        sub={r.peerWithheld ? "期を締めた後に出ます" : `${s.peerCount} 人が提出（${r.peerAssigned} 人中）`}
+      />
       <Fact
         label="差（他者 − 自己）"
         value={diff === null ? "—" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)}`}
@@ -114,9 +125,11 @@ export function BlindSpots({ r }: { r: R360Results }) {
       <p className="mb-2 text-xs text-muted">
         <Budoux>本人は「はい」、他者の過半数が「いいえ」と答えた設問です。攻略本は伸ばすための手がかりです。</Budoux>
       </p>
-      {s.peerDetailHidden ? (
+      {r.peerWithheld ? (
+        <p className="notice">他者評価は期を締めた後に出ます。</p>
+      ) : s.peerDetailHidden ? (
         <p className="notice">
-          <Budoux>{`他者の回答が ${s.peerCount} 人分のため、誰が何と答えたか分からないよう設問ごとの内訳は出していません（${MIN_PEERS_FOR_DETAIL} 人以上で出ます）。`}</Budoux>
+          <Budoux>{peerDetailHiddenText(s.peerCount)}</Budoux>
         </p>
       ) : s.selfScore === null || s.peerCount === 0 ? (
         <p className="notice">本人と他者の両方が提出すると出ます。</p>

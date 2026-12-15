@@ -7,8 +7,10 @@
 import { QUESTION_COUNT, SECTIONS } from "./questions";
 
 /**
- * 設問ごとの他者の内訳（はいの人数・気づきにくいところ）を出す最少人数。
- * 他者が 1 人だと「はいの数 0/1・1/1」でその人の答えがそのまま分かるので、2 人未満は内訳を出さない（合計と区分の平均だけ）。
+ * 設問ごとの他者の内訳（はいの人数・気づきにくいところ）と他者の自由記述を出す最少人数。
+ * 数えるのは「見ている人から見て誰の回答か分からない他者」（見ている人自身が評価者なら、その 1 件を引く）。
+ * 他者が 1 人だと「はいの数 0/1・1/1」でその人の答えがそのまま分かる。上長 L・メンバー A・B の組で L が A の結果を見ると、
+ * 他者 2 人のうち 1 人は L 自身なので、L の回答を引けば B の答えが分かる。どちらも 2 人未満として内訳を出さない（合計と区分の平均だけ）。
  */
 export const MIN_PEERS_FOR_DETAIL = 2;
 
@@ -62,21 +64,26 @@ export type ResultSummary = {
   /** 提出済みの peer の数（＝N）。 */
   peerCount: number;
   sections: { no: number; max: number; self: number | null; peerAverage: number | null }[];
-  /** 他者が MIN_PEERS_FOR_DETAIL 人未満で、設問ごとの内訳を伏せているか。 */
+  /** 見ている人から見て誰か分からない他者が MIN_PEERS_FOR_DETAIL 人未満で、設問ごとの内訳と自由記述を伏せているか。 */
   peerDetailHidden: boolean;
   /** 設問ごと：本人の回答と、他者のうち「はい」の人数（N 人中）。内訳を伏せているときは null。 */
   perQuestion: { no: number; self: 0 | 1 | null; peerYes: number | null }[];
-  /** 本人は「はい」なのに、他者の過半数が「いいえ」の設問（N ≥ MIN_PEERS_FOR_DETAIL のときだけ）。 */
+  /** 本人は「はい」なのに、他者の過半数が「いいえ」の設問（内訳を伏せていないときだけ）。 */
   blindSpots: number[];
 };
 
-export function summarize(input: { self: Sheet | null; peers: readonly Sheet[] }): ResultSummary {
+/**
+ * knownPeers = peers のうち、見ている人が自分で書いたもの（0 か 1）。見ている人がいない計算（review_360 への反映）は 0。
+ */
+export function summarize(input: { self: Sheet | null; peers: readonly Sheet[]; knownPeers?: number }): ResultSummary {
   const { self, peers } = input;
+  const knownPeers = input.knownPeers ?? 0;
   const peerCount = peers.length;
+  if (!Number.isInteger(knownPeers) || knownPeers < 0 || knownPeers > peerCount) throw new Error(`knownPeers が範囲外です: ${knownPeers}`);
   const peerTotals = peers.map(sheetTotal);
   const peerSections = peers.map(sectionTotals);
   const selfSections = self ? sectionTotals(self) : null;
-  const peerDetailHidden = peerCount > 0 && peerCount < MIN_PEERS_FOR_DETAIL;
+  const peerDetailHidden = peerCount > 0 && peerCount - knownPeers < MIN_PEERS_FOR_DETAIL;
 
   const perQuestion = Array.from({ length: QUESTION_COUNT }, (_, i) => ({
     no: i + 1,
@@ -85,7 +92,7 @@ export function summarize(input: { self: Sheet | null; peers: readonly Sheet[] }
   }));
   // 過半数が「いいえ」＝いいえの人数 > N / 2 ⇔ はいの人数 × 2 < N
   const blindSpots =
-    self && peerCount >= MIN_PEERS_FOR_DETAIL
+    self && peerCount > 0 && !peerDetailHidden
       ? perQuestion.filter((q) => q.self === 1 && q.peerYes !== null && q.peerYes * 2 < peerCount).map((q) => q.no)
       : [];
 

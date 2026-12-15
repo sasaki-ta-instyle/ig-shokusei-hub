@@ -102,6 +102,22 @@ describe("r360: 点数", () => {
     expect(r.peerAverage).toBe(50);
     expect(r.sections[0].peerAverage).toBe(15);
   });
+  it("見ている人自身が評価者なら、その 1 件を数えずに伏せるか決める（上長が自分の回答を引いて残り 1 人の答えを出せない）", () => {
+    const peers = [yesOn(range(1, 50)), yesOn(range(20, 80))];
+    const asOutsider = summarize({ self: all(1), peers });
+    expect(asOutsider.peerDetailHidden).toBe(false);
+    const asRater = summarize({ self: all(1), peers, knownPeers: 1 });
+    expect(asRater.peerDetailHidden).toBe(true);
+    expect(asRater.perQuestion.every((q) => q.peerYes === null)).toBe(true);
+    expect(asRater.blindSpots).toEqual([]);
+    expect(asRater.peerAverage).toBe(asOutsider.peerAverage);
+    // 3 人なら自分を引いても 2 人残るので出す
+    expect(summarize({ self: all(1), peers: [...peers, all(0)], knownPeers: 1 }).peerDetailHidden).toBe(false);
+  });
+  it("knownPeers が範囲外なら例外（黙って出さない）", () => {
+    expect(() => summarize({ self: null, peers: [all(1)], knownPeers: 2 })).toThrow(/knownPeers/);
+    expect(() => summarize({ self: null, peers: [], knownPeers: -1 })).toThrow(/knownPeers/);
+  });
 });
 
 // ─── 割り当て（三人組は lib/talent/trio.ts をそのまま使う） ─────────────
