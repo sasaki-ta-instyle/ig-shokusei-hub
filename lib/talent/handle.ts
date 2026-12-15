@@ -25,6 +25,7 @@ export function isHandleShape(v: unknown): v is string {
  * （tests/talent.test.ts が app/ を読んで漏れを確かめる）。
  */
 export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
+  "360",
   "admin",
   "api",
   "calendar",

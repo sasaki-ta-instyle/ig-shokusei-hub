@@ -125,6 +125,12 @@ export type Resources = {
   "talent.edit": null;
   /** 個人インフラ（手当＝確定拠出・家賃補助・交通費と、人ごとのツール）の入力。本人と管理者だけ（上長・職制長も他人のは入れない）。 */
   "talent.editInfra": { memberId: number };
+  /** 360度評価の割り当てに答える・提出する。評価者本人だけ（管理者も他人の分は答えない）。 */
+  "r360.answer": { raterId: number };
+  /** 360度評価の結果（自己評価・他者の平均・区分・設問ごと・自由記述）。talent.viewDetail と同じ人（本人＋talentNumbersCover）。 */
+  "r360.viewResult": MemberRef;
+  /** 360度評価の期の運用（作る・開く・締める・review_360 への反映）。talent.edit と同じ（管理者として見ている管理者）。 */
+  "r360.admin": null;
 };
 
 export type Action = keyof Resources;
@@ -305,6 +311,12 @@ export const RULES: { [A in Action]: Rule<A> } = {
     a.id !== r.about.memberId && talentLineCovers(a, r.about) && (r.authorId === a.id || a.role === "admin"),
   "talent.edit": (a) => a.role === "admin",
   "talent.editInfra": (a, r) => a.id === r.memberId || a.role === "admin",
+
+  // 360度評価。AUTH_MODE=open では 3 つとも閉じる（lib/talent/access-rules.ts の computeR360* が重ねる）
+  "r360.answer": (a, r) => a.id === r.raterId,
+  // 結果は人の数値なので、タレントの詳細と同じ線（職制長は部下だけ・上長は直属だけ・同じ組の相手は見ない）
+  "r360.viewResult": (a, r) => a.id === r.memberId || talentNumbersCover(a, r),
+  "r360.admin": (a) => a.role === "admin",
 };
 
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */

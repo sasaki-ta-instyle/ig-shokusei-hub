@@ -48,6 +48,7 @@
 | `GOOGLE_ALLOWED_DOMAIN` | ログインを許す Workspace のドメイン。`instyle.group` | google 時 |
 | `APP_ORIGIN` | 公開 URL のオリジン（`https://app.instyle.group`）。Google のリダイレクト URI と iCal の URL に使う | google 時 |
 | `TOKEN_ENC_KEY` | Google の refresh token を暗号化する鍵（32 バイトを base64）。変えると接続済みの人はつなぎ直しになる | google 時 |
+| `R360_AUDIENCE` | 360度評価を出す範囲。`admin` = 管理者（`is_admin`）だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**（勝手に全員へ開かない）。判定は `lib/r360/audience.ts` | 任意 |
 | `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
 
 ### AUTH_MODE
@@ -110,6 +111,19 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `app/admin/` `app/login/` `app/api/auth/` `app/api/health/` | 管理画面・ログイン |
 | `lib/table-sort.ts` `app/admin/_lib/sorting.ts` `components/ui/SortTh.tsx` `lib/user-sort.ts` | 表の並び替え。職制 DB の表・受けたオーダーは人ごとに覚え（`<表>@<メンバー id>`、他の人には影響しない）、同じ並びをボード・ガントにも使う。管理画面の表は見出しを押すと並べ替え、表ごとに `table_sorts` に覚える（全員で共有）。職制・会社・メンバーはその並びで `sort_order` を振り直すので、サイドバー・選択肢など表面の並びもそろう。期・業態比率・担当表は管理画面の表だけ |
 | `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・削除（＝アーカイブ）ができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
+
+**360度評価（三人組）** — 仕様は `docs/spec.md` §7
+
+| 場所 | 中身 |
+|---|---|
+| `lib/r360/questions.ts` `lib/r360/questions.data.ts` | 設問 111 問・8 区分・自由記述 2 問。`questions.data.ts` は `pnpm questions`（`scripts/build-questions.mjs`）が `ig-360-questions/360度_設問111_v2.md` から作る生成物（手で直さない） |
+| `lib/r360/score.ts` `lib/r360/plan.ts` | 点数・集計（純関数）と割り当て（三人組は `lib/talent/trio.ts` をそのまま使う）。テストは `tests/r360.test.ts` |
+| `lib/r360/data.ts` | DB の読み書き。期を開く（在籍メンバーの写し＋割り当て）・締める（同じトランザクションで `review_360` に他者評価の平均を書く）・回答の保存（SQL の条件で評価者本人・未提出・回答中だけ） |
+| テーブル `r360_cycles` `r360_cycle_people` `r360_assignments` `r360_answers` `r360_comments` | 期 / 開いた時点のメンバーの写し / 割り当て（self・peer）/ 回答（0・1）/ 自由記述。CSV の書き出し（`lib/export/tables.ts`）には入れない |
+| `app/360/` | `/360`（自分の割り当て）・`/360/answer/[assignmentId]`・`/360/results/[cycleId]/[memberId]`。人のページのブロックは `app/[handle]/_components/R360Block.tsx` |
+| `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360評価（期を作る・開く・締める・再計算して反映・進み具合） |
+
+権限は `lib/authz.ts` の `r360.answer`（評価者本人だけ）/ `r360.viewResult`（`talent.viewDetail` と同じ線）/ `r360.admin`（管理者として見ている管理者）。AUTH_MODE=open では `lib/talent/access.ts` の canAnswerR360 / canViewR360 / canAdminR360 がすべて閉じる。
 
 **段階 2**: `app/db/`（職制 DB）・`app/p/`（プロジェクト）・`app/gantt/`・`app/calendar/`
 **段階 3**: `app/log/`・`app/ledger/`・`app/pl/`・`app/page.tsx`（ホーム）

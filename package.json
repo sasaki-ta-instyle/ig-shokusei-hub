@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "migrate": "tsx db/migrate.ts",
     "seed": "tsx db/seed.ts",
-    "fixtures": "tsx db/fixtures.ts"
+    "fixtures": "tsx db/fixtures.ts",
+    "questions": "node scripts/build-questions.mjs"
   },
   "dependencies": {
     "@blocknote/core": "0.57.1",

@@ -1,5 +1,5 @@
 /**
- * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → タレント（報酬・指標）→ 上長メモ → ダッシュボード。
+ * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → タレント（報酬・指標・360評価）→ 上長メモ → ダッシュボード。
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
@@ -12,7 +12,9 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canEditInfra, canEditLeadNote, talentAccess } from "@/lib/talent/access";
+import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
+import { latestResultFor } from "@/lib/r360/data";
+import { R360Block } from "./R360Block";
 import { PersonalInfra } from "./PersonalInfra";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
@@ -60,8 +62,10 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const self = viewer.id === memberId;
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
+  // 360評価の結果：talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）。見られないときは読まない
+  const r360View = canViewR360(viewer, subject.ref);
 
-  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles] = await Promise.all([
+  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360] = await Promise.all([
     loadTalentBasic(memberId),
     loadGradeChanges([memberId]),
     access.detail ? loadPersonalDetail(memberId) : Promise.resolve(null),
@@ -71,6 +75,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     access.notes ? loadLeadNotes(memberId) : Promise.resolve(null),
     loadTrioMembers(),
     loadPageHandles(),
+    r360View ? latestResultFor(memberId) : Promise.resolve(null),
   ]);
   if (!basic) notFound();
 
@@ -129,7 +134,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       <TrioSection memberId={memberId} members={trioMembers} handles={handles} />
 
       {/* タレント：報酬・指標 */}
-      {access.detail || access.compensation || metrics.metrics.length > 0 ? (
+      {access.detail || access.compensation || metrics.metrics.length > 0 || r360View ? (
         <section className="mb-12" aria-label="タレント">
           <h3 className="mb-3">タレント</h3>
           {access.compensation ? (
@@ -158,6 +163,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
               ))}
             </div>
           ) : null}
+
+          {r360View ? <R360Block memberId={memberId} latest={r360} /> : null}
 
           {access.detail && gradeHistory ? (
             <div className="mt-6 grid grid-cols-2 gap-6">

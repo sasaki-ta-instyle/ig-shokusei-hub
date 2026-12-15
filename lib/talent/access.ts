@@ -6,7 +6,17 @@ import "server-only";
 import { forbidden } from "next/navigation";
 import type { Actor, MemberRef } from "@/lib/authz";
 import { getAuthMode } from "@/lib/auth-mode";
-import { computeEditLeadNote, computeInfraEdit, computeTalentAccess, computeTalentEdit, type TalentAccess } from "./access-rules";
+import { parseR360Audience, r360OpenTo } from "@/lib/r360/audience";
+import {
+  computeEditLeadNote,
+  computeInfraEdit,
+  computeR360Admin,
+  computeR360Answer,
+  computeR360View,
+  computeTalentAccess,
+  computeTalentEdit,
+  type TalentAccess,
+} from "./access-rules";
 
 export type { TalentAccess } from "./access-rules";
 
@@ -24,6 +34,25 @@ export function canEditInfra(actor: Actor | null, memberId: number): boolean {
 
 export function canEditLeadNote(actor: Actor | null, about: MemberRef, authorId: number): boolean {
   return computeEditLeadNote(actor, about, authorId, getAuthMode());
+}
+
+const r360Audience = () => parseR360Audience(process.env.R360_AUDIENCE);
+
+/** サイドバーに「360評価」を出すか（R360_AUDIENCE=admin の間は管理者だけ）。 */
+export function showR360Nav(actor: Actor | null): boolean {
+  return r360OpenTo(actor, r360Audience());
+}
+
+export function canViewR360(actor: Actor | null, ref: MemberRef): boolean {
+  return computeR360View(actor, ref, getAuthMode(), r360Audience());
+}
+
+export function canAnswerR360(actor: Actor | null, raterId: number): boolean {
+  return computeR360Answer(actor, raterId, getAuthMode(), r360Audience());
+}
+
+export function canAdminR360(actor: Actor | null): boolean {
+  return computeR360Admin(actor, getAuthMode());
 }
 
 /** false なら 403。 */

@@ -3,7 +3,8 @@
  * 勤務ルール（時給と残業の割増の元）は管理者だけ（master.edit）にタブを出す。
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
  * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
- * タブ・期は URL（?tab= / ?period=）に持つ。
+ * 360評価（期の運用）は lib/talent/access の canAdminR360（r360.admin）の人にだけタブを出す。保存は ./r360-actions.ts。
+ * タブ・期は URL（?tab= / ?period= / 360評価の期は ?cycle=）に持つ。
  */
 import { SHOW_GENERAL_RATIO } from "@/lib/general-ratio";
 import { asc } from "drizzle-orm";
@@ -23,7 +24,8 @@ import { ShokuseiTab } from "./tabs/ShokuseiTab";
 import { TalentTab } from "./tabs/TalentTab";
 import { WorkRulesTab } from "./tabs/WorkRulesTab";
 import { PerHeadCostsTab } from "./tabs/PerHeadCostsTab";
-import { canEditTalent } from "@/lib/talent/access";
+import { R360Tab } from "./tabs/R360Tab";
+import { canAdminR360, canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 
 const ALL_TABS = [
@@ -37,6 +39,7 @@ const ALL_TABS = [
   { key: "workRules", label: "勤務ルール" },
   { key: "perHead", label: "1 人あたりの費用" },
   { key: "talent", label: "タレント" },
+  { key: "r360", label: "360評価" },
 ] as const;
 type TabKey = (typeof ALL_TABS)[number]["key"];
 // 業態比率は一般比率の入力なので、一般比率を出さない設定（lib/general-ratio.ts）のときはタブごと外す
@@ -52,13 +55,16 @@ function hrefOf(tab: TabKey, periodId: number | null) {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string | string[]; period?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; period?: string | string[]; cycle?: string | string[] }>;
 }) {
   const actor = await requireActorPage();
   assertCan(actor, "master.view", null);
   const readOnly = !can(actor, "master.edit", null);
   const talentEditable = canEditTalent(actor);
-  const tabs = TABS.filter((t) => (t.key !== "talent" || talentEditable) && (t.key !== "workRules" || !readOnly));
+  const r360Admin = canAdminR360(actor);
+  const tabs = TABS.filter(
+    (t) => (t.key !== "talent" || talentEditable) && (t.key !== "r360" || r360Admin) && (t.key !== "workRules" || !readOnly),
+  );
 
   const sp = await searchParams;
   const tabParam = typeof sp.tab === "string" ? sp.tab : "periods";
@@ -123,6 +129,9 @@ export default async function AdminPage({
       {tab === "workRules" && !readOnly ? <WorkRulesTab /> : null}
       {tab === "perHead" ? <PerHeadCostsTab readOnly={readOnly} /> : null}
       {tab === "talent" && talentEditable ? <TalentTab /> : null}
+      {tab === "r360" && r360Admin ? (
+        <R360Tab cycleParam={typeof sp.cycle === "string" && /^\d{1,9}$/.test(sp.cycle) ? Number(sp.cycle) : null} />
+      ) : null}
     </>
   );
 }

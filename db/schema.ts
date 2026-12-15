@@ -8,6 +8,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -16,6 +17,7 @@ import {
   pgTable,
   primaryKey,
   serial,
+  smallint,
   text,
   timestamp,
   unique,
@@ -757,3 +759,110 @@ export const leadNotes = pgTable(
   },
   (t) => [index("lead_notes_member_idx").on(t.memberId, t.occurredOn)],
 );
+
+// ─── 360度評価（三人組） ──────────────────────────────────────────────
+// r360_cycles（期）→ r360_cycle_people（開いた時点の三人組の写し）→ r360_assignments（誰が誰を評価するか）→ r360_answers / r360_comments
+// 割り当ての決め方は lib/r360/plan.ts、読み書きは lib/r360/data.ts、権限は lib/authz の r360.*。
+
+export const r360CycleStatusEnum = pgEnum("r360_cycle_status", ["draft", "open", "closed"]);
+export const r360AssignmentKindEnum = pgEnum("r360_assignment_kind", ["self", "peer"]);
+export type R360CycleStatus = (typeof r360CycleStatusEnum.enumValues)[number];
+export type R360AssignmentKind = (typeof r360AssignmentKindEnum.enumValues)[number];
+
+/** 360度評価の期。draft で作り、open で三人組を写して割り当てを作り、closed で締めて review_360 に書く。open は同時に 1 つだけ。 */
+export const r360Cycles = pgTable(
+  "r360_cycles",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    /** talent_metric_values.period_key（half）と同じ形：'YYYYH1'（4〜9 月）/ 'YYYYH2'（10〜3 月）。締めたときの review_360 の期間。 */
+    periodKey: text("period_key").notNull(),
+    status: r360CycleStatusEnum("status").notNull().default("draft"),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("r360_cycles_period_key_format", sql`${t.periodKey} ~ '^[0-9]{4}H[12]$'`),
+    check("r360_cycles_name_not_blank", sql`length(trim(${t.name})) > 0`),
+    uniqueIndex("r360_cycles_one_open_uq").on(t.status).where(sql`${t.status} = 'open'`),
+  ],
+);
+
+/** 期を開いた時点の三人組の構造（在籍メンバーの上長・in_trio）。開いた後の組織変更はその期に影響しない。 */
+export const r360CyclePeople = pgTable(
+  "r360_cycle_people",
+  {
+    cycleId: integer("cycle_id")
+      .notNull()
+      .references(() => r360Cycles.id, { onDelete: "cascade" }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id),
+    leadMemberId: integer("lead_member_id").references(() => members.id),
+    inTrio: boolean("in_trio").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.cycleId, t.memberId] })],
+);
+
+/** 誰（rater）が誰（ratee）を評価するか。self は本人、peer は三人組の相手。提出後は回答を変えられない。 */
+export const r360Assignments = pgTable(
+  "r360_assignments",
+  {
+    id: serial("id").primaryKey(),
+    cycleId: integer("cycle_id").notNull(),
+    raterId: integer("rater_id")
+      .notNull()
+      .references(() => members.id),
+    rateeId: integer("ratee_id")
+      .notNull()
+      .references(() => members.id),
+    kind: r360AssignmentKindEnum("kind").notNull(),
+    /** 提出した時刻。null = 未提出。 */
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("r360_assignments_cycle_rater_ratee_uq").on(t.cycleId, t.raterId, t.rateeId),
+    check("r360_assignments_kind_matches", sql`(${t.kind} = 'self') = (${t.raterId} = ${t.rateeId})`),
+    foreignKey({
+      name: "r360_assignments_rater_fk",
+      columns: [t.cycleId, t.raterId],
+      foreignColumns: [r360CyclePeople.cycleId, r360CyclePeople.memberId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "r360_assignments_ratee_fk",
+      columns: [t.cycleId, t.rateeId],
+      foreignColumns: [r360CyclePeople.cycleId, r360CyclePeople.memberId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** 1 問ごとの回答。はい = 1 / いいえ = 0 だけ（check）。 */
+export const r360Answers = pgTable(
+  "r360_answers",
+  {
+    id: serial("id").primaryKey(),
+    assignmentId: integer("assignment_id")
+      .notNull()
+      .references(() => r360Assignments.id, { onDelete: "cascade" }),
+    questionNo: smallint("question_no").notNull(),
+    value: smallint("value").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("r360_answers_assignment_question_uq").on(t.assignmentId, t.questionNo),
+    check("r360_answers_question_no_range", sql`${t.questionNo} between 1 and 111`),
+    check("r360_answers_value_01", sql`${t.value} in (0, 1)`),
+  ],
+);
+
+/** 自由記述 2 問（「もっとこうすれば伸びる」「一番いいところ」）。結果には書いた人を出さない。 */
+export const r360Comments = pgTable("r360_comments", {
+  assignmentId: integer("assignment_id")
+    .primaryKey()
+    .references(() => r360Assignments.id, { onDelete: "cascade" }),
+  free1: text("free1").notNull().default(""),
+  free2: text("free2").notNull().default(""),
+  updatedAt: updatedAt(),
+});

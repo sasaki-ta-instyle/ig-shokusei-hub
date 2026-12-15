@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowsCounterClockwise,
   CalendarBlank,
   ChartBarHorizontal,
   Database,
@@ -22,6 +23,7 @@ const ICONS = {
   ledger: Notebook,
   pl: Wallet,
   people: UsersThree,
+  r360: ArrowsCounterClockwise,
   db: Database,
   admin: GearSix,
 } satisfies Record<string, Icon>;

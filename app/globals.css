@@ -531,3 +531,35 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 .item-icon-option:hover { background: var(--color-surface); }
 .item-icon-option.is-selected { background: var(--color-bg); }
 .item-icon-option:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-focus-ring); }
+
+/* 360度評価（app/360/）：区分ごとの棒・はい／いいえのボタン・進み具合 */
+.r360-track {
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--color-surface-3);
+  overflow: hidden;
+}
+.r360-fill { height: 100%; border-radius: var(--r-pill); }
+.r360-self { background: var(--color-text-muted); }
+.r360-peer { background: var(--color-text); }
+.r360-swatch { display: inline-block; width: 12px; height: 8px; border-radius: var(--r-pill); }
+.r360-yn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 120px;
+  padding: 12px 24px;
+  border-radius: var(--r-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.r360-yn:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--color-surface-3); }
+.r360-yn[aria-pressed="true"] { background: var(--color-text); color: var(--color-text-inverse); }
+.r360-yn:disabled { cursor: default; }
+.r360-yn:disabled:not([aria-pressed="true"]) { opacity: 0.5; }
+.r360-tabs { display: flex; flex-wrap: wrap; }
+.r360-tabs .tab { display: inline-flex; align-items: center; gap: 6px; }

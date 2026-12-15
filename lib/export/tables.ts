@@ -6,8 +6,19 @@ import { is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 
-/** 書き出さない表（ログイン中のセッション）。 */
-export const EXCLUDED_TABLES: readonly string[] = ["sessions"];
+/**
+ * 書き出さない表：ログイン中のセッションと、360度評価の表。
+ * 360 は誰が誰にどう答えたかを管理者にも出さない（結果は人数と平均だけ）ので、評価者が分かる表を CSV に載せない。
+ * 結果の数字は締めたときに talent_metric_values（review_360）に入り、そちらは書き出される。
+ */
+export const EXCLUDED_TABLES: readonly string[] = [
+  "sessions",
+  "r360_cycles",
+  "r360_cycle_people",
+  "r360_assignments",
+  "r360_answers",
+  "r360_comments",
+];
 
 /** 書き出さない列（表名 → 列名。パスワードのハッシュ・各種トークン）。 */
 export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {

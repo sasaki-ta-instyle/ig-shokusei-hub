@@ -48,3 +48,6 @@ _conversation-logs/
 manual/leader.html
 manual/member.html
 manual/_raw/
+
+# スクリーンショット（E2E の確認用。git に入れない）
+_screens/

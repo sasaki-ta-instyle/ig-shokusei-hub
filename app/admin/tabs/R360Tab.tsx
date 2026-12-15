@@ -1,0 +1,169 @@
+/**
+ * 管理 → 360評価：期を作る・開く・締める・再計算して反映と、人ごとの進み具合。
+ * タブは lib/talent/access の canAdminR360（lib/authz の r360.admin）の人にだけ出す（app/admin/page.tsx）。保存は ../r360-actions.ts。
+ * 締めると、提出済みの他者評価が 1 件以上ある人の他者評価の平均（小数 1 桁）がタレント指標 review_360（期の period_key）に入る。
+ */
+import Link from "next/link";
+import { CheckCircle } from "@phosphor-icons/react/dist/ssr";
+import { ActionForm, Badge, Budoux, Card, Input, Table, Td, Th } from "@/components/ui";
+import { CycleBadge } from "@/app/360/_components/ResultBlocks";
+import { cycleProgress, listCycles, type R360Cycle } from "@/lib/r360/data";
+import { closeR360Cycle, createR360Cycle, openR360Cycle, recalcR360Cycle } from "../r360-actions";
+
+const dt = (d: Date | null) =>
+  d ? new Intl.DateTimeFormat("ja-JP", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tokyo" }).format(d) : "—";
+
+export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
+  const cycles = await listCycles();
+  const selected: R360Cycle | null =
+    cycles.find((c) => c.id === cycleParam) ?? cycles.find((c) => c.status === "open") ?? cycles.find((c) => c.status === "closed") ?? null;
+  const progress = selected && selected.status !== "draft" ? await cycleProgress(selected.id) : [];
+  const hasOpen = cycles.some((c) => c.status === "open");
+  const reflectable = progress.filter((p) => p.peerSubmitted > 0).length;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <p className="max-w-3xl text-sm text-muted">
+        <Budoux>
+          期を開くと、その時点の在籍メンバーの上長と三人組を写して割り当てを作ります（相手が 1 人以上いる人に自己評価、同じ組の相手ごとに他者評価）。開いた後の組織変更はその期に影響しません。締めると回答・提出はできなくなり、提出済みの他者評価が 1 件以上ある人の他者評価の平均をタレント指標「360評価」に書きます。
+        </Budoux>
+      </p>
+
+      <div className="grid grid-cols-[1fr_2fr] gap-6">
+        <Card title="期を作る">
+          <ActionForm action={createR360Cycle} submitLabel="下書きで作る" className="flex-wrap items-end">
+            <Input id="r360-name" label="名前" name="name" required maxLength={100} placeholder="2027年 上期 360度評価" />
+            <Input
+              id="r360-period"
+              label="期間（review_360 に書く期）"
+              name="periodKey"
+              required
+              pattern="\d{4}H[12]"
+              placeholder="2027H1"
+              hint="H1 = 4〜9 月 / H2 = 10〜3 月"
+            />
+          </ActionForm>
+        </Card>
+
+        <div>
+          <h4 className="mb-3">期の一覧</h4>
+          {cycles.length === 0 ? (
+            <p className="text-sm text-muted">まだありません</p>
+          ) : (
+            <Table
+              dense
+              head={
+                <tr>
+                  <Th>名前</Th>
+                  <Th className="w-20">期間</Th>
+                  <Th className="w-20">状態</Th>
+                  <Th className="w-32">開いた / 締めた</Th>
+                  <Th className="w-px" />
+                </tr>
+              }
+            >
+              {cycles.map((c) => (
+                <tr key={c.id}>
+                  <Td>
+                    <Link href={`/admin?tab=r360&cycle=${c.id}`} className={c.id === selected?.id ? "font-semibold" : undefined}>
+                      {c.name}
+                    </Link>
+                  </Td>
+                  <Td className="tabular-nums">{c.periodKey}</Td>
+                  <Td>
+                    <CycleBadge status={c.status} />
+                  </Td>
+                  <Td className="tabular-nums whitespace-nowrap text-xs text-muted">
+                    {dt(c.openedAt)}
+                    <br />
+                    {dt(c.closedAt)}
+                  </Td>
+                  <Td className="w-px whitespace-nowrap">
+                    {c.status === "draft" ? (
+                      <ActionForm
+                        action={openR360Cycle}
+                        submitLabel="開く"
+                        disabled={hasOpen}
+                        confirmMessage={`「${c.name}」を開きます。今の在籍メンバーの三人組で割り当てを作ります。`}
+                      >
+                        <input type="hidden" name="id" value={c.id} />
+                      </ActionForm>
+                    ) : c.status === "open" ? (
+                      <ActionForm
+                        action={closeR360Cycle}
+                        submitLabel="締める"
+                        submitVariant="danger"
+                        confirmMessage={`「${c.name}」を締めます。締めた後は回答・提出できません。他者評価の平均を 360評価（${c.periodKey}）に書きます。`}
+                      >
+                        <input type="hidden" name="id" value={c.id} />
+                      </ActionForm>
+                    ) : (
+                      <ActionForm
+                        action={recalcR360Cycle}
+                        submitLabel="再計算して反映"
+                        submitVariant="secondary"
+                        confirmMessage={`「${c.name}」の他者評価の平均を計算し直し、360評価（${c.periodKey}）に書き直します。`}
+                      >
+                        <input type="hidden" name="id" value={c.id} />
+                      </ActionForm>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {hasOpen ? <p className="mt-2 text-xs text-muted">回答中の期を締めるまで、ほかの期は開けません</p> : null}
+        </div>
+      </div>
+
+      {selected && selected.status !== "draft" ? (
+        <section aria-label="進み具合">
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <h4>{selected.name} の進み具合</h4>
+            <CycleBadge status={selected.status} />
+            <span className="text-sm text-muted">
+              他者評価が 1 件以上提出された人：<span className="tabular-nums">{reflectable}</span> 人
+            </span>
+          </div>
+          <Table
+            dense
+            head={
+              <tr>
+                <Th>名前</Th>
+                <Th num>評価する（提出 / 割り当て）</Th>
+                <Th>自己評価</Th>
+                <Th num>他者からの評価（提出 / 割り当て）</Th>
+                <Th className="w-px" />
+              </tr>
+            }
+          >
+            {progress.map((p) => (
+              <tr key={p.memberId}>
+                <Td className="font-semibold">{p.name}</Td>
+                <Td num>
+                  {p.rated} / {p.toRate}
+                </Td>
+                <Td>
+                  {p.selfSubmitted ? (
+                    <Badge tone="success">
+                      <CheckCircle size={14} weight="bold" aria-hidden />
+                      提出済み
+                    </Badge>
+                  ) : (
+                    <Badge>未提出</Badge>
+                  )}
+                </Td>
+                <Td num>
+                  {p.peerSubmitted} / {p.peerAssigned}
+                </Td>
+                <Td className="w-px whitespace-nowrap">
+                  <Link href={`/360/results/${selected.id}/${p.memberId}`}>結果</Link>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        </section>
+      ) : null}
+    </div>
+  );
+}
