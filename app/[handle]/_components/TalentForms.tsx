@@ -11,9 +11,13 @@ import { GRANULARITY_LABEL, UNIT_LABEL, formatMetricValue, periodLabel } from "@
 import { bonusPeriodKey } from "@/lib/talent/history";
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
 import {
+  addAllowance,
   addCompensation,
   addGradeChange,
   addLeadNote,
+  addMemberTool,
+  deleteAllowance,
+  deleteMemberTool,
   deleteCompensation,
   deleteLeadNote,
   deleteMetricValue,
@@ -185,6 +189,109 @@ function CompensationHistoryRow({ memberId, row, editable }: { memberId: number;
         </tr>
       ) : null}
     </>
+  );
+}
+
+/** 手当（確定拠出・家賃補助・交通費の月額）を適用日ごとに足す。0 の手当は 0 のまま入れる（やめるときも 0 の行）。 */
+export function AllowanceForm({ memberId, today }: { memberId: number; today: string }) {
+  return (
+    <ActionForm action={addAllowance} submitLabel="手当を記録" className="flex-wrap items-end">
+      <input type="hidden" name="memberId" value={memberId} />
+      <Input id="allowance-dcMonthly" label="確定拠出（会社負担・円/月）" name="dcMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
+      <Input id="allowance-housingMonthly" label="家賃補助（円/月）" name="housingMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
+      <Input id="allowance-commuteMonthly" label="交通費（円/月）" name="commuteMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
+      <Input id="allowance-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
+    </ActionForm>
+  );
+}
+
+export type AllowanceRow = { id: number; effectiveOn: string; dcMonthly: number; housingMonthly: number; commuteMonthly: number };
+
+/** 手当の履歴。editable なら行ごとに「消す」。 */
+export function AllowanceHistory({ memberId, rows, editable }: { memberId: number; rows: AllowanceRow[]; editable: boolean }) {
+  return (
+    <Table dense head={<tr><Th>適用日</Th><Th num>確定拠出</Th><Th num>家賃補助</Th><Th num>交通費</Th>{editable ? <Th /> : null}</tr>}>
+      {rows.map((r) => (
+        <tr key={r.id}>
+          <Td className="tabular-nums whitespace-nowrap">{formatDate(r.effectiveOn, { withYear: true })}</Td>
+          <Td num>{formatYen(r.dcMonthly)}</Td>
+          <Td num>{formatYen(r.housingMonthly)}</Td>
+          <Td num>{formatYen(r.commuteMonthly)}</Td>
+          {editable ? (
+            <Td>
+              <div className="flex justify-end">
+                <ActionForm action={deleteAllowance} submitLabel="消す" submitVariant="secondary" confirmMessage="この手当の行を消します。よろしいですか？">
+                  <input type="hidden" name="memberId" value={memberId} />
+                  <input type="hidden" name="id" value={r.id} />
+                </ActionForm>
+              </div>
+            </Td>
+          ) : null}
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+/** 人ごとのツールを足す（名前・月額・適用日）。 */
+export function MemberToolForm({ memberId, today }: { memberId: number; today: string }) {
+  return (
+    <ActionForm action={addMemberTool} submitLabel="ツールを記録" className="flex-wrap items-end">
+      <input type="hidden" name="memberId" value={memberId} />
+      <Input id="tool-name" label="名前" name="name" required maxLength={40} placeholder="ChatGPT" className="w-48" />
+      <Input id="tool-monthlyAmount" label="月額（円）" name="monthlyAmount" type="number" min={0} step={1} required className="w-32 text-right" />
+      <Input id="tool-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
+    </ActionForm>
+  );
+}
+
+export type MemberToolRow = { id: number; name: string; effectiveOn: string; monthlyAmount: number };
+
+/**
+ * 人ごとのツールの履歴。editable なら、今効いている行に「やめる」（今日で 0 の行を足す）、各行に「消す」（間違えた行）。
+ * current = 今効いている行の id（やめるボタンを出す行）。
+ */
+export function MemberToolHistory({
+  memberId,
+  rows,
+  currentIds,
+  editable,
+  today,
+}: {
+  memberId: number;
+  rows: MemberToolRow[];
+  currentIds: number[];
+  editable: boolean;
+  today: string;
+}) {
+  return (
+    <Table dense head={<tr><Th>名前</Th><Th>適用日</Th><Th num>月額</Th>{editable ? <Th /> : null}</tr>}>
+      {rows.map((r) => (
+        <tr key={r.id}>
+          <Td>{r.name}</Td>
+          <Td className="tabular-nums whitespace-nowrap">{formatDate(r.effectiveOn, { withYear: true })}</Td>
+          <Td num>{r.monthlyAmount === 0 ? "やめた（0 円）" : formatYen(r.monthlyAmount)}</Td>
+          {editable ? (
+            <Td>
+              <div className="flex justify-end gap-2">
+                {currentIds.includes(r.id) && r.monthlyAmount > 0 && r.effectiveOn < today ? (
+                  <ActionForm action={addMemberTool} submitLabel="やめる" submitVariant="secondary" confirmMessage={`${r.name} を今日（${today}）でやめます。よろしいですか？`}>
+                    <input type="hidden" name="memberId" value={memberId} />
+                    <input type="hidden" name="name" value={r.name} />
+                    <input type="hidden" name="monthlyAmount" value={0} />
+                    <input type="hidden" name="effectiveOn" value={today} />
+                  </ActionForm>
+                ) : null}
+                <ActionForm action={deleteMemberTool} submitLabel="消す" submitVariant="secondary" confirmMessage={`${r.name}（${r.effectiveOn} から）の行を消します。よろしいですか？`}>
+                  <input type="hidden" name="memberId" value={memberId} />
+                  <input type="hidden" name="id" value={r.id} />
+                </ActionForm>
+              </div>
+            </Td>
+          ) : null}
+        </tr>
+      ))}
+    </Table>
   );
 }
 

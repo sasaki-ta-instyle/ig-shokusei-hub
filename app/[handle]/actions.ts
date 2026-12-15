@@ -2,6 +2,7 @@
 /**
  * 人のページ（/<handle>）の保存。入口で requireActor → lib/talent/access の判定（拒否は 403）→ 入力検証（lib/validate）の順に通す。
  * - 入社日・生年月日・MBTI・グレード・報酬・指標の値：管理者として見ているときだけ（AUTH_MODE=open では誰もできない）
+ * - 個人インフラ（手当・人ごとのツール）：本人と管理者（talent.editInfra。AUTH_MODE=open では誰もできない）
  * - 上長メモ：その人の上長ラインと管理者。本人は書けない・見られない。直す・消すのは書いた人か管理者
  */
 import { revalidatePath } from "next/cache";
@@ -10,7 +11,7 @@ import { db, schema } from "@/db/client";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
-import { assertTalent, canEditLeadNote, canEditTalent, talentAccess } from "@/lib/talent/access";
+import { assertTalent, canEditInfra, canEditLeadNote, canEditTalent, talentAccess } from "@/lib/talent/access";
 import { isGrade } from "@/lib/talent/grades";
 import { isPeriodKey, parseMetricValue } from "@/lib/talent/metrics";
 import { parseMbti } from "@/lib/talent/mbti";
@@ -146,6 +147,80 @@ export async function deleteCompensation(_prev: ActionResult, fd: FormData): Pro
       .returning({ id: schema.compensationRecords.id });
     if (r.length === 0) throw new v.ValidationError("報酬の行が見つかりません");
     return "報酬の行を消しました";
+  });
+}
+
+// ─── 個人インフラ（手当・人ごとのツール。本人と管理者） ─────────────────────────────
+
+/** 個人インフラの編集対象。本人と管理者だけ（talent.editInfra。AUTH_MODE=open では閉じる）。 */
+async function infraTarget(fd: FormData) {
+  const actor = await requireActor();
+  const memberId = v.id(fd, "memberId", "メンバー");
+  await subjectRef(memberId);
+  assertTalent(canEditInfra(actor, memberId));
+  return { actor, memberId };
+}
+
+const TOOL_NAME_MAX = 40;
+const TOOL_AMOUNT_MAX = 10_000_000;
+
+/** 手当を適用日ごとに足す（同じ適用日の行があれば止める。直すときは消して入れ直す）。グレード I の人にも入れられる（PL には入らない。経費の参考）。 */
+export async function addAllowance(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { actor, memberId } = await infraTarget(fd);
+    const values = {
+      dcMonthly: v.int(fd, "dcMonthly", "確定拠出", { min: 0, max: SALARY_MAX }),
+      housingMonthly: v.int(fd, "housingMonthly", "家賃補助", { min: 0, max: SALARY_MAX }),
+      commuteMonthly: v.int(fd, "commuteMonthly", "交通費", { min: 0, max: SALARY_MAX }),
+      effectiveOn: v.isoDate(fd, "effectiveOn", "適用日"),
+    };
+    await db.insert(schema.memberAllowances).values({ memberId, ...values, createdBy: actor.id });
+    revalidatePath("/", "layout");
+    return "手当を記録しました";
+  });
+}
+
+export async function deleteAllowance(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { memberId } = await infraTarget(fd);
+    const rowId = v.id(fd, "id", "id");
+    const r = await db
+      .delete(schema.memberAllowances)
+      .where(and(eq(schema.memberAllowances.id, rowId), eq(schema.memberAllowances.memberId, memberId)))
+      .returning({ id: schema.memberAllowances.id });
+    if (r.length === 0) throw new v.ValidationError("手当の行が見つかりません");
+    revalidatePath("/", "layout");
+    return "手当の行を消しました";
+  });
+}
+
+/** 人ごとのツールを足す（名前・月額・適用日）。同じ名前・同じ適用日の行があれば止める。 */
+export async function addMemberTool(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { actor, memberId } = await infraTarget(fd);
+    const values = {
+      name: v.text(fd, "name", "名前", { max: TOOL_NAME_MAX }),
+      monthlyAmount: v.int(fd, "monthlyAmount", "月額", { min: 0, max: TOOL_AMOUNT_MAX }),
+      effectiveOn: v.isoDate(fd, "effectiveOn", "適用日"),
+    };
+    await db.insert(schema.memberTools).values({ memberId, ...values, createdBy: actor.id });
+    revalidatePath("/", "layout");
+    return values.monthlyAmount === 0 ? `${values.name} を ${values.effectiveOn} でやめました` : "ツールを記録しました";
+  });
+}
+
+/** 人ごとのツールの行を消す（間違えて入れた行）。やめるときは消さずに 0 の行を足す（addMemberTool）。 */
+export async function deleteMemberTool(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { memberId } = await infraTarget(fd);
+    const rowId = v.id(fd, "id", "id");
+    const r = await db
+      .delete(schema.memberTools)
+      .where(and(eq(schema.memberTools.id, rowId), eq(schema.memberTools.memberId, memberId)))
+      .returning({ id: schema.memberTools.id });
+    if (r.length === 0) throw new v.ValidationError("ツールの行が見つかりません");
+    revalidatePath("/", "layout");
+    return "ツールの行を消しました";
   });
 }
 

@@ -1,19 +1,20 @@
 import { ActionForm, Input, Table, Td, Th, SortTh } from "@/components/ui";
 import { saveShokusei, setAdminSort } from "../actions";
 import { formatYen } from "@/lib/format";
-import { getPeriod, loadSalaryByMonth } from "@/lib/pl/queries";
+import { getPeriod, loadPayrollByMonth } from "@/lib/pl/queries";
+import { payrollTotals } from "@/lib/pl";
 import { loadShokuseiSorted } from "../_lib/sorting";
 
 /**
  * 職制と社内外注の単価（選んでいる期のもの）。単価は他の職制に頼むときの合意金額の初期値（見込み時間 × 単価）にだけ使う。
  * 人件費は単価ではなく、メンバーの実際の給与から出した時給で数える（勤務ルールのタブ）。
- * 給与の合計（予算を今の人件費から出すときに使う。design.md §4-8）は、主な職制がその職制のメンバーの報酬から自動で出す（lib/pl/payroll.ts）。
+ * 給与の合計と手当・1 人あたりの費用の合計（予算を今の人件費から出すときに使う。design.md §4-8）は、主な職制がその職制のメンバーの報酬・手当から自動で出す（lib/pl/payroll.ts）。
  * 人数の少ない職制だと個人の給与が分かるので、管理者にだけ出す。
  */
 export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
   const { rows: list, sort } = await loadShokuseiSorted(periodId);
   const period = readOnly ? null : await getPeriod(periodId);
-  const salaries = period ? await Promise.all(list.map((s) => loadSalaryByMonth(s.id, period))) : [];
+  const payrolls = period ? await Promise.all(list.map((s) => loadPayrollByMonth(s.id, period))) : [];
   const sp = { action: setAdminSort, table: "shokusei", sort, periodId, readOnly } as const;
 
   return (
@@ -26,6 +27,7 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
             <SortTh {...sp} column="name">名前</SortTh>
             <SortTh {...sp} column="hourlyRate" num>社内外注の単価（円/時）</SortTh>
             {readOnly ? null : <Th num>給与の合計（期・自動）</Th>}
+            {readOnly ? null : <Th num>手当・ツール（期・自動）</Th>}
             <SortTh {...sp} column="sortOrder" num>並び順</SortTh>
             <SortTh {...sp} column="archived">アーカイブ</SortTh>
             <Th />
@@ -34,7 +36,7 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
       >
         {list.map((s, i) => {
           const f = `shokusei-${s.id}`;
-          const salary = salaries[i];
+          const totals = payrolls[i] ? payrollTotals(payrolls[i]) : null;
           return (
             <tr key={s.id}>
               <Td><Input form={f} name="code" defaultValue={s.code} disabled={readOnly} className="w-24" /></Td>
@@ -43,7 +45,10 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
                 <Input form={f} name="hourlyRate" type="number" min={0} step={1} defaultValue={s.hourlyRate ?? ""} placeholder="未登録" disabled={readOnly} className="w-32 text-right" />
               </Td>
               {readOnly ? null : (
-                <Td num className={salary ? undefined : "text-muted"}>{salary ? formatYen(salary.reduce((a, b) => a + b, 0)) : "未登録"}</Td>
+                <Td num className={totals ? undefined : "text-muted"}>{totals ? formatYen(totals.salary) : "未登録"}</Td>
+              )}
+              {readOnly ? null : (
+                <Td num className={totals ? undefined : "text-muted"}>{totals ? formatYen(totals.allowance + totals.unwelfared) : "—"}</Td>
               )}
               <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={s.sortOrder} disabled={readOnly} className="w-20 text-right" /></Td>
               <Td>
@@ -63,7 +68,7 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
       </Table>
       {readOnly ? null : (
         <p className="text-xs text-muted">
-          給与の合計は、主な職制がこの職制のメンバーの月収（報酬の履歴）を期の 6 か月分、月ごとに足した額です（法定福利費を含めない）。兼務・代理の人は主な職制の方で数えます。報酬はメンバーの人のページか CSV で入れます。PL ではこれに法定福利費を足した人件費を、予算が下回らない最低限の額として出し、予算の出し方を「今の人件費から」にした期は人件費の割合で割った額を予算にします。管理者にだけ表示しています。
+          給与の合計は、主な職制がこの職制のメンバーの月収（報酬の履歴）を期の 6 か月分、月ごとに足した額です（法定福利費を含めない）。手当・ツールは、同じメンバーの確定拠出・家賃補助・交通費と個人のツール、管理 → 1 人あたりの費用 の月額を月ごとに足した額です（職制のツールは社外支出なので入りません）。兼務・代理の人は主な職制の方で数え、グレード I（社長）の人は人件費ではなく社外支出で持つので数えません。報酬は人のページか CSV で、手当・個人のツールは人のページの「個人インフラ」で入れます。PL ではこれに法定福利費（給与・家賃補助・交通費に掛ける）を足した人件費を、予算が下回らない最低限の額として出し、予算の出し方を「今の人件費から」にした期は人件費の割合で割った額を予算にします。管理者にだけ表示しています。
         </p>
       )}
 

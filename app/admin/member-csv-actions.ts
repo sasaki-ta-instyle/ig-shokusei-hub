@@ -1,8 +1,8 @@
 "use server";
 /**
- * 管理 → メンバー の CSV 取り込み（メンバー台帳 ＋ 入社日・生年月日・MBTI・グレード・報酬）。
+ * 管理 → メンバー の CSV 取り込み（メンバー台帳 ＋ 入社日・生年月日・MBTI・グレード・報酬・手当）。
  * 「確かめる」で行ごとの変わる項目を見せ、「取り込む」で 1 トランザクションで書く（1 行でも誤りがあれば何も書かない）。
- * 権限：メンバーは master.edit、入社日〜報酬の列に値があるときは canEditTalent も要る。
+ * 権限：メンバーは master.edit、入社日〜報酬・手当の列に値があるときは canEditTalent も要る。
  * 解釈は lib/members/csv-import.ts（純関数）、入社日〜報酬の書き込みは lib/talent/write.ts。
  */
 import { randomBytes } from "node:crypto";
@@ -13,6 +13,7 @@ import { hashPassword } from "@/lib/auth";
 import { assertCan } from "@/lib/authz";
 import { requireActor } from "@/lib/session";
 import { parseMemberCsv, type MemberPlan } from "@/lib/members/csv-import";
+import type { Allowance } from "@/lib/pl";
 import { assertTalent, canEditTalent } from "@/lib/talent/access";
 import { newTalentWriteCounts, writeTalentFields } from "@/lib/talent/write";
 import { applyGlobalOrder } from "./_lib/sorting";
@@ -48,11 +49,22 @@ export async function importMemberCsv(_prev: MemberCsvState, fd: FormData): Prom
   const text = await readText(fd);
   if (typeof text !== "string") return { ok: false, errors: [text.error] };
 
-  const [members, extras, shokusei] = await Promise.all([
+  const [members, extras, shokusei, allowanceRows] = await Promise.all([
     db.select().from(schema.members),
     db.select().from(schema.memberShokusei),
     db.select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name, archivedAt: schema.shokusei.archivedAt }).from(schema.shokusei),
+    db
+      .select({
+        memberId: schema.memberAllowances.memberId,
+        effectiveOn: schema.memberAllowances.effectiveOn,
+        dcMonthly: schema.memberAllowances.dcMonthly,
+        housingMonthly: schema.memberAllowances.housingMonthly,
+        commuteMonthly: schema.memberAllowances.commuteMonthly,
+      })
+      .from(schema.memberAllowances),
   ]);
+  const allowances = new Map<number, Allowance[]>();
+  for (const { memberId, ...a } of allowanceRows) allowances.set(memberId, [...(allowances.get(memberId) ?? []), a]);
   const r = parseMemberCsv(text, {
     members: members.map((m) => ({
       id: m.id,
@@ -66,10 +78,11 @@ export async function importMemberCsv(_prev: MemberCsvState, fd: FormData): Prom
       extraShokuseiIds: extras.filter((x) => x.memberId === m.id).map((x) => x.shokuseiId),
     })),
     shokusei: shokusei.map((s) => ({ id: s.id, code: s.code, name: s.name, archived: s.archivedAt !== null })),
+    allowances,
   });
   if (!r.ok) return { ok: false, errors: r.errors };
-  // 入社日〜報酬はタレントの入力権限（AUTH_MODE=open では閉じる）
-  if (r.plans.some((p) => p.talent !== null)) assertTalent(canEditTalent(actor));
+  // 入社日〜報酬・手当はタレントの入力権限（AUTH_MODE=open では閉じる）
+  if (r.plans.some((p) => p.talent !== null || p.allowance !== null)) assertTalent(canEditTalent(actor));
 
   const rows = r.plans.map((p) => ({ line: p.line, name: p.name, isNew: p.memberId === null, changes: p.changes }));
   const created = rows.filter((x) => x.isNew).length;
@@ -98,6 +111,16 @@ export async function importMemberCsv(_prev: MemberCsvState, fd: FormData): Prom
           await tx.update(schema.members).set({ leadMemberId }).where(eq(schema.members.id, id));
         }
         if (p.talent) await writeTalentFields(tx, id, p.talent, actor.id, newTalentWriteCounts());
+        if (p.allowance) {
+          const { effectiveOn, dcMonthly, housingMonthly, commuteMonthly } = p.allowance;
+          await tx
+            .insert(schema.memberAllowances)
+            .values({ memberId: id, effectiveOn, dcMonthly, housingMonthly, commuteMonthly, createdBy: actor.id })
+            .onConflictDoUpdate({
+              target: [schema.memberAllowances.memberId, schema.memberAllowances.effectiveOn],
+              set: { dcMonthly, housingMonthly, commuteMonthly },
+            });
+        }
       }
       // 管理者が 0 人になると誰もマスタを直せなくなるので止める
       const [{ n }] = await tx

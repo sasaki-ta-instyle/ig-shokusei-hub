@@ -1,5 +1,5 @@
 /**
- * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 会社 × 職制の比率 / 業態比率 / 担当表 / メンバー / 勤務ルール / タレント
+ * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 会社 × 職制の比率 / 業態比率 / 担当表 / メンバー / 勤務ルール / 1 人あたりの費用 / タレント
  * 勤務ルール（時給と残業の割増の元）は管理者だけ（master.edit）にタブを出す。
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
  * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
@@ -22,6 +22,7 @@ import { RatiosTab } from "./tabs/RatiosTab";
 import { ShokuseiTab } from "./tabs/ShokuseiTab";
 import { TalentTab } from "./tabs/TalentTab";
 import { WorkRulesTab } from "./tabs/WorkRulesTab";
+import { PerHeadCostsTab } from "./tabs/PerHeadCostsTab";
 import { canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 
@@ -34,6 +35,7 @@ const ALL_TABS = [
   { key: "assignments", label: "担当表" },
   { key: "members", label: "メンバー" },
   { key: "workRules", label: "勤務ルール" },
+  { key: "perHead", label: "1 人あたりの費用" },
   { key: "talent", label: "タレント" },
 ] as const;
 type TabKey = (typeof ALL_TABS)[number]["key"];
@@ -119,6 +121,7 @@ export default async function AdminPage({
       {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "members" ? <MembersTabLoader readOnly={readOnly} /> : null}
       {tab === "workRules" && !readOnly ? <WorkRulesTab /> : null}
+      {tab === "perHead" ? <PerHeadCostsTab readOnly={readOnly} /> : null}
       {tab === "talent" && talentEditable ? <TalentTab /> : null}
     </>
   );

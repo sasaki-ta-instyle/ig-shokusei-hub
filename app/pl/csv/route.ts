@@ -41,7 +41,8 @@ export async function GET(req: Request) {
     show: showLabor,
     hours: `${result.laborHours}h`,
     missingWage: result.missingWage,
-  })) {
+    expensedHours: result.expensedHours > 0 ? `${result.expensedHours}h` : null,
+  }, result.recurringTool.paid > 0 ? `${result.recurringTool.paid}円` : null)) {
     if (r.kind === "section") rows.push([r.label]);
     else rows.push([r.label, r.note, yen(r.plan), yen(r.actual), r.diff]);
   }

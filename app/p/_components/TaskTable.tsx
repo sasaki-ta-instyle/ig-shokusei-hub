@@ -137,7 +137,7 @@ export function TaskTable({
       <div className="flex min-h-5 items-center justify-between gap-4">
         <span className="text-xs text-muted">
           実績はログの時間（承認済み）。未承認の分は下段に小さく出します。
-          {showCost ? "コストはログを書いた人の実際の給与から出した時給で数えます（残業は割増、法定福利費込み）" : ""}
+          {showCost ? "コストはログを書いた人の実際の給与から出した時給と、個人インフラ（手当・ツール）で数えます（残業は割増、法定福利費込み）" : ""}
         </span>
         <SaverMessage status={status} />
       </div>

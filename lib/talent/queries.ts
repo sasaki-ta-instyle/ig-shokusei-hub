@@ -257,3 +257,32 @@ export async function loadLeadNotes(memberId: number) {
     .where(eq(schema.leadNotes.memberId, memberId))
     .orderBy(desc(schema.leadNotes.occurredOn), desc(schema.leadNotes.id));
 }
+
+/** 手当の履歴（新しい順）。報酬と同じく talent.viewCompensation（lib/talent/access の compensation）のときだけ呼ぶ。 */
+export async function loadAllowances(memberId: number) {
+  return db
+    .select({
+      id: schema.memberAllowances.id,
+      effectiveOn: schema.memberAllowances.effectiveOn,
+      dcMonthly: schema.memberAllowances.dcMonthly,
+      housingMonthly: schema.memberAllowances.housingMonthly,
+      commuteMonthly: schema.memberAllowances.commuteMonthly,
+    })
+    .from(schema.memberAllowances)
+    .where(eq(schema.memberAllowances.memberId, memberId))
+    .orderBy(desc(schema.memberAllowances.effectiveOn));
+}
+
+/** 人ごとのツールの履歴（名前順・新しい順）。手当と同じく talent.viewCompensation のときだけ呼ぶ。 */
+export async function loadMemberTools(memberId: number) {
+  return db
+    .select({
+      id: schema.memberTools.id,
+      name: schema.memberTools.name,
+      effectiveOn: schema.memberTools.effectiveOn,
+      monthlyAmount: schema.memberTools.monthlyAmount,
+    })
+    .from(schema.memberTools)
+    .where(eq(schema.memberTools.memberId, memberId))
+    .orderBy(asc(schema.memberTools.name), desc(schema.memberTools.effectiveOn));
+}

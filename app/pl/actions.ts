@@ -117,3 +117,45 @@ export async function createExpense(_prev: ActionFormResult, fd: FormData): Prom
     return "社外支出を登録しました";
   });
 }
+
+// ─── 職制のツール（毎月）─────────────────────────────────────────────────────
+// チームで共有するもの（チームプラン・サーバ・共有アカウントなど）の月額。その職制の社外支出に毎月入る（lib/pl/shokusei-tools.ts）。
+// 入れられるのは社外支出を登録できる人（expense.create）。やめるときは 0 の行を足す。
+
+const TOOL_NAME_MAX = 40;
+const TOOL_AMOUNT_MAX = 10_000_000;
+
+export async function addShokuseiTool(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {
+  const actor = await requireActor();
+  const shokuseiId = v.id(fd, "shokuseiId", "職制");
+  assertCan(actor, "expense.create", { shokuseiId });
+  return run(async () => {
+    await shokuseiExists(shokuseiId);
+    const name = v.text(fd, "name", "名前", { max: TOOL_NAME_MAX });
+    const monthlyAmount = v.int(fd, "monthlyAmount", "月額", { min: 0, max: TOOL_AMOUNT_MAX });
+    const effectiveOn = v.isoDate(fd, "effectiveOn", "適用日");
+    const [dup] = await db
+      .select({ id: schema.shokuseiTools.id })
+      .from(schema.shokuseiTools)
+      .where(and(eq(schema.shokuseiTools.shokuseiId, shokuseiId), eq(schema.shokuseiTools.name, name), eq(schema.shokuseiTools.effectiveOn, effectiveOn)));
+    if (dup) throw new v.ValidationError("同じ名前・同じ適用日の行がすでにあります（その行を消してから入れ直してください）");
+    await db.insert(schema.shokuseiTools).values({ shokuseiId, name, monthlyAmount, effectiveOn, createdBy: actor.id });
+    return monthlyAmount === 0 ? `${name} を ${effectiveOn} でやめました` : "職制のツールを記録しました";
+  });
+}
+
+/** 間違えて入れた行を消す。やめるときは消さずに 0 の行を足す（addShokuseiTool）。 */
+export async function deleteShokuseiTool(_prev: ActionFormResult, fd: FormData): Promise<ActionFormResult> {
+  const actor = await requireActor();
+  const shokuseiId = v.id(fd, "shokuseiId", "職制");
+  assertCan(actor, "expense.create", { shokuseiId });
+  return run(async () => {
+    const rowId = v.id(fd, "id", "id");
+    const r = await db
+      .delete(schema.shokuseiTools)
+      .where(and(eq(schema.shokuseiTools.id, rowId), eq(schema.shokuseiTools.shokuseiId, shokuseiId)))
+      .returning({ id: schema.shokuseiTools.id });
+    if (r.length === 0) throw new v.ValidationError("職制のツールの行が見つかりません");
+    return "職制のツールの行を消しました";
+  });
+}

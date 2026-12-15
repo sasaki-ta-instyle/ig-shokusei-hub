@@ -55,6 +55,8 @@ export const expenseKindEnum = pgEnum("expense_kind", [
   "equipment",
   "media",
   "other",
+  /** 派遣・業務委託・社長（グレード I）。人件費ではなく社外支出で持つ人の費用。 */
+  "staff",
 ]);
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
 /** 職制の予算の出し方。ratio = 売上予算 × 一般比率、labor = 今の人件費（法定福利費込み）÷ 人件費の割合（design.md §4-8 の仮説）。 */
@@ -603,6 +605,95 @@ export const compensationRecords = pgTable(
   (t) => [
     unique("compensation_records_member_effective_uq").on(t.memberId, t.effectiveOn),
     check("compensation_records_nonneg", sql`${t.monthlySalary} >= 0 and ${t.annualSalary} >= 0 and (${t.lastBonus} is null or ${t.lastBonus} >= 0)`),
+  ],
+);
+
+/**
+ * 人ごとの手当（月額・円）。確定拠出（会社負担）・家賃補助・交通費。適用日から次の行の前日まで効く。
+ * 人件費に入る（家賃補助・交通費には法定福利費を掛け、確定拠出には掛けない。lib/pl/wage.ts・payroll.ts）。
+ */
+export const memberAllowances = pgTable(
+  "member_allowances",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    effectiveOn: date("effective_on").notNull(),
+    dcMonthly: integer("dc_monthly").notNull().default(0),
+    housingMonthly: integer("housing_monthly").notNull().default(0),
+    commuteMonthly: integer("commute_monthly").notNull().default(0),
+    createdBy: integer("created_by").references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("member_allowances_member_effective_uq").on(t.memberId, t.effectiveOn),
+    check("member_allowances_nonneg", sql`${t.dcMonthly} >= 0 and ${t.housingMonthly} >= 0 and ${t.commuteMonthly} >= 0`),
+  ],
+);
+
+/**
+ * 1 人あたりの費用（全員に掛かるツールなどの月額・円）。名前ごとに、その日に効いている最新の行の額。やめるときは 0 の行を足す。
+ * 人件費に入り、ログの時間に応じて職制に付く（法定福利費は掛けない）。
+ */
+export const perHeadCosts = pgTable(
+  "per_head_costs",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    effectiveOn: date("effective_on").notNull(),
+    monthlyAmount: integer("monthly_amount").notNull(),
+  },
+  (t) => [
+    unique("per_head_costs_name_effective_uq").on(t.name, t.effectiveOn),
+    check("per_head_costs_nonneg", sql`${t.monthlyAmount} >= 0`),
+  ],
+);
+
+/**
+ * 人ごとのツール（ChatGPT・ConoHa など、その人だけが使うものの月額）。個人インフラの一部。
+ * 名前ごとに、その日に効いている最新の行の額（やめるときは 0 の行を足す）。人件費に入り、法定福利費は掛けない。
+ */
+export const memberTools = pgTable(
+  "member_tools",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    effectiveOn: date("effective_on").notNull(),
+    monthlyAmount: integer("monthly_amount").notNull(),
+    createdBy: integer("created_by").references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("member_tools_member_name_effective_uq").on(t.memberId, t.name, t.effectiveOn),
+    check("member_tools_nonneg", sql`${t.monthlyAmount} >= 0`),
+  ],
+);
+
+/**
+ * 職制のツール（チームで共有するもの：チームプラン・サーバ・共有アカウントなど）の月額。
+ * 名前ごとに、その月の月末時点で効いている最新の行の額（やめるときは 0 の行）。その職制の社外支出に毎月入る（lib/pl/shokusei-tools.ts）。
+ * 人件費にも予算の元にも入れない。その人のアカウント（席）に付くものは member_tools。
+ */
+export const shokuseiTools = pgTable(
+  "shokusei_tools",
+  {
+    id: serial("id").primaryKey(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    name: text("name").notNull(),
+    effectiveOn: date("effective_on").notNull(),
+    monthlyAmount: integer("monthly_amount").notNull(),
+    createdBy: integer("created_by").references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("shokusei_tools_shokusei_name_effective_uq").on(t.shokuseiId, t.name, t.effectiveOn),
+    check("shokusei_tools_nonneg", sql`${t.monthlyAmount} >= 0`),
   ],
 );
 

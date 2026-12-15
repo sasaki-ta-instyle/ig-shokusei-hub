@@ -12,7 +12,8 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canEditLeadNote, talentAccess } from "@/lib/talent/access";
+import { canEditInfra, canEditLeadNote, talentAccess } from "@/lib/talent/access";
+import { PersonalInfra } from "./PersonalInfra";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
 import { trioGroupsOf } from "@/lib/talent/trio";
@@ -132,7 +133,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
         <section className="mb-12" aria-label="タレント">
           <h3 className="mb-3">タレント</h3>
           {access.compensation ? (
-            <div className="mb-6 grid grid-cols-4 gap-3">
+            <div className="mb-6 grid grid-cols-3 gap-3">
               <Fact label="月収" value={payUndisclosed ? "-" : comp ? formatYen(comp.monthlySalary) : "未登録"} sub={!payUndisclosed && comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
               <Fact label="年収" value={payUndisclosed ? "-" : comp ? formatYen(comp.annualSalary) : "未登録"} sub={payUndisclosed ? undefined : (comp?.note ?? undefined)} />
               <Fact
@@ -261,6 +262,17 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
             </details>
           ) : null}
         </section>
+      ) : null}
+
+      {/* 個人インフラ（手当・ツール）。報酬と同じ範囲で見せ、本人と管理者が入れる */}
+      {access.compensation ? (
+        <PersonalInfra
+          memberId={memberId}
+          editable={canEditInfra(viewer, memberId)}
+          showAdminLink={can(viewer, "master.edit", null)}
+          payUndisclosed={payUndisclosed}
+          today={today}
+        />
       ) : null}
 
       {/* 上長メモ（本人には出さない） */}

@@ -7,9 +7,13 @@
  * - 空のセルは「そこは触らない」（新しい人は既定値）。兼務・上長を外すときは「-」
  * - 職制はコード（pr）か名前（PR）、兼務は「;」区切り。上長はメールか名前（同じ CSV の新しい人も指せる）
  * - 入社日〜報酬は タレントの基本情報 CSV と同じ決まり（lib/talent/csv-import.ts の parseTalentCells）
+ * - 手当（dc_monthly・housing_monthly・commute_monthly）は allowance_effective_on の日から効く行として足す（同じ人・同じ日は上書き）。
+ *   3 つのうちどれかを入れたら適用日は必須、適用日だけは入れられない。空のセルはその日に効いている今の額のまま（無ければ 0）
  */
 import type { MemberRole } from "@/db/schema";
 import { parseCsv } from "@/lib/csv";
+import { isIsoDate } from "@/lib/dates";
+import type { Allowance } from "@/lib/pl/wage";
 import { handleOf, isReservedHandle } from "@/lib/talent/handle";
 import { isTalentEmpty, newTalentSeen, parseTalentCells, type TalentCells, type TalentFields } from "@/lib/talent/csv-import";
 
@@ -30,6 +34,10 @@ export const MEMBER_CSV_HEADER = [
   "annual_salary",
   "last_bonus",
   "salary_effective_on",
+  "dc_monthly",
+  "housing_monthly",
+  "commute_monthly",
+  "allowance_effective_on",
 ] as const;
 
 /** 画面の説明用（列 → 中身）。 */
@@ -50,6 +58,10 @@ export const MEMBER_CSV_HELP: Record<(typeof MEMBER_CSV_HEADER)[number], string>
   annual_salary: "年収（円）",
   last_bonus: "前回ボーナス（円）。もらっていない人は空（画面は「-」）。月収・年収と同じ行に",
   salary_effective_on: "報酬の適用日（月収・年収と揃えて）",
+  dc_monthly: "確定拠出（会社負担・円/月）",
+  housing_monthly: "家賃補助（円/月）",
+  commute_monthly: "交通費（円/月）",
+  allowance_effective_on: "手当の適用日（手当を 1 つでも入れたら必須。空の手当は今の額のまま）",
 };
 
 export type MemberCsvContext = {
@@ -65,6 +77,8 @@ export type MemberCsvContext = {
     extraShokuseiIds: readonly number[];
   }[];
   shokusei: readonly { id: number; code: string; name: string; archived: boolean }[];
+  /** 既にいる人の手当の履歴（空のセルを今の額で埋めるため）。省略は手当なし。 */
+  allowances?: ReadonlyMap<number, readonly Allowance[]>;
 };
 
 /** 上長の指し方：触らない / 外す / 既にいる人 / 同じ CSV の行（新しい人も含む。行のキー = 小文字のメールか名前）。 */
@@ -90,6 +104,8 @@ export type MemberPlan = {
   lead: LeadRef;
   /** 入社日〜報酬（null = その列はすべて空）。 */
   talent: TalentFields | null;
+  /** 手当（null = 手当の列はすべて空）。 */
+  allowance: Allowance | null;
   /** 画面の確認用：変わる項目の名前。 */
   changes: string[];
 };
@@ -109,6 +125,14 @@ const FALSE_WORDS = new Set(["0", "false", "no", "n", "×", "-"]);
 const CLEAR = "-";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NAME_MAX = 40;
+const ALLOWANCE_MAX = 2_000_000_000;
+
+function yen(raw: string): number | null {
+  const s = raw.replace(/,/g, "");
+  if (!/^\d{1,10}$/.test(s)) return null;
+  const n = Number(s);
+  return n <= ALLOWANCE_MAX ? n : null;
+}
 
 export function parseMemberCsv(text: string, ctx: MemberCsvContext): MemberCsvResult {
   let table: string[][];
@@ -150,7 +174,8 @@ export function parseMemberCsv(text: string, ctx: MemberCsvContext): MemberCsvRe
     }
     const c = rawCells.map((x) => x.trim());
     const [name, emailRaw, roleRaw, adminRaw, primaryRaw, extraRaw, leadRaw] = c;
-    const [hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, bonus, salaryOn] = c.slice(7);
+    const [hireDate, birthDate, mbti, grade, gradeOn, monthly, annual, bonus, salaryOn] = c.slice(7, 16);
+    const [dcRaw, housingRaw, commuteRaw, allowanceOnRaw] = c.slice(16);
     const email = emailRaw.toLowerCase();
     const before = errors.length;
 
@@ -193,6 +218,7 @@ export function parseMemberCsv(text: string, ctx: MemberCsvContext): MemberCsvRe
       extraShokuseiIds: null,
       lead: { kind: "keep" },
       talent: null,
+      allowance: null,
       changes: [],
     };
 
@@ -276,6 +302,34 @@ export function parseMemberCsv(text: string, ctx: MemberCsvContext): MemberCsvRe
         if (t.mbti) plan.changes.push("MBTI");
         if (t.grade) plan.changes.push("グレード");
         if (t.salary) plan.changes.push("報酬");
+      }
+    }
+    // 手当
+    const amounts = [dcRaw, housingRaw, commuteRaw];
+    if (amounts.some((x) => x !== "") || allowanceOnRaw !== "") {
+      if (amounts.every((x) => x === "")) {
+        errors.push(`${at}：allowance_effective_on だけでは入れられません（dc_monthly・housing_monthly・commute_monthly のどれかと一緒に）`);
+      } else if (!isIsoDate(allowanceOnRaw)) {
+        errors.push(`${at}：手当を入れるときは allowance_effective_on を 2026-04-01 の形で入れてください`);
+      } else {
+        const labels = ["確定拠出", "家賃補助", "交通費"];
+        const parsed = amounts.map((x, i) => {
+          if (x === "") return null;
+          const n = yen(x);
+          if (n === null) errors.push(`${at}：${labels[i]}は 0 以上の整数（円）で入れてください`);
+          return n;
+        });
+        // その日に効いている今の手当（effective_on ≤ 適用日で最も新しい行。lib/pl/wage の allowanceOn と同じ。画面に祝日データを持ち込まないよう、ここで引く）
+        const current = (existing ? (ctx.allowances?.get(existing.id) ?? []) : [])
+          .filter((a) => a.effectiveOn <= allowanceOnRaw)
+          .reduce<Allowance | null>((best, a) => (best === null || a.effectiveOn > best.effectiveOn ? a : best), null);
+        plan.allowance = {
+          effectiveOn: allowanceOnRaw,
+          dcMonthly: parsed[0] ?? current?.dcMonthly ?? 0,
+          housingMonthly: parsed[1] ?? current?.housingMonthly ?? 0,
+          commuteMonthly: parsed[2] ?? current?.commuteMonthly ?? 0,
+        };
+        plan.changes.push("手当");
       }
     }
     if (errors.length !== before) return;

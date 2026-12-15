@@ -10,8 +10,10 @@ export {
   PERIOD_MONTHS,
   type ShokuseiBudget,
   type CompanyBudget,
+  laborBreakdown,
   type BudgetBasisIn,
   type LaborBudget,
+  type LaborMonth,
 } from "./budget";
 export {
   decideCompanyRatios,
@@ -39,7 +41,7 @@ export {
   type ProjectOrderFlow,
   splitByHours,
 } from "./orders";
-export { laborCost, logHours, remainingWeeks, recentWeeklyAverageCost, laborCommitted, type LaborCost } from "./labor";
+export { laborCost, expensedHours, logHours, remainingWeeks, recentWeeklyAverageCost, laborCommitted, type LaborCost } from "./labor";
 export { externalSpend, type ExternalSpend } from "./expenses";
 export { wallet, type Wallet, type WalletBreakdown } from "./wallet";
 export { contributedAmount } from "./contribution";
@@ -89,6 +91,17 @@ export {
   type LogForTotals,
 } from "./actuals";
 export {
+  allowanceOn,
+  EXPENSED,
+  extraHourlyOn,
+  gradeOn,
+  isExpensed,
+  isExpensedOn,
+  monthlyExtra,
+  perHeadTotalOn,
+  perHeadItemsOn,
+  infraMonthlyOn,
+  type InfraMonthly,
   dailyScheduledHours,
   fiscalYearBusinessDays,
   fiscalYearOfDate,
@@ -99,6 +112,11 @@ export {
   monthlyScheduledHours,
   ruleOn,
   salaryOn,
+  type Allowance,
+  type Expensed,
+  type GradeChangeIn,
+  type MemberTool,
+  type PerHeadCost,
   type Wage,
   type WageLookup,
   type WageSources,
@@ -128,5 +146,7 @@ export {
   periodMonths,
   shiftMonth,
 } from "./months";
+export { monthlyPayroll, payrollTotals, type PayrollMemberIn, type PayrollMonth } from "./payroll";
 export { personalMonthly, type PersonalMonthly, type PersonalMonthRow } from "./personal-monthly";
 export { monthlyActual, monthlyBudget, monthlyPlanLines, sumPl } from "./monthly";
+export { recurringToolSpend, shokuseiToolExpenses, shokuseiToolMonthly, type ShokuseiToolIn } from "./shokusei-tools";

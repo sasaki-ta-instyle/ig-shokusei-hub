@@ -18,8 +18,8 @@ import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "
 import { can } from "@/lib/authz";
 import { withBasePath } from "@/lib/base-path";
 import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
-import { diff, monthOf, NO_COMPANY, pl } from "@/lib/pl";
-import { getOrderLines, getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
+import { diff, laborBreakdown, monthOf, NO_COMPANY, periodMonths, perHeadItemsOn, pl, shokuseiToolMonthly } from "@/lib/pl";
+import { getOrderLines, getShokuseiMonthly, getShokuseiPl, loadShokuseiTools } from "@/lib/pl/queries";
 import { loadProject, refOf } from "@/app/p/_lib/data";
 import { todayIso } from "@/lib/dates";
 import { MonthlyPl, parseMonthlyItem } from "./_components/MonthlyPl";
@@ -29,7 +29,7 @@ import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
 import { plRows, type PlRowValue } from "./_lib/rows";
 import { plKeyVisible, walletView } from "./_lib/visibility";
-import { confirmPlan, createExpense } from "./actions";
+import { addShokuseiTool, confirmPlan, createExpense, deleteShokuseiTool } from "./actions";
 
 export const metadata: Metadata = { title: "職制 PL | 職制ハブ" };
 
@@ -94,7 +94,13 @@ export default async function PlPage({
     snapshot,
     result.unapproved.hours > 0 ? { hours: formatHours(result.unapproved.hours), cost: showLabor ? man(result.unapproved.laborCost) : null } : null,
     result.basis,
-    { show: showLabor, hours: formatHours(result.laborHours), missingWage: result.missingWage },
+    {
+      show: showLabor,
+      hours: formatHours(result.laborHours),
+      missingWage: result.missingWage,
+      expensedHours: result.expensedHours > 0 ? formatHours(result.expensedHours) : null,
+    },
+    result.recurringTool.paid > 0 ? man(result.recurringTool.paid) : null,
   );
   const basis = result.basis;
   // 給与の内訳（給与・法定福利費）は管理者だけ。職制長などには人件費（込み）までを出す
@@ -204,6 +210,11 @@ export default async function PlPage({
             未承認のログ {formatHours(result.unapproved.hours)}{showLabor ? `（${man(result.unapproved.laborCost)}）` : ""}は、承認されるまで「使った」に入っていません。
           </p>
         ) : null}
+        {result.expensedHours > 0 ? (
+          <p className="mt-3 text-xs text-muted">
+            使った時間のうち {formatHours(result.expensedHours)} は社長（グレード I）の時間です。人件費ではなく社外支出（派遣・業務委託・社長）で持つので、人件費の円には入りません。
+          </p>
+        ) : null}
         {result.missingWage || result.unapproved.missingWage ? (
           <p className="mt-3 text-xs text-error">
             時給なし（報酬が未登録など）の人のログがあり、その分は人件費の円に入っていません（時間には入っています）。人のページか メンバー台帳の CSV で月収を入れてください。
@@ -272,10 +283,15 @@ export default async function PlPage({
               basis.labor
                 ? ([
                     ...(showSalary
-                      ? ([
-                          ["給与の合計（メンバーの月収から自動・6 か月）", basis.labor.baseSalary],
-                          [`法定福利費（${basis.welfarePct}%）`, basis.labor.welfare],
-                        ] as [string, number][])
+                      ? (() => {
+                          const b = laborBreakdown(basis.labor);
+                          return [
+                            ["給与の合計（メンバーの月収から自動・6 か月）", b.salary],
+                            ["家賃補助・交通費", b.allowance],
+                            [`法定福利費（給与・家賃補助・交通費の ${basis.welfarePct}%）`, b.welfare],
+                            ["確定拠出・1 人あたりの費用（法定福利費なし）", b.unwelfared],
+                          ] as [string, number][];
+                        })()
                       : []),
                     ...(showLabor ? ([["人件費（法定福利費込み）", basis.labor.laborWithWelfare]] as [string, number][]) : []),
                     [`÷ 人件費の割合 ${basis.laborSharePct}%`, null],
@@ -601,7 +617,107 @@ export default async function PlPage({
           </Card>
         ) : null}
       </section>
+
+      <ShokuseiToolsSection
+        shokuseiId={shokusei.id}
+        months={periodMonths(period.startDate, period.endDate)}
+        showYen={showLabor}
+        editable={canAddExpense}
+      />
     </>
+  );
+}
+
+/**
+ * 職制のツール（毎月）。チームで共有するもの（チームプラン・サーバ・共有アカウントなど）の月額で、この職制の社外支出に毎月入る
+ * （今日を含む月までは使った、それより後は約束済み。lib/pl/shokusei-tools.ts）。人件費にも予算の元にも入れない。
+ * 額は社外支出の合計の円と同じ人（cost.viewTotal）にだけ出す。入れられるのは社外支出を登録できる人（expense.create）。
+ */
+async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: { shokuseiId: number; months: string[]; showYen: boolean; editable: boolean }) {
+  const tools = await loadShokuseiTools(shokuseiId);
+  const today = todayIso();
+  const current = perHeadItemsOn(tools, today);
+  const monthly = shokuseiToolMonthly(tools, months);
+  const yen = (n: number) => (showYen ? formatYen(n) : "—");
+  return (
+    <section className="mt-12">
+      <div className="mb-4 flex flex-wrap items-baseline gap-3">
+        <h3>職制のツール（毎月）</h3>
+        <span className="text-sm text-muted">
+          チームで共有するもの（チームプラン・サーバ・共有アカウントなど）。この職制の社外支出に毎月入ります（人件費にも予算の元にも入れません）。その人のアカウント（席）に付くものは、人のページの「個人インフラ」の個人のツールへ
+        </span>
+      </div>
+      {tools.length === 0 ? (
+        <EmptyState title="職制のツールはまだありません" />
+      ) : (
+        <>
+          <Table
+            dense
+            head={
+              <tr>
+                <Th>名前</Th>
+                <Th>適用日</Th>
+                <Th num>月額</Th>
+                <Th>今</Th>
+                {editable ? <Th /> : null}
+              </tr>
+            }
+          >
+            {tools.map((t) => {
+              const isCurrent = current.some((c) => c.name === t.name && c.effectiveOn === t.effectiveOn);
+              return (
+                <tr key={t.id}>
+                  <Td>{t.name}</Td>
+                  <Td className="tabular-nums whitespace-nowrap">{formatDate(t.effectiveOn, { withYear: true })}</Td>
+                  <Td num>{t.monthlyAmount === 0 ? "やめた（0 円）" : yen(t.monthlyAmount)}</Td>
+                  <Td>{isCurrent ? <Badge tone="info">効いている</Badge> : null}</Td>
+                  {editable ? (
+                    <Td>
+                      <div className="flex justify-end gap-2">
+                        {isCurrent && t.effectiveOn < today ? (
+                          <ActionForm action={addShokuseiTool} submitLabel="やめる" submitVariant="secondary" confirmMessage={`${t.name} を今日（${today}）でやめます。よろしいですか？`}>
+                            <input type="hidden" name="shokuseiId" value={shokuseiId} />
+                            <input type="hidden" name="name" value={t.name} />
+                            <input type="hidden" name="monthlyAmount" value={0} />
+                            <input type="hidden" name="effectiveOn" value={today} />
+                          </ActionForm>
+                        ) : null}
+                        <ActionForm action={deleteShokuseiTool} submitLabel="消す" submitVariant="secondary" confirmMessage={`${t.name}（${t.effectiveOn} から）の行を消します。よろしいですか？`}>
+                          <input type="hidden" name="shokuseiId" value={shokuseiId} />
+                          <input type="hidden" name="id" value={t.id} />
+                        </ActionForm>
+                      </div>
+                    </Td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </Table>
+          {showYen ? (
+            <p className="mt-2 text-xs text-muted">
+              月の合計（月末時点）：{months.map((m, i) => `${Number(m.slice(5))}月 ${formatYen(monthly[i])}`).join("・")}（期の合計 {formatYen(monthly.reduce((a, b) => a + b, 0))}）
+            </p>
+          ) : null}
+        </>
+      )}
+      {editable ? (
+        <Card title="職制のツールを追加" className="mt-4">
+          <ActionForm action={addShokuseiTool} submitLabel="追加" className="flex-wrap items-end">
+            <input type="hidden" name="shokuseiId" value={shokuseiId} />
+            <Labeled label="名前">
+              <input name="name" required maxLength={40} placeholder="Figma チームプラン" className="input w-56" />
+            </Labeled>
+            <Labeled label="月額（円）">
+              <input name="monthlyAmount" type="number" min={0} step={1} required className="input num w-36 text-right" />
+            </Labeled>
+            <Labeled label="適用日">
+              <input name="effectiveOn" type="date" required defaultValue={today} className="input w-40" />
+            </Labeled>
+          </ActionForm>
+          <p className="mt-2 text-xs text-muted">名前ごとに、適用日から次の行の前日まで効きます。額を変えるときは新しい適用日で足し、やめるときは「やめる」（今日で 0 円の行を足す）。</p>
+        </Card>
+      ) : null}
+    </section>
   );
 }
 

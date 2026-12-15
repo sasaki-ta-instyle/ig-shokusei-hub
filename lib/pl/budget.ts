@@ -80,21 +80,28 @@ export type BudgetBasisIn = {
    * 報酬の付いた人が 1 人もいなければ null（未登録）。
    */
   salaryByMonth: readonly number[] | null;
+  /** 期の 6 か月それぞれの家賃補助 ＋ 交通費の合計（法定福利費を掛ける）。省略は 0。 */
+  allowanceByMonth?: readonly number[];
+  /** 期の 6 か月それぞれの確定拠出 ＋ 1 人あたりの費用の合計（法定福利費を掛けない）。省略は 0。 */
+  unwelfaredByMonth?: readonly number[];
   /** 法定福利費の率（%）。 */
   welfarePct: number;
   /** 人件費の割合（%、0 より大きい）。 */
   laborSharePct: number;
 };
 
-/** 1 か月分の人件費。 */
-export type LaborMonth = { salary: number; welfare: number; laborWithWelfare: number };
+/**
+ * 1 か月分の人件費。法定福利費は（給与 ＋ 家賃補助・交通費）にだけ掛ける（確定拠出・1 人あたりの費用には掛けない）。
+ * laborWithWelfare = salary ＋ allowance ＋ welfare ＋ unwelfared。
+ */
+export type LaborMonth = { salary: number; allowance: number; welfare: number; unwelfared: number; laborWithWelfare: number };
 
 export type LaborBudget = ShokuseiBudget & {
-  /** 期の給与の合計。 */
+  /** 期の給与（月収）の合計。 */
   baseSalary: number;
-  /** 法定福利費（会社負担分）。 */
+  /** 法定福利費（会社負担分。給与・家賃補助・交通費に掛ける）。 */
   welfare: number;
-  /** 人件費（法定福利費込み）= 給与 ＋ 法定福利費。予算はこれを下回らないように持つ（最低限の額）。 */
+  /** 人件費（法定福利費込み）= 給与 ＋ 家賃補助・交通費 ＋ 法定福利費 ＋ 確定拠出・1 人あたりの費用。予算はこれを下回らないように持つ（最低限の額）。 */
   laborWithWelfare: number;
   /** 月ごと（期の 6 か月の順）。法定福利費は月ごとに丸め、期の値はその合計。 */
   byMonth: LaborMonth[];
@@ -114,19 +121,25 @@ export function laborBudget(input: {
 }): LaborBudget | null {
   const { salaryByMonth, welfarePct, laborSharePct } = input.basis;
   if (salaryByMonth === null) return null;
-  if (salaryByMonth.length !== PERIOD_MONTHS) throw new Error(`laborBudget: salaryByMonth must have ${PERIOD_MONTHS} months (got ${salaryByMonth.length})`);
-  for (const v of salaryByMonth) if (!Number.isInteger(v) || v < 0) throw new Error(`laborBudget: invalid monthly salary ${v}`);
+  const allowanceByMonth = input.basis.allowanceByMonth ?? salaryByMonth.map(() => 0);
+  const unwelfaredByMonth = input.basis.unwelfaredByMonth ?? salaryByMonth.map(() => 0);
+  for (const [name, list] of [["salaryByMonth", salaryByMonth], ["allowanceByMonth", allowanceByMonth], ["unwelfaredByMonth", unwelfaredByMonth]] as const) {
+    if (list.length !== PERIOD_MONTHS) throw new Error(`laborBudget: ${name} must have ${PERIOD_MONTHS} months (got ${list.length})`);
+    for (const v of list) if (!Number.isInteger(v) || v < 0) throw new Error(`laborBudget: invalid ${name} ${v}`);
+  }
   if (!Number.isFinite(welfarePct) || welfarePct < 0 || welfarePct > 100) throw new Error(`laborBudget: invalid welfarePct ${welfarePct}`);
   if (!Number.isFinite(laborSharePct) || laborSharePct <= 0 || laborSharePct > 100) {
     throw new Error(`laborBudget: invalid laborSharePct ${laborSharePct}`);
   }
-  const byMonth: LaborMonth[] = salaryByMonth.map((salary) => {
-    const welfare = Math.round((salary * welfarePct) / 100);
-    return { salary, welfare, laborWithWelfare: salary + welfare };
+  const byMonth: LaborMonth[] = salaryByMonth.map((salary, i) => {
+    const allowance = allowanceByMonth[i];
+    const unwelfared = unwelfaredByMonth[i];
+    const welfare = Math.round(((salary + allowance) * welfarePct) / 100);
+    return { salary, allowance, welfare, unwelfared, laborWithWelfare: salary + allowance + welfare + unwelfared };
   });
   const baseSalary = byMonth.reduce((s, m) => s + m.salary, 0);
   const welfare = byMonth.reduce((s, m) => s + m.welfare, 0);
-  const laborWithWelfare = baseSalary + welfare;
+  const laborWithWelfare = byMonth.reduce((s, m) => s + m.laborWithWelfare, 0);
   const total = Math.round((laborWithWelfare * 100) / laborSharePct);
 
   // 会社ごとの重み：ログの時間（0.5 刻みを 2 倍して整数に）→ 無ければ担当表の月数
@@ -158,4 +171,12 @@ export function laborBudget(input: {
     laborWithWelfare,
     byMonth,
   };
+}
+
+/** 今の人件費の内訳（期の合計）：給与・家賃補助と交通費・法定福利費・確定拠出と 1 人あたりの費用。画面の内訳に使う。 */
+export function laborBreakdown(labor: Pick<LaborBudget, "byMonth">): { salary: number; allowance: number; welfare: number; unwelfared: number } {
+  return labor.byMonth.reduce(
+    (t, m) => ({ salary: t.salary + m.salary, allowance: t.allowance + m.allowance, welfare: t.welfare + m.welfare, unwelfared: t.unwelfared + m.unwelfared }),
+    { salary: 0, allowance: 0, welfare: 0, unwelfared: 0 },
+  );
 }

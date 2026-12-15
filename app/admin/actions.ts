@@ -538,3 +538,39 @@ export async function deleteWorkRule(_prev: ActionResult, fd: FormData): Promise
     return "削除しました";
   });
 }
+
+// ─── 1 人あたりの費用 ─────────────────────────────────────────────────────
+// 全員に掛かるツールなどの月額。名前ごとに適用開始日から効く（やめるときは 0 の行を足す）。人件費に入り、法定福利費は掛けない。
+
+const PER_HEAD_NAME_MAX = 40;
+const PER_HEAD_AMOUNT_MAX = 10_000_000;
+
+export async function savePerHeadCost(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const rowId = v.optionalInt(fd, "id", "id", { min: 1 });
+    const values = {
+      name: v.text(fd, "name", "名前", { max: PER_HEAD_NAME_MAX }),
+      effectiveOn: v.isoDate(fd, "effectiveOn", "適用開始日"),
+      monthlyAmount: v.int(fd, "monthlyAmount", "月額", { min: 0, max: PER_HEAD_AMOUNT_MAX }),
+    };
+    if (rowId) {
+      const r = await db.update(schema.perHeadCosts).set(values).where(eq(schema.perHeadCosts.id, rowId)).returning({ id: schema.perHeadCosts.id });
+      if (r.length === 0) throw new v.ValidationError("1 人あたりの費用の行が見つかりません");
+      revalidatePath("/", "layout");
+      return "保存しました";
+    }
+    await db.insert(schema.perHeadCosts).values(values);
+    revalidatePath("/", "layout");
+    return "追加しました";
+  });
+}
+
+export async function deletePerHeadCost(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const rowId = v.id(fd, "id", "id");
+    const r = await db.delete(schema.perHeadCosts).where(eq(schema.perHeadCosts.id, rowId)).returning({ id: schema.perHeadCosts.id });
+    if (r.length === 0) throw new v.ValidationError("1 人あたりの費用の行が見つかりません");
+    revalidatePath("/", "layout");
+    return "削除しました";
+  });
+}

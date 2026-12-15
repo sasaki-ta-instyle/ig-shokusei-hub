@@ -66,6 +66,8 @@ export type Resources = {
   "project.create": { shokuseiId: number };
   /** プロジェクトのプロパティ編集。 */
   "project.editProps": ProjectRef;
+  /** プロジェクトの KGI・測る時期・KGI の結果の編集。プロパティを直せる人に加えて、主。 */
+  "project.editKgi": { shokuseiId: number; ownerMemberId: number | null };
   /** プロジェクトのアーカイブ。 */
   "project.archive": ProjectRef;
   /** プロジェクト本文・タスク・議事録の編集。 */
@@ -121,6 +123,8 @@ export type Resources = {
   "talent.editLeadNote": { about: MemberRef; authorId: number };
   /** タレントの入力（入社日・生年月日・MBTI・グレード・報酬・指標の値と定義・CSV 取り込み）。 */
   "talent.edit": null;
+  /** 個人インフラ（手当＝確定拠出・家賃補助・交通費と、人ごとのツール）の入力。本人と管理者だけ（上長・職制長も他人のは入れない）。 */
+  "talent.editInfra": { memberId: number };
 };
 
 export type Action = keyof Resources;
@@ -202,6 +206,11 @@ export const RULES: { [A in Action]: Rule<A> } = {
     a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
   "project.editProps": (a, r) =>
     a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
+  // KGI を持つ主（職制長・上長でなくても）は、自分のプロジェクトの KGI と結果を直せる（design.md §6-1）
+  "project.editKgi": (a, r) =>
+    a.role === "admin" ||
+    ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)) ||
+    (r.ownerMemberId !== null && r.ownerMemberId === a.id),
   "project.archive": (a, r) =>
     a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
 
@@ -295,6 +304,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "talent.editLeadNote": (a, r) =>
     a.id !== r.about.memberId && talentLineCovers(a, r.about) && (r.authorId === a.id || a.role === "admin"),
   "talent.edit": (a) => a.role === "admin",
+  "talent.editInfra": (a, r) => a.id === r.memberId || a.role === "admin",
 };
 
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */

@@ -40,6 +40,11 @@ export function computeTalentEdit(actor: Actor | null, mode: AuthMode): boolean 
   return mode !== "open" && can(actor, "talent.edit", null);
 }
 
+/** 個人インフラ（手当・人ごとのツール）の入力。本人と管理者。open では閉じる（本人確認が無いため）。 */
+export function computeInfraEdit(actor: Actor | null, memberId: number, mode: AuthMode): boolean {
+  return mode !== "open" && can(actor, "talent.editInfra", { memberId });
+}
+
 /** 上長メモの直し・削除（書いた本人か管理者）。 */
 export function computeEditLeadNote(actor: Actor | null, about: MemberRef, authorId: number, mode: AuthMode): boolean {
   return mode !== "open" && can(actor, "talent.editLeadNote", { about, authorId });

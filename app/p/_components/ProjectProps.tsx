@@ -71,6 +71,7 @@ export function ProjectTitle({ id, name, icon, canEdit }: { id: number; name: st
 export function ProjectProps({
   p,
   canEdit,
+  canEditKgi = false,
   companies,
   brands,
   shokusei,
@@ -79,6 +80,8 @@ export function ProjectProps({
 }: {
   p: ProjectPropsData;
   canEdit: boolean;
+  /** KGI・測る時期・結果だけを直せる（project.editKgi。主）。canEdit なら全部直せる。 */
+  canEditKgi?: boolean;
   companies: Opt[];
   /** ブランド（アーカイブも含む）。選択肢はプロジェクトの会社の、アーカイブしていないものだけ。 */
   brands: BrandOpt[];
@@ -94,9 +97,10 @@ export function ProjectProps({
   // 今付いているブランドは、アーカイブ済みでも選択肢に残す（表示が「なし」に化けないように）
   const brandOptions = brands.filter((b) => b.companyId === p.companyId && (!b.archived || b.id === p.brandId));
 
+  const editable = (key: string) => canEdit || (canEditKgi && (key === "kgi" || key === "kgiResult" || key === "kgiMeasureAt"));
   const textField = (key: "kgi" | "kgiResult" | "url" | "progressNote", label: string, multiline = false) => {
     const current = p[key] ?? "";
-    if (!canEdit) {
+    if (!editable(key)) {
       return key === "url" && current ? (
         <a href={current} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">
           {current} <ArrowSquareOut size={16} />
@@ -140,7 +144,7 @@ export function ProjectProps({
   };
 
   const dateField = (key: "startDate" | "endDate" | "kgiMeasureAt", label: string) =>
-    canEdit ? (
+    editable(key) ? (
       <input
         key={`${key}:${p[key] ?? ""}`}
         aria-label={label}
@@ -337,7 +341,16 @@ export function ProjectProps({
         ))}
       </dl>
       <div className="mt-2 flex min-h-5 justify-end">
-        {canEdit ? <SaverMessage status={status} /> : <span className="text-xs text-muted">プロパティは職制長・上長が編集できます</span>}
+        {canEdit ? (
+          <SaverMessage status={status} />
+        ) : canEditKgi ? (
+          <span className="flex items-center gap-2">
+            <span className="text-xs text-muted">主は KGI・測る時期・結果を直せます。ほかは職制長・上長が編集できます</span>
+            <SaverMessage status={status} />
+          </span>
+        ) : (
+          <span className="text-xs text-muted">プロパティは職制長・上長が編集できます</span>
+        )}
       </div>
     </section>
   );

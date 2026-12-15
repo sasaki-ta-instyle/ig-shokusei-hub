@@ -157,6 +157,9 @@ const PROJECT_KEYS = new Set([
   "ownerMemberId",
 ]);
 
+/** 主も直せる項目（KGI と結果）。 */
+const KGI_KEYS = new Set(["kgi", "kgiMeasureAt", "kgiResult"]);
+
 /** アイコン：null（なし）か lib/item-icons.ts の一覧のキー。知らないキーは拒否する。 */
 function itemIcon(src: Record<string, unknown>): string | null {
   const x = src.icon;
@@ -168,8 +171,14 @@ function itemIcon(src: Record<string, unknown>): string | null {
 /** プロパティの部分更新（来た項目だけ）。 */
 export async function patchProject(actor: Actor, projectId: number, src: Record<string, unknown>) {
   const p = await projectOr404(projectId);
-  assertCan(actor, "project.editProps", refOf(p));
   assertKnownKeys(src, PROJECT_KEYS);
+  // KGI・測る時期・結果だけの更新は主もできる（project.editKgi）。ほかの項目が 1 つでも混ざれば project.editProps
+  const keys = Object.keys(src);
+  if (keys.length > 0 && keys.every((k) => KGI_KEYS.has(k))) {
+    assertCan(actor, "project.editKgi", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
+  } else {
+    assertCan(actor, "project.editProps", refOf(p));
+  }
   const has = (k: string) => Object.hasOwn(src, k);
 
   const set: Partial<typeof schema.projects.$inferInsert> = {};

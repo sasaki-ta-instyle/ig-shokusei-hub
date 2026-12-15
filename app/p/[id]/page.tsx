@@ -66,6 +66,7 @@ export default async function ProjectPage({ params }: Props) {
 
   const ref = refOf(p);
   const canEditProps = can(actor, "project.editProps", ref);
+  const canEditKgi = can(actor, "project.editKgi", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
   const canEditContent = can(actor, "project.editContent", ref);
   const today = todayIso();
 
@@ -173,6 +174,7 @@ export default async function ProjectPage({ params }: Props) {
             ownerMemberId: p.ownerMemberId,
           }}
           canEdit={canEditProps}
+          canEditKgi={canEditKgi}
           companies={masters.companies}
           brands={masters.brands}
           shokusei={masters.shokusei.filter((s) => s.id === p.shokuseiId || can(actor, "project.create", { shokuseiId: s.id }))}

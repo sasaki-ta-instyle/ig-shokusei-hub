@@ -61,6 +61,8 @@ export type ExpenseIn = {
   amount: number;
   /** 支払日（予定日）'YYYY-MM-DD'。月別に分ける月。 */
   spentOn: string;
+  /** 職制のツール（毎月）から作った行（lib/pl/shokusei-tools.ts）。登録した社外支出は省略。 */
+  recurringTool?: true;
 };
 
 /** 会社 id が無い行（グループ全体向けなど）の内訳キー。 */

@@ -6,7 +6,7 @@ import "server-only";
 import { forbidden } from "next/navigation";
 import type { Actor, MemberRef } from "@/lib/authz";
 import { getAuthMode } from "@/lib/auth-mode";
-import { computeEditLeadNote, computeTalentAccess, computeTalentEdit, type TalentAccess } from "./access-rules";
+import { computeEditLeadNote, computeInfraEdit, computeTalentAccess, computeTalentEdit, type TalentAccess } from "./access-rules";
 
 export type { TalentAccess } from "./access-rules";
 
@@ -16,6 +16,10 @@ export function talentAccess(actor: Actor | null, ref: MemberRef): TalentAccess 
 
 export function canEditTalent(actor: Actor | null): boolean {
   return computeTalentEdit(actor, getAuthMode());
+}
+
+export function canEditInfra(actor: Actor | null, memberId: number): boolean {
+  return computeInfraEdit(actor, memberId, getAuthMode());
 }
 
 export function canEditLeadNote(actor: Actor | null, about: MemberRef, authorId: number): boolean {

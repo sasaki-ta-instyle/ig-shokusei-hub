@@ -1,9 +1,10 @@
 /**
  * プロジェクトページの実績時間・コスト（純関数）。コストはメンバーの実際の給与から出す時給（wage.ts の logCost）。
  * 承認済みと未承認を分けて返す（PL・台帳の「実績」は承認済みだけ。未承認は別に並べて見せる）。
+ * 経費で持つ人（グレード I。wage.ts の EXPENSED）のログは時間に入れ、円は 0（時給なしにはしない）。
  */
 import { sum } from "./cost";
-import { logCost, type WageLookup } from "./wage";
+import { isExpensed, logCost, type WageLookup } from "./wage";
 
 export type LogForTotals = {
   taskId: number | null;
@@ -38,6 +39,8 @@ export function hoursCost(logs: readonly LogForTotals[], wageOf: WageLookup): Ac
       missingWage = true;
       return 0;
     }
+    // 経費で持つ人（グレード I）は時間だけ数え、0 円（時給なしではない）
+    if (isExpensed(wage)) return 0;
     return logCost(l.hours, l.overtimeHours, wage);
   });
   return {

@@ -1,13 +1,14 @@
-/** 社外支出の表示ラベル。値の漏れは Record<…> の型で分かる。 */
-import type { ExpenseKind, ExpenseStatus } from "@/db/schema";
+/** 社外支出の表示ラベル。値の漏れは Record<…> の型で分かる。選択肢の並びは enum の定義順。 */
+import { expenseKindEnum, type ExpenseKind, type ExpenseStatus } from "@/db/schema";
 
-export const EXPENSE_KINDS = ["outsource", "tool", "equipment", "media", "other"] as const satisfies readonly ExpenseKind[];
+export const EXPENSE_KINDS: readonly ExpenseKind[] = expenseKindEnum.enumValues;
 export const EXPENSE_KIND_LABEL: Record<ExpenseKind, string> = {
   outsource: "外注",
   tool: "ツール・サブスク",
   equipment: "機材",
   media: "媒体費（預かり分）",
   other: "その他",
+  staff: "派遣・業務委託・社長",
 };
 
 export const EXPENSE_STATUSES = ["planned", "committed", "paid"] as const satisfies readonly ExpenseStatus[];

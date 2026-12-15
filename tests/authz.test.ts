@@ -34,10 +34,10 @@ const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: 
 describe("authz", () => {
   it("RULES は Action を網羅している", () => {
     const actions: Action[] = [
-      "master.view", "master.edit", "project.create", "project.editProps", "project.archive",
+      "master.view", "master.edit", "project.create", "project.editProps", "project.editKgi", "project.archive",
       "project.editContent", "project.view", "log.write", "log.approve", "log.selfApprove", "ledger.view", "cost.viewTotal", "cost.viewByMember",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived", "task.assignReceived",
-      "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit",
+      "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -64,6 +64,16 @@ describe("authz", () => {
     expect(can(lead, "project.editProps", ownPublic)).toBe(true);
     expect(can(lead, "project.archive", otherPublic)).toBe(false);
     expect(can(member, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
+  });
+
+  it("主は KGI と結果だけ直せる（プロパティ全体は直せない）", () => {
+    expect(can(member, "project.editKgi", { shokuseiId: CR, ownerMemberId: 10 })).toBe(true);
+    expect(can(member, "project.editKgi", { shokuseiId: PR, ownerMemberId: 99 })).toBe(false);
+    expect(can(member, "project.editKgi", { shokuseiId: PR, ownerMemberId: null })).toBe(false);
+    expect(can(member, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
+    expect(can(lead, "project.editKgi", { shokuseiId: PR, ownerMemberId: 99 })).toBe(true);
+    expect(can(lead, "project.editKgi", { shokuseiId: CR, ownerMemberId: 99 })).toBe(false);
+    expect(can(null, "project.editKgi", { shokuseiId: PR, ownerMemberId: 10 })).toBe(false);
   });
 
   it("本文・タスク・議事録の編集：member は参加プロジェクトだけ", () => {

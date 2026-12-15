@@ -5,12 +5,13 @@
  * - 時間・コストは承認済みのログだけで数える（spec §4）。未承認の時間は unapprovedHours として別に持つ
  * - コスト = ログ 1 行ずつ、メンバーの実際の給与から出す時給で数える（wage.ts の logCost。残業は割増、法定福利費込み）
  * - 時給が引けないログは時間に入れ、コストには入れず missingWage を立てる（0 円として黙って通さない）
+ * - 経費で持つ人（グレード I）のログは時間に入れ、コストは 0（時給なしにはしない）
  * - プロジェクトに付かないログ（教育・職制の定例）は「プロジェクト外」として職制ごとに分ける
  * - プロジェクトに付くがタスクに付かないログは、その仕事の「定例・2 時間未満の作業」行にまとめる
  * - KPI 達成 n/m：判定（above / meet / below）が付いたタスクのうち above・meet の数
  * - 締め切り守れた n/m：締め切りと完了日がそろったタスクのうち 完了日 ≦ 締め切り の数
  */
-import { logCost, type WageLookup } from "./wage";
+import { isExpensed, logCost, type WageLookup } from "./wage";
 import type { Judgement, TaskStatus } from "@/db/schema";
 
 export type LedgerLogIn = {
@@ -139,6 +140,7 @@ function logHc(l: LedgerLogIn, wageOf: WageLookup): HoursCost {
   if (!l.approved) return { ...ZERO, unapprovedHours: l.hours };
   const wage = wageOf(l.memberId, l.weekStart);
   if (wage === null) return { ...ZERO, hours: l.hours, overtimeHours: l.overtimeHours, missingWage: true };
+  if (isExpensed(wage)) return { ...ZERO, hours: l.hours, overtimeHours: l.overtimeHours };
   return { ...ZERO, hours: l.hours, overtimeHours: l.overtimeHours, cost: logCost(l.hours, l.overtimeHours, wage) };
 }
 

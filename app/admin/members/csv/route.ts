@@ -1,7 +1,7 @@
 /**
  * メンバー台帳の CSV（GET /admin/members/csv）。取り込みと同じ見出しで、在籍中の全員を出す。
  * 書き換えてそのまま 管理 → メンバー の CSV 取り込みに戻せる（雛形を兼ねる）。
- * 入社日・生年月日・MBTI はタレントを入力できる人にだけ出す。グレード・報酬は履歴なので空（入れたい行だけ書く）。
+ * 入社日・生年月日・MBTI はタレントを入力できる人にだけ出す。グレード・報酬・手当は履歴なので空（入れたい行だけ書く）。
  */
 import { asc, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -42,6 +42,10 @@ export async function GET() {
       talent ? (m.hireDate ?? "") : "",
       talent ? (m.birthDate ?? "") : "",
       talent ? (m.mbti ?? "") : "",
+      "",
+      "",
+      "",
+      "",
       "",
       "",
       "",

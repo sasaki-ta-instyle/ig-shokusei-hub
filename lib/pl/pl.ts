@@ -6,7 +6,8 @@
 import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
 import { companyRatioBudget, type CompanyRatioLine, type CompanyRatioSet } from "./company-ratio";
 import { externalSpend } from "./expenses";
-import { laborCommitted, laborCost, logHours, recentWeeklyAverageCost, remainingWeeks } from "./labor";
+import { recurringToolSpend } from "./shokusei-tools";
+import { laborCommitted, laborCost, logHours, recentWeeklyAverageCost, remainingWeeks, expensedHours } from "./labor";
 import { internalOrders, internalOrdersCommitted, internalSales, isInternalOrder } from "./orders";
 import { NO_COMPANY, type AssignmentIn, type CompanyIn, type CompanyKey, type ExpenseIn, type RatioIn, type TaskIn, type WorkLogIn } from "./types";
 import { wallet, type Wallet } from "./wallet";
@@ -164,6 +165,10 @@ export type ShokuseiPlResult = {
   laborHours: number;
   /** 時給が引けないログがある（その分は人件費・約束済みに入っていない。時間には入っている）。 */
   missingWage: boolean;
+  /** laborHours のうち、経費で持つ人（グレード I）の時間。人件費の円には入らない（社外支出の「派遣・業務委託・社長」で持つ）。 */
+  expensedHours: number;
+  /** 社外支出のうち職制のツール（毎月）の分（lib/pl/shokusei-tools.ts）。 */
+  recurringTool: { paid: number; committed: number };
 };
 
 const keyOf = (companyId: number | null): CompanyKey => companyId ?? NO_COMPANY;
@@ -233,5 +238,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
     },
     laborHours: logHours(input.logs, id),
     missingWage: labor.missingWage || avg.missingWage,
+    expensedHours: expensedHours(input.logs, id, wageOf),
+    recurringTool: recurringToolSpend(input.expenses, id),
   };
 }

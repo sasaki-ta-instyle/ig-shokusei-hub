@@ -2,9 +2,10 @@
  * 人件費 = その職制として書かれたログ 1 行ずつのコスト（メンバーの実際の給与から出す時給。lib/pl/wage.ts の logCost）の合計。
  * 受け手職制のメンバーが社内外注タスクに書いたログは、work_logs.shokusei_id = 受け手なので受け手の人件費になる。
  * 時給が引けないログ（報酬が無い人など）は時間には入れ、円には入れず missingWage を立てる（0 円として黙って通さない）。
+ * 経費で持つ人（グレード I。社外支出の「派遣・業務委託・社長」で持つ）のログは時間に入れ、円は 0（時給なしにはしない）。
  */
 import type { WorkLogIn } from "./types";
-import { logCost, type WageLookup } from "./wage";
+import { isExpensed, logCost, type WageLookup } from "./wage";
 
 export function logHours(logs: readonly WorkLogIn[], shokuseiId: number): number {
   // 0.5 刻みなので 2 倍して整数で足すと誤差が出ない
@@ -26,9 +27,18 @@ export function laborCost(logs: readonly WorkLogIn[], shokuseiId: number, wageOf
       missingWage = true;
       continue;
     }
+    if (isExpensed(wage)) continue;
     cost += logCost(l.hours, l.overtimeHours, wage);
   }
   return { cost, missingWage };
+}
+
+/** その職制として書かれたログのうち、経費で持つ人（グレード I）の時間。人件費の円には入らない（社外支出で持つ）。 */
+export function expensedHours(logs: readonly WorkLogIn[], shokuseiId: number, wageOf: WageLookup): number {
+  const halves = logs
+    .filter((l) => l.shokuseiId === shokuseiId && isExpensed(wageOf(l.memberId, l.weekStart)))
+    .reduce((s, l) => s + Math.round(l.hours * 2), 0);
+  return halves / 2;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
