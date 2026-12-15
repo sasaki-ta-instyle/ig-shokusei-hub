@@ -49,12 +49,37 @@ describe("talent: grades", () => {
     expect(GRADES).toHaveLength(25);
     expect(GRADES[0].key).toBe("I");
     expect(GRADES[24].key).toBe("e'");
-    expect(gradeMonthlySalary("I")).toBeNull();
-    expect(gradeMonthlySalary("N")).toBe(1_170_000);
-    expect(gradeMonthlySalary("e'")).toBe(330_000);
-    // 目標シートの表のとおり、高い順に月給が下がる
-    const salaries = GRADES.slice(1).map((g) => g.monthlySalary!);
-    expect([...salaries].sort((a, b) => b - a)).toEqual(salaries);
+    expect(gradeMonthlySalary("I", "2026-12-15")).toBeNull();
+    expect(gradeMonthlySalary("X", "2026-12-15")).toBeNull();
+    // 高い順に月給が下がる（今の表・5.5%刻み版の両方）
+    for (const day of ["2026-12-15", "2027-04-01", "2030-04-01"]) {
+      const salaries = GRADES.slice(1).map((g) => gradeMonthlySalary(g.key, day)!);
+      expect([...salaries].sort((a, b) => b - a)).toEqual(salaries);
+    }
+  });
+
+  it("目安の月給：2027-03-31 までは今の表、2027-04-01 から 5.5%刻み版（グレード表の資料の数字と一致）", () => {
+    expect(gradeMonthlySalary("N", "2027-03-31")).toBe(1_170_000);
+    expect(gradeMonthlySalary("e'", "2027-03-31")).toBe(330_000);
+    // 2027.4（資料 06）
+    expect(gradeMonthlySalary("N", "2027-04-01")).toBe(1_193_000);
+    expect(gradeMonthlySalary("T'", "2027-04-01")).toBe(737_000);
+    expect(gradeMonthlySalary("Y'", "2027-10-01")).toBe(595_000);
+    expect(gradeMonthlySalary("e'", "2028-03-31")).toBe(348_000);
+    // 2028.4〜2030.4（資料 09・10）
+    expect(gradeMonthlySalary("E", "2028-04-01")).toBe(431_000);
+    expect(gradeMonthlySalary("e'", "2028-04-01")).toBe(367_000);
+    expect(gradeMonthlySalary("s'", "2030-04-01")).toBe(963_000);
+    expect(gradeMonthlySalary("N", "2030-04-01")).toBe(1_401_000);
+  });
+
+  it("5.5%刻み版：ベースアップと 1 段の差がどちらも約 5.5%、4 月の昇格は約 11%", () => {
+    const y27 = gradeMonthlySalary("y", "2027-04-01")!;
+    expect(gradeMonthlySalary("y", "2028-04-01")! / y27).toBeCloseTo(1.055, 2);
+    expect(gradeMonthlySalary("Y'", "2027-04-01")! / y27).toBeCloseTo(1.055, 2);
+    expect(gradeMonthlySalary("Y'", "2028-04-01")! / y27).toBeCloseTo(1.055 ** 2, 2);
+    // 今年の 1 段上が、来年の同じ段になる
+    expect(gradeMonthlySalary("y", "2028-04-01")).toBe(gradeMonthlySalary("Y'", "2027-04-01"));
   });
 
   it("isGrade は知らない値・prototype のキーを拒否する", () => {

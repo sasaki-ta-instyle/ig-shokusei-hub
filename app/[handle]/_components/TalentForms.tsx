@@ -1,7 +1,7 @@
 "use client";
 /**
  * 人のページの入力フォーム（クライアント）。渡ってくるのはサーバが見せてよいと判定したものだけ。
- * グレード表の目安月給は会社の公開の表（目標シートと同じ）で、入力の初期値に使う。
+ * グレード表の目安月給（lib/talent/grades の 5.5%刻み版、適用日で決まる）は、入力の初期値に使う。
  */
 import { useState } from "react";
 import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
@@ -22,16 +22,29 @@ import {
   updateLeadNote,
 } from "../actions";
 
-const GRADE_OPTIONS = GRADES.map((g) => ({ value: g.key, label: g.monthlySalary ? `${g.key}（目安 ${formatYen(g.monthlySalary)}）` : g.key }));
+/** グレードの選択肢。目安の月給は適用日のもの。 */
+function gradeOptions(onDate: string) {
+  return GRADES.map((g) => {
+    const ref = gradeMonthlySalary(g.key, onDate);
+    return { value: g.key, label: ref !== null ? `${g.key}（目安 ${formatYen(ref)}）` : g.key };
+  });
+}
+
+/** 入力途中の日付でも落ちないように、YYYY-MM-DD のときだけ目安を引く。 */
+function guideSalary(grade: string | null, onDate: string): number | null {
+  return grade && /^\d{4}-\d{2}-\d{2}$/.test(onDate) ? gradeMonthlySalary(grade, onDate) : null;
+}
 
 export function GradeChangeForm({ memberId, today, currentGrade }: { memberId: number; today: string; currentGrade: string | null }) {
   const [grade, setGrade] = useState(currentGrade ?? "");
-  const ref = grade ? gradeMonthlySalary(grade) : null;
+  const [effectiveOn, setEffectiveOn] = useState(today);
+  const ref = guideSalary(grade, effectiveOn);
+  const options = gradeOptions(/^\d{4}-\d{2}-\d{2}$/.test(effectiveOn) ? effectiveOn : today);
   return (
     <ActionForm action={addGradeChange} submitLabel="グレードを記録" className="flex-wrap items-end">
       <input type="hidden" name="memberId" value={memberId} />
-      <Select id="grade-grade" label="グレード" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)} options={GRADE_OPTIONS} placeholder="選んでください" required />
-      <Input id="grade-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
+      <Select id="grade-grade" label="グレード" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)} options={options} placeholder="選んでください" required />
+      <Input id="grade-effectiveOn" label="適用日" name="effectiveOn" type="date" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} required />
       <Input id="grade-note" label="メモ（任意）" name="note" className="w-56" />
       <span className="pb-2 text-xs text-muted">{!grade ? "" : ref ? `目安の月給 ${formatYen(ref)}` : "目安の月給なし"}</span>
     </ActionForm>
@@ -47,9 +60,12 @@ export function CompensationForm({ memberId, today, currentGrade }: { memberId: 
 }
 
 function CompensationFields({ memberId, today, currentGrade }: { memberId: number; today: string; currentGrade: string | null }) {
-  const ref = currentGrade ? gradeMonthlySalary(currentGrade) : null;
-  const [monthly, setMonthly] = useState(ref !== null ? String(ref) : "");
-  const [annual, setAnnual] = useState(ref !== null ? String(ref * 12) : "");
+  const [effectiveOn, setEffectiveOn] = useState(today);
+  const ref = guideSalary(currentGrade, effectiveOn);
+  const initial = guideSalary(currentGrade, today);
+  const [monthly, setMonthly] = useState(initial !== null ? String(initial) : "");
+  const [annual, setAnnual] = useState(initial !== null ? String(initial * 12) : "");
+  const [monthlyTouched, setMonthlyTouched] = useState(false);
   const [annualTouched, setAnnualTouched] = useState(false);
   return (
     <ActionForm action={addCompensation} submitLabel="報酬を記録" className="flex-wrap items-end">
@@ -64,6 +80,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         value={monthly}
         onChange={(e) => {
           setMonthly(e.target.value);
+          setMonthlyTouched(true);
           if (!annualTouched && /^\d+$/.test(e.target.value)) setAnnual(String(Number(e.target.value) * 12));
         }}
         required
@@ -85,9 +102,25 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         className="w-40 text-right"
       />
       <Input id="comp-lastBonus" label="前回ボーナス（円・任意）" name="lastBonus" type="number" min={0} step={1} placeholder="なしなら空" className="w-40 text-right" />
-      <Input id="comp-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
+      <Input
+        id="comp-effectiveOn"
+        label="適用日"
+        name="effectiveOn"
+        type="date"
+        value={effectiveOn}
+        onChange={(e) => {
+          setEffectiveOn(e.target.value);
+          // 月収を手で直していなければ、適用日の目安に入れ直す（2027.4 から表が変わるため）
+          const next = guideSalary(currentGrade, e.target.value);
+          if (!monthlyTouched && next !== null) {
+            setMonthly(String(next));
+            if (!annualTouched) setAnnual(String(next * 12));
+          }
+        }}
+        required
+      />
       <Input id="comp-note" label="メモ（任意）" name="note" className="w-48" />
-      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の目安から入れています` : "現グレードの目安がありません"}</span>
+      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は ${formatYen(ref)}（5.5%刻み版の表）` : "現グレードの目安がありません"}</span>
     </ActionForm>
   );
 }
