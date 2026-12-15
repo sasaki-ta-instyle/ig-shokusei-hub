@@ -1,7 +1,7 @@
 "use client";
 /**
  * 人のページの入力フォーム（クライアント）。渡ってくるのはサーバが見せてよいと判定したものだけ。
- * グレード表の目安月給（lib/talent/grades の 5.5%刻み版、適用日で決まる）は、入力の初期値に使う。
+ * グレード表の目安の月収（lib/talent/grades の確定案、適用日で決まる）は、入力の初期値に使う。
  */
 import { useState } from "react";
 import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
@@ -26,11 +26,16 @@ import {
   updateLeadNote,
 } from "../actions";
 
-/** グレードの選択肢。目安の月給は適用日のもの。 */
+/** グレードの選択肢。目安の月収は適用日のもの。 */
+/** 目安の表記。月収のあとの [] 内は年収（月収の 12 倍）。グレード表の書き方に合わせる。 */
+function guideLabel(monthly: number): string {
+  return `${formatYen(monthly)} [${formatYen(monthly * 12)}]`;
+}
+
 function gradeOptions(onDate: string) {
   return GRADES.map((g) => {
     const ref = gradeMonthlySalary(g.key, onDate);
-    return { value: g.key, label: ref !== null ? `${g.key}（目安 ${formatYen(ref)}）` : g.key };
+    return { value: g.key, label: ref !== null ? `${g.key}（目安 ${guideLabel(ref)}）` : g.key };
   });
 }
 
@@ -50,7 +55,7 @@ export function GradeChangeForm({ memberId, today, currentGrade }: { memberId: n
       <Select id="grade-grade" label="グレード" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)} options={options} placeholder="選んでください" required />
       <Input id="grade-effectiveOn" label="適用日" name="effectiveOn" type="date" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} required />
       <Input id="grade-note" label="メモ（任意）" name="note" className="w-56" />
-      <span className="pb-2 text-xs text-muted">{!grade ? "" : ref ? `目安の月給 ${formatYen(ref)}` : "目安の月給なし"}</span>
+      <span className="pb-2 text-xs text-muted">{!grade ? "" : ref ? `目安の月収 ${guideLabel(ref)}（[] 内は年収）` : "目安の月収なし"}</span>
     </ActionForm>
   );
 }
@@ -124,7 +129,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         required
       />
       <Input id="comp-note" label="メモ（任意）" name="note" className="w-48" />
-      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は ${formatYen(ref)}（5.5%刻み版の表）` : "現グレードの目安がありません"}</span>
+      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は月収 ${guideLabel(ref)}（[] 内は年収。グレード表の確定案）` : "現グレードの目安がありません"}</span>
     </ActionForm>
   );
 }
