@@ -1,4 +1,5 @@
 import { ActionForm, Badge, Input, Select, Table, Td, Th, SortTh } from "@/components/ui";
+import { SHOW_GENERAL_RATIO, showGeneralRatio } from "@/lib/general-ratio";
 import type { schema } from "@/db/client";
 import { savePeriod, setAdminSort } from "../actions";
 import type { SortSpec } from "@/lib/table-sort";
@@ -11,8 +12,9 @@ const BASIS_OPTIONS = [
 ] as const;
 
 /**
- * 期。「今の期」は 1 つだけ。新しい期は今の期の単価・比率・予算の出し方を引き継いで作る。
- * 予算の出し方（design.md §4-8 の仮説）：一般比率から = 売上予算 × 一般比率／今の人件費から = 給与の合計（メンバーの月収から自動）×（1 ＋ 法定福利費の率）÷ 人件費の割合。
+ * 期。「今の期」は 1 つだけ。新しい期は今の期の単価・比率・会社 × 職制の比率・予算の出し方を引き継いで作る。
+ * 予算の出し方（design.md §4-8 の仮説）：一般比率から = 売上予算 × 一般比率／今の人件費から = 会社の売上予算 × 会社 × 職制の比率（期初に
+ * 給与の合計（メンバーの月収から自動）×（1 ＋ 法定福利費の率）÷ 人件費の割合 から決める）。
  */
 export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sort: SortSpec; readOnly: boolean }) {
   const sp = { action: setAdminSort, table: "periods", sort, readOnly } as const;
@@ -53,7 +55,7 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
                 )}
               </Td>
               <Td>
-                <Select form={f} name="budgetBasis" options={BASIS_OPTIONS} defaultValue={p.budgetBasis} disabled={readOnly} aria-label="予算の出し方" />
+                <Select form={f} name="budgetBasis" options={showGeneralRatio(p.budgetBasis) ? BASIS_OPTIONS : BASIS_OPTIONS.filter((o) => o.value !== "ratio")} defaultValue={p.budgetBasis} disabled={readOnly} aria-label="予算の出し方" />
               </Td>
               <Td num>
                 <Input form={f} name="welfarePct" type="number" min={0} max={100} step={0.01} defaultValue={Number(p.welfarePct)} disabled={readOnly} className="w-20 text-right" aria-label="法定福利費の率" />
@@ -73,7 +75,7 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
         })}
       </Table>
       <p className="text-xs text-muted">
-        予算の出し方は仮説（数字は仮）。「今の人件費から」の期は、職制の予算 ＝ 給与の合計（主な職制がその職制のメンバーの月収を月ごとに足した額。兼務・代理の人は主な職制で数える）×（1 ＋ 法定福利費の率）÷ 人件費の割合。どの会社の分かはログの時間の比で分けます。一般比率の予算は PL に並べて出し、差を見ます。
+        予算の出し方は仮説（数字は仮）。「今の人件費から」の期は、職制の予算 ＝ 会社の売上予算 × 会社 × 職制の比率（＋ 売上予算 0 の会社は固定額）。比率は期初に「会社 × 職制の比率」タブで、給与の合計（主な職制がその職制のメンバーの月収を月ごとに足した額。兼務・代理の人は主な職制で数える）×（1 ＋ 法定福利費の率）÷ 人件費の割合 を、ログの時間の比で会社に分けてから決めます。比率が未確定の間は、この今の人件費からの額を仮に使います。{SHOW_GENERAL_RATIO ? "一般比率の予算は PL に並べて出し、差を見ます。" : null}
       </p>
 
       {readOnly ? null : (

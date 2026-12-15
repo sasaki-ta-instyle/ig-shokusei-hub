@@ -226,6 +226,39 @@ export const ratios = pgTable(
   ],
 );
 
+/**
+ * 会社 × 職制の比率（期ごと）。予算の出し方が labor の期の予算 = Σ 会社の売上予算 × ratio_pct ＋ Σ fixed_amount（lib/pl/company-ratio.ts）。
+ * 期初に今の人件費（laborBudget の会社別の額）から決めて保存する。売上予算が 0 の会社は比率が出せないので fixed_amount（グループ本体の負担）で持つ。
+ * 1 行は ratio_pct と fixed_amount のどちらか一方だけ。
+ */
+export const companyShokuseiRatios = pgTable(
+  "company_shokusei_ratios",
+  {
+    id: serial("id").primaryKey(),
+    periodId: integer("period_id")
+      .notNull()
+      .references(() => periods.id),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id),
+    /** 売上予算に対する %（小数 8 桁）。 */
+    ratioPct: numeric("ratio_pct", { precision: 12, scale: 8 }),
+    /** 固定額（円）。売上予算が 0 の会社の分。 */
+    fixedAmount: integer("fixed_amount"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: integer("decided_by").references((): AnyPgColumn => members.id),
+  },
+  (t) => [
+    unique("company_shokusei_ratios_period_shokusei_company_uq").on(t.periodId, t.shokuseiId, t.companyId),
+    check("company_shokusei_ratios_one_of", sql`(${t.ratioPct} is not null) <> (${t.fixedAmount} is not null)`),
+    check("company_shokusei_ratios_ratio_nonneg", sql`${t.ratioPct} is null or ${t.ratioPct} >= 0`),
+    check("company_shokusei_ratios_fixed_nonneg", sql`${t.fixedAmount} is null or ${t.fixedAmount} >= 0`),
+  ],
+);
+
 /** 担当表。月は期の何か月目（1〜6）。 */
 export const assignments = pgTable(
   "assignments",

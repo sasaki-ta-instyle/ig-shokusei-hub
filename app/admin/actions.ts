@@ -5,7 +5,7 @@
  * 返り値は ActionResult（画面の ActionForm が表示する）。
  */
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { budgetBasisEnum, businessTypeEnum, memberRoleEnum } from "@/db/schema";
 import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth";
@@ -16,6 +16,8 @@ import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
 import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
 import { handleOf, isReservedHandle } from "@/lib/talent/handle";
 import { parseWorkRule } from "./_lib/work-rule-input";
+import { decideCompanyRatios, laborBudget, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
+import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -103,6 +105,12 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
             insert into ratios (business_type, shokusei_id, period_id, ratio_pct, media_pct)
             select business_type, shokusei_id, ${savedId}, ratio_pct, media_pct from ratios where period_id = ${from.id}
             on conflict do nothing`);
+          // 会社 × 職制の比率も引き継ぐ（新しい期の売上予算 × 同じ比率で予算が出る）。決めた日時・人は元のまま
+          await tx.execute(sql`
+            insert into company_shokusei_ratios (period_id, shokusei_id, company_id, ratio_pct, fixed_amount, decided_at, decided_by)
+            select ${savedId}, shokusei_id, company_id, ratio_pct, fixed_amount, decided_at, decided_by
+            from company_shokusei_ratios where period_id = ${from.id}
+            on conflict do nothing`);
         }
       }
       if (values.isCurrent) {
@@ -114,7 +122,76 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
         .where(eq(schema.periods.isCurrent, true));
       if (n !== 1) throw new v.ValidationError("「今の期」はちょうど 1 つにしてください");
     });
-    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・比率・予算の出し方を引き継ぎました）";
+    return periodId ? "期を保存しました" : "期を追加しました（今の期の単価・比率・会社 × 職制の比率・予算の出し方を引き継ぎました）";
+  });
+}
+
+// ─── 会社 × 職制の比率 ────────────────────────────────────────────────
+
+/**
+ * 今の人件費から会社 × 職制の比率を決める（その期の行を全部置き換える）。予算の出し方が「今の人件費から」の期だけ。
+ * 職制ごとに laborBudget（会社別はログの時間の比、無ければ担当表の月数の比）を出し、decideCompanyRatios で
+ * 売上予算のある会社は比率、売上予算 0 の会社は固定額にする。報酬が未登録・会社に分けられない職制は飛ばして名前を返す。
+ */
+export async function decideCompanyRatiosForPeriod(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  const actor = await guard();
+  return run(async () => {
+    const periodId = v.id(fd, "periodId", "期");
+    const [period] = await db.select().from(schema.periods).where(eq(schema.periods.id, periodId));
+    if (!period) throw new v.ValidationError("期が見つかりません");
+    if (period.budgetBasis !== "labor") {
+      throw new v.ValidationError("予算の出し方が「今の人件費から」の期だけ決められます（「期」タブで切り替えてください）");
+    }
+    const list = await db
+      .select({ id: schema.shokusei.id, name: schema.shokusei.name })
+      .from(schema.shokusei)
+      .where(isNull(schema.shokusei.archivedAt))
+      .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id));
+    const wageOf = await loadWageLookup();
+    const rows: (typeof schema.companyShokuseiRatios.$inferInsert)[] = [];
+    const skipped: string[] = [];
+    const decidedAt = new Date();
+    for (const s of list) {
+      const input = await loadShokuseiPlInput(s.id, periodId, { wageOf });
+      const labor = laborBudget({ basis: input.basis, ratioBudget: shokuseiBudget(input), logs: input.logs, shokuseiId: s.id });
+      if (labor === null) {
+        skipped.push(`${s.name}（報酬が未登録）`);
+        continue;
+      }
+      if (labor.total === 0) {
+        skipped.push(`${s.name}（予算が 0）`);
+        continue;
+      }
+      if (labor.byCompany.reduce((sum, c) => sum + c.budget, 0) !== labor.total) {
+        skipped.push(`${s.name}（ログも担当表も無く、会社に分けられない）`);
+        continue;
+      }
+      let decided;
+      try {
+        decided = decideCompanyRatios({ labor, salesBudgetByCompany: new Map(input.companies.map((c) => [c.id, c.salesBudget])) });
+      } catch {
+        skipped.push(`${s.name}（売上予算に比べて額が大きすぎ、比率にできない会社がある）`);
+        continue;
+      }
+      for (const r of decided) {
+        rows.push({
+          periodId,
+          shokuseiId: s.id,
+          companyId: r.companyId,
+          ratioPct: r.ratioPct === null ? null : r.ratioPct.toFixed(RATIO_SCALE),
+          fixedAmount: r.fixedAmount,
+          decidedAt,
+          decidedBy: actor.id,
+        });
+      }
+    }
+    await db.transaction(async (tx) => {
+      await tx.delete(schema.companyShokuseiRatios).where(eq(schema.companyShokuseiRatios.periodId, periodId));
+      if (rows.length > 0) await tx.insert(schema.companyShokuseiRatios).values(rows);
+    });
+    revalidatePath("/pl");
+    const decidedCount = list.length - skipped.length;
+    return `${decidedCount} 職制の比率を決めました${skipped.length > 0 ? `。決めなかった職制：${skipped.join("、")}` : ""}`;
   });
 }
 

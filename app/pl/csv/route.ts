@@ -4,6 +4,7 @@
  * 人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は
  * cost.viewTotal（admin・自職制の chief/lead）だけ。ほかの人には空欄・列なし（時間は中身に書く）。判定は ../_lib/visibility.ts（画面と同じ）。
  */
+import { showGeneralRatio } from "@/lib/general-ratio";
 import { csvResponse, type CsvCell } from "@/lib/csv";
 import { monthLabel, monthOf, NO_COMPANY, type PlResult } from "@/lib/pl";
 import { getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
@@ -44,9 +45,22 @@ export async function GET(req: Request) {
     if (r.kind === "section") rows.push([r.label]);
     else rows.push([r.label, r.note, yen(r.plan), yen(r.actual), r.diff]);
   }
-  rows.push(["一般比率の予算（理想）", "売上予算 × 一般比率。予算の出し方が「今の人件費から」の期は比べる数字", null, result.basis.ratio.total, null]);
+  const cr = result.basis.companyRatio;
+  if (cr?.decided) {
+    rows.push(["会社の売上予算 × 比率で出した予算", "期初に今の人件費から決めた比率。売上予算 0 の会社は固定額（グループ本体の負担）", null, cr.total, null]);
+    for (const l of cr.lines) {
+      const name = companies.find((x) => x.id === l.companyId)?.name ?? String(l.companyId);
+      rows.push(["", l.ratioPct !== null ? `${name}：売上予算 ${l.salesBudget} 円 × ${l.ratioPct}%` : `${name}：グループ本体の負担（固定額）`, null, l.amount, null]);
+    }
+  } else if (cr) {
+    rows.push(["会社の売上予算 × 比率で出した予算", "比率が未確定（今の人件費から仮に出している）", null, null, null]);
+  }
+  const ratioShown = showGeneralRatio(result.basis.kind);
+  if (ratioShown) {
+    rows.push(["一般比率の予算", "売上予算 × 一般比率。予算の出し方が「今の人件費から」の期は比べる数字", null, result.basis.ratio.total, null]);
+  }
   if (result.basis.labor && showLabor) {
-    rows.push(["今の人件費から出した予算", `人件費（法定福利費込み）÷ ${result.basis.laborSharePct}%`, null, result.basis.labor.total, result.basis.gapToRatio]);
+    rows.push(["今の人件費から出した予算", `人件費（法定福利費込み）÷ ${result.basis.laborSharePct}%`, null, result.basis.labor.total, ratioShown ? result.basis.gapToRatio : null]);
   }
   rows.push(["未承認のログ", `${result.unapproved.hours}h（人件費に入っていない）`, null, showLabor ? result.unapproved.laborCost : null, null]);
   rows.push(["媒体費（預かり分）", "予算 / 支払済み / 約束済み / 使い残し", result.media.budget, result.media.paid, null]);

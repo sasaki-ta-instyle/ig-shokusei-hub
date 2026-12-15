@@ -4,6 +4,7 @@
  * 媒体費（預かり分）は利益に入れず、別枠で出す。
  */
 import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
+import { companyRatioBudget, type CompanyRatioLine, type CompanyRatioSet } from "./company-ratio";
 import { externalSpend } from "./expenses";
 import { laborCommitted, laborCost, logHours, recentWeeklyAverageCost, remainingWeeks } from "./labor";
 import { internalOrders, internalOrdersCommitted, internalSales, isInternalOrder } from "./orders";
@@ -60,6 +61,11 @@ export type ShokuseiPlInput = {
   wageOf: WageLookup;
   /** 予算の出し方（期の設定と、この職制の月ごとの給与の合計）。 */
   basis: BudgetBasisIn;
+  /**
+   * 期初に決めた会社 × 職制の比率（この職制・この期の分。company_shokusei_ratios）。
+   * labor の期で渡されていれば予算 = 会社の売上予算（companies の salesBudget）× 比率 ＋ 固定額。null・省略は未確定。
+   */
+  companyRatios?: CompanyRatioSet | null;
   companies: readonly CompanyIn[];
   ratios: readonly RatioIn[];
   assignments: readonly AssignmentIn[];
@@ -89,21 +95,41 @@ export type BudgetBasisResult = {
   missingSalary: boolean;
   /** 今の人件費から出した予算 − 一般比率の予算（理想とのずれ。半期ごとに寄せていく）。labor が null なら null。 */
   gapToRatio: number | null;
+  /**
+   * 会社 × 職制の比率（labor の期だけ。ratio の期は null）。
+   * decided = true：予算は会社の売上予算 × 比率（＋ 固定額）。false：比率が未確定で、今の人件費から仮に出している。
+   */
+  companyRatio:
+    | { decided: true; decidedAt: string; decidedBy: number | null; total: number; lines: CompanyRatioLine[] }
+    | { decided: false }
+    | null;
   /** 使っている予算が人件費（法定福利費込み）を下回っている額（下回っていなければ 0、給与が未登録なら null）。予算は最低でも人件費を持つ。 */
   shortOfLabor: number | null;
 };
 
 /**
  * 予算の出し方を両方計算し、期の設定（basis.kind）の方を PL の予算にする。
- * labor で給与の合計が未登録なら予算は 0（missingSalary で画面に出し、計画の確定は止める）。
+ * labor の期：会社 × 職制の比率が決まっていれば 売上予算 × 比率 ＋ 固定額（companyRatioBudget）。
+ * 未確定なら今の人件費から出した予算（laborBudget）を仮に使う。給与の合計も未登録なら予算は 0
+ * （missingSalary で画面に出し、計画の確定は止める）。今の人件費の予算は比べる数字と shortOfLabor に使う。
  */
 export function selectBudget(input: ShokuseiPlInput): { budget: ShokuseiBudget; basis: BudgetBasisResult } {
   const ratio = shokuseiBudget(input);
   const labor = laborBudget({ basis: input.basis, ratioBudget: ratio, logs: input.logs, shokuseiId: input.shokuseiId });
-  const missingSalary = input.basis.kind === "labor" && labor === null;
-  const budget: ShokuseiBudget =
-    input.basis.kind === "ratio"
-      ? ratio
+  const isLabor = input.basis.kind === "labor";
+  const saved = isLabor && input.companyRatios ? input.companyRatios : null;
+  const decided = saved
+    ? companyRatioBudget({
+        ratios: saved.rows,
+        salesBudgetByCompany: new Map(input.companies.map((c) => [c.id, c.salesBudget])),
+        ratioBudget: ratio,
+      })
+    : null;
+  const missingSalary = isLabor && decided === null && labor === null;
+  const budget: ShokuseiBudget = !isLabor
+    ? ratio
+    : decided
+      ? { total: decided.total, mediaTotal: decided.mediaTotal, byCompany: decided.byCompany }
       : (labor ?? { total: 0, mediaTotal: ratio.mediaTotal, byCompany: ratio.byCompany.map((c) => ({ ...c, budget: 0 })) });
   return {
     budget,
@@ -114,6 +140,11 @@ export function selectBudget(input: ShokuseiPlInput): { budget: ShokuseiBudget; 
       welfarePct: input.basis.welfarePct,
       laborSharePct: input.basis.laborSharePct,
       missingSalary,
+      companyRatio: !isLabor
+        ? null
+        : saved && decided
+          ? { decided: true, decidedAt: saved.decidedAt, decidedBy: saved.decidedBy, total: decided.total, lines: decided.lines }
+          : { decided: false },
       gapToRatio: labor ? labor.total - ratio.total : null,
       shortOfLabor: labor ? Math.max(0, labor.laborWithWelfare - budget.total) : null,
     },

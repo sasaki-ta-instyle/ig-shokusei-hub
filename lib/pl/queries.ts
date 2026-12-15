@@ -19,6 +19,7 @@ import { halfOf, periodMonths, shiftMonth } from "./months";
 import { monthlyPayroll } from "./payroll";
 import { parsePlanSnapshot } from "./plan";
 import { computeShokuseiPl, pl, type CompanyPl, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
+import type { CompanyRatioSet } from "./company-ratio";
 import type { CompanyIn, TaskIn } from "./types";
 
 /**
@@ -163,6 +164,29 @@ export async function loadCompanies(periodId: number): Promise<CompanyIn[]> {
 }
 
 /**
+ * 期初に決めた会社 × 職制の比率（その職制・その期の分）。行が無ければ null（未確定）。
+ * 決めた日時・人は行のうちいちばん新しいもの（決めるときは職制の行をまとめて置き換えるので、どの行も同じ）。
+ */
+export async function loadCompanyRatios(shokuseiId: number, periodId: number): Promise<CompanyRatioSet | null> {
+  const rows = await db
+    .select()
+    .from(schema.companyShokuseiRatios)
+    .where(and(eq(schema.companyShokuseiRatios.shokuseiId, shokuseiId), eq(schema.companyShokuseiRatios.periodId, periodId)))
+    .orderBy(asc(schema.companyShokuseiRatios.companyId));
+  if (rows.length === 0) return null;
+  const latest = rows.reduce((a, b) => (b.decidedAt > a.decidedAt ? b : a));
+  return {
+    decidedAt: latest.decidedAt.toISOString(),
+    decidedBy: latest.decidedBy,
+    rows: rows.map((r) => ({
+      companyId: r.companyId,
+      ratioPct: r.ratioPct === null ? null : Number(r.ratioPct),
+      fixedAmount: r.fixedAmount,
+    })),
+  };
+}
+
+/**
  * 職制×期の PL 入力を DB から集める。
  * - タスク：この職制が依頼元（プロジェクトの職制）か受け手のもの。検収済みは検収日が期内のもの、未検収はすべて（約束済み）
  * - ログ：この職制として書かれ、週が期内で、承認済みのもの
@@ -177,10 +201,11 @@ export async function loadShokuseiPlInput(
   const period = await getPeriod(periodId);
   const today = options.today ?? todayIso();
 
-  const [wageOf, salaryByMonth, companies, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
+  const [wageOf, salaryByMonth, companies, companyRatios, ratioRows, assignmentRows, taskRows, logRows, expenseRows] = await Promise.all([
     options.wageOf ?? loadWageLookup(),
     loadSalaryByMonth(shokuseiId, period),
     loadCompanies(periodId),
+    loadCompanyRatios(shokuseiId, periodId),
     db
       .select()
       .from(schema.ratios)
@@ -247,6 +272,7 @@ export async function loadShokuseiPlInput(
       welfarePct: Number(period.welfarePct),
       laborSharePct: Number(period.laborSharePct),
     },
+    companyRatios,
     companies,
     ratios: ratioRows.map((r) => ({
       businessType: r.businessType,

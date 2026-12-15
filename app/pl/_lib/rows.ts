@@ -5,11 +5,17 @@
 import { diff, planResult, type BudgetBasisResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
 import { plKeyVisible } from "./visibility";
 
+/** 予算の出し方の入力（companyRatio は labor の期の会社 × 職制の比率。省略は未確定扱い）。 */
+export type BudgetNoteBasis = Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary"> & {
+  companyRatio?: BudgetBasisResult["companyRatio"];
+};
+
 /** 予算の行の「中身」。期の予算の出し方（design.md §4-8 の仮説）で変わる。 */
-export function budgetNote(basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">): string {
+export function budgetNote(basis: BudgetNoteBasis): string {
   if (basis.kind === "ratio") return "担当会社の売上予算 × 一般比率の合計";
-  if (basis.missingSalary) return "今の人件費から出す期だが、メンバーの報酬が未登録（0 で表示）";
-  return `今の人件費（法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
+  if (basis.companyRatio?.decided) return "会社の売上予算 × 比率（期初に今の人件費から決めた）＋ グループ本体の負担（固定額）";
+  if (basis.missingSalary) return "今の人件費から出す期だが、比率が未確定で、メンバーの報酬も未登録（0 で表示）";
+  return `比率が未確定のため仮に、今の人件費（法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
 }
 
 /** "hidden" = 見る人に出さない円（cost.viewTotal なし。人件費と、引き算で人件費が出る項目。visibility.ts）。 */
@@ -52,7 +58,7 @@ export function plRows(
   actual: PlResult,
   snapshot: PlPlanSnapshot | null,
   unapproved: { hours: string; cost: string | null } | null,
-  basis: Pick<BudgetBasisResult, "kind" | "welfarePct" | "laborSharePct" | "missingSalary">,
+  basis: BudgetNoteBasis,
   labor: { show: boolean; hours: string; missingWage: boolean },
 ): PlRow[] {
   const plan = snapshot ? planResult(snapshot) : null;

@@ -14,6 +14,18 @@ export {
   type LaborBudget,
 } from "./budget";
 export {
+  decideCompanyRatios,
+  companyRatioBudget,
+  summarizeCompanyRatios,
+  RATIO_SCALE,
+  type CompanyRatioIn,
+  type CompanyRatioSet,
+  type CompanyRatioLine,
+  type CompanyRatioBudget,
+  type CompanyRatioCell,
+  type CompanyRatioSummary,
+} from "./company-ratio";
+export {
   internalSales,
   internalOrders,
   internalOrdersCommitted,

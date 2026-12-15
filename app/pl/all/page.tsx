@@ -5,6 +5,7 @@
  * 人件費と、引き算で人件費が出る円（利益・財布の残り・計画との差・理想との差）は、cost.viewTotal（admin・自職制の chief/lead）の職制だけ。
  * ほかの職制は予算・社内売上と承認済みの時間だけ（判定は ../_lib/visibility.ts の summaryView）。依頼の流れは合意した額なので全員に出す。
  */
+import { SHOW_GENERAL_RATIO } from "@/lib/general-ratio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, asc, eq, gte, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
@@ -52,8 +53,8 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
     .where(isNull(schema.shokusei.archivedAt))
     .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id));
 
-  // 予算を今の人件費から出す期（design.md §4-8 の仮説）は、一般比率の予算との差も並べる
-  const laborBasis = period.budgetBasis === "labor";
+  // 予算を今の人件費から出す期で、一般比率を出す設定（lib/general-ratio.ts）のときだけ、一般比率の予算との差も並べる
+  const laborBasis = period.budgetBasis === "labor" && SHOW_GENERAL_RATIO;
   const summaries: Summary[] = [];
   for (const s of shokusei) {
     const canDetail = can(actor, "pl.view", { shokuseiId: s.id });
@@ -150,7 +151,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
             <tr>
               <Th>職制</Th>
               <Th num>予算</Th>
-              {laborBasis ? <Th num>一般比率の予算（理想）との差</Th> : null}
+              {laborBasis ? <Th num>一般比率の予算との差</Th> : null}
               <Th num>社内売上</Th>
               <Th num>人件費</Th>
               <Th num>利益</Th>

@@ -7,6 +7,7 @@
  * ほかの人には収入側の円（予算・社内売上）と時間を出す。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
+import { showGeneralRatio } from "@/lib/general-ratio";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -16,7 +17,7 @@ import { db, schema } from "@/db/client";
 import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { can } from "@/lib/authz";
 import { withBasePath } from "@/lib/base-path";
-import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatYen } from "@/lib/format";
+import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
 import { diff, monthOf, NO_COMPANY, pl } from "@/lib/pl";
 import { getOrderLines, getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
 import { loadProject, refOf } from "@/app/p/_lib/data";
@@ -217,10 +218,17 @@ export default async function PlPage({
           <Badge tone="warning">仮説</Badge>
           <span className="text-sm text-muted">
             {basis.kind === "labor"
-              ? "この期は今の人件費から出した予算で動かします。一般比率の予算は向かう先として並べ、差を半期ごとに寄せます"
+              ? showGeneralRatio(basis.kind)
+                ? "この期は会社の売上予算 × 比率（期初に今の人件費から決めた）で予算を出します。今の人件費から出した額と一般比率の予算は比べる数字として並べます"
+                : "この期は会社の売上予算 × 比率（期初に今の人件費から決めた）で予算を出します。今の人件費から出した額は比べる数字として並べます"
               : "この期は一般比率で予算を出しています。今の人件費から出した場合の額を比べて見られます"}
           </span>
         </div>
+        {basis.companyRatio && !basis.companyRatio.decided ? (
+          <p className="notice notice-error mb-3">
+            会社 × 職制の比率が未確定です。今の人件費から仮に出しています（管理 → 会社 × 職制の比率 で決めると、予算は会社の売上予算についてくるようになります）。
+          </p>
+        ) : null}
         {basis.missingSalary ? (
           <p className="notice notice-error mb-3">
             この期は予算を今の人件費から出す設定ですが、この職制のメンバー（主な職制がこの職制の人）に報酬が 1 件も登録されていません（予算は 0 で表示）。人のページか メンバー台帳の CSV で月収を入れてください。
@@ -231,9 +239,34 @@ export default async function PlPage({
             予算が人件費（法定福利費込み）を{showLabor ? ` ${man(basis.shortOfLabor)} ` : ""}下回っています。予算は最低でも人件費を持つ必要があります。
           </p>
         ) : null}
-        <div className="grid grid-cols-3 gap-3">
+        <div className={`grid gap-3 ${showGeneralRatio(basis.kind) ? "grid-cols-3" : basis.companyRatio?.decided ? "grid-cols-2" : "grid-cols-1 max-w-md"}`}>
+          {basis.companyRatio?.decided ? (
+            <WalletTile
+              label="会社の売上予算 × 比率（使っている予算）"
+              value={basis.companyRatio.total}
+              lines={[
+                ...basis.companyRatio.lines.map(
+                  (l) =>
+                    [
+                      l.ratioPct !== null
+                        ? `${companyName(l.companyId)}（売上予算 ${man(l.salesBudget)} × ${formatPct(l.ratioPct)}）`
+                        : `${companyName(l.companyId)}（グループ本体の負担・固定額）`,
+                      l.amount,
+                    ] as [string, number | null],
+                ),
+                [`比率は ${formatDateTime(basis.companyRatio.decidedAt)} に今の人件費から決めた`, null],
+              ]}
+              emphasis
+            />
+          ) : null}
           <WalletTile
-            label={basis.kind === "labor" ? "今の人件費から（使っている予算）" : "今の人件費から（比べる数字）"}
+            label={
+              basis.kind === "labor"
+                ? basis.companyRatio?.decided
+                  ? "今の人件費から（比べる数字）"
+                  : "今の人件費から（比率が未確定のため仮に使っている予算）"
+                : "今の人件費から（比べる数字）"
+            }
             value={showLabor ? (basis.labor?.total ?? null) : null}
             lines={
               basis.labor
@@ -250,10 +283,12 @@ export default async function PlPage({
                   ] as [string, number | null][])
                 : [["メンバーの報酬が未登録", null]]
             }
-            emphasis={basis.kind === "labor"}
+            emphasis={basis.kind === "labor" && !basis.companyRatio?.decided}
           />
+          {showGeneralRatio(basis.kind) ? (
+          <>
           <WalletTile
-            label={basis.kind === "ratio" ? "一般比率から（使っている予算）" : "一般比率から（理想）"}
+            label={basis.kind === "ratio" ? "一般比率から（使っている予算）" : "一般比率から（比べる数字）"}
             value={basis.ratio.total}
             lines={[["担当会社の売上予算 × 一般比率の合計", null]]}
             emphasis={basis.kind === "ratio"}
@@ -268,12 +303,14 @@ export default async function PlPage({
                   : basis.gapToRatio === null
                   ? "メンバーの報酬が入ると出ます"
                   : basis.gapToRatio > 0
-                    ? "理想より人が多め。採用を控えるか、外に出せる仕事を増やして寄せる"
-                    : "理想より人が少なめ。採用か社内外注で寄せる",
+                    ? "一般比率より人件費が多め"
+                    : "一般比率より人件費が少なめ",
                 null,
               ],
             ]}
           />
+          </>
+          ) : null}
         </div>
       </section>
 

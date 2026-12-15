@@ -1,10 +1,11 @@
 /**
- * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 業態比率 / 担当表 / メンバー / 勤務ルール / タレント
+ * /admin マスタ（spec §5）：期 / 職制と単価 / 会社と売上予算 / 会社 × 職制の比率 / 業態比率 / 担当表 / メンバー / 勤務ルール / タレント
  * 勤務ルール（時給と残業の割増の元）は管理者だけ（master.edit）にタブを出す。
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
  * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
  * タブ・期は URL（?tab= / ?period=）に持つ。
  */
+import { SHOW_GENERAL_RATIO } from "@/lib/general-ratio";
 import { asc } from "drizzle-orm";
 import { DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
@@ -14,6 +15,7 @@ import { requireActorPage } from "@/lib/session";
 import { withBasePath } from "@/lib/base-path";
 import { AssignmentsTab } from "./tabs/AssignmentsTab";
 import { CompaniesTab } from "./tabs/CompaniesTab";
+import { CompanyRatiosTab } from "./tabs/CompanyRatiosTab";
 import { MembersTab } from "./tabs/MembersTab";
 import { PeriodsTab } from "./tabs/PeriodsTab";
 import { RatiosTab } from "./tabs/RatiosTab";
@@ -23,18 +25,21 @@ import { WorkRulesTab } from "./tabs/WorkRulesTab";
 import { canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 
-const TABS = [
+const ALL_TABS = [
   { key: "periods", label: "期" },
   { key: "shokusei", label: "職制と社内外注の単価" },
   { key: "companies", label: "会社と売上予算" },
+  { key: "companyRatios", label: "会社 × 職制の比率" },
   { key: "ratios", label: "業態比率" },
   { key: "assignments", label: "担当表" },
   { key: "members", label: "メンバー" },
   { key: "workRules", label: "勤務ルール" },
   { key: "talent", label: "タレント" },
 ] as const;
-type TabKey = (typeof TABS)[number]["key"];
-const PERIOD_TABS: ReadonlySet<TabKey> = new Set(["shokusei", "companies", "ratios", "assignments"]);
+type TabKey = (typeof ALL_TABS)[number]["key"];
+// 業態比率は一般比率の入力なので、一般比率を出さない設定（lib/general-ratio.ts）のときはタブごと外す
+const TABS = ALL_TABS.filter((t) => SHOW_GENERAL_RATIO || t.key !== "ratios");
+const PERIOD_TABS: ReadonlySet<TabKey> = new Set(["shokusei", "companies", "companyRatios", "ratios", "assignments"]);
 
 function hrefOf(tab: TabKey, periodId: number | null) {
   const q = new URLSearchParams({ tab });
@@ -109,6 +114,7 @@ export default async function AdminPage({
       ) : null}
       {tab === "shokusei" && period ? <ShokuseiTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "companies" && period ? <CompaniesTab periodId={period.id} readOnly={readOnly} /> : null}
+      {tab === "companyRatios" && period ? <CompanyRatiosTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "ratios" && period ? <RatiosTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "members" ? <MembersTabLoader readOnly={readOnly} /> : null}

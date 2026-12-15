@@ -176,6 +176,13 @@
       "when": 1797298858707,
       "tag": "0024_business_type_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797303575934,
+      "tag": "0025_company_shokusei_ratios",
+      "breakpoints": true
     }
   ]
 }
