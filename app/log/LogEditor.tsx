@@ -3,9 +3,10 @@
  * やったことログの行入力（1 行 = 1 フォーム）。
  * 会社 → 仕事 → タスクの選択肢は前の選択で絞る（自由入力にしない）。保存・削除は ./actions（サーバで再検証）。
  * 「今週の担当タスクから行を作る」は、未保存の行を下書きとして足すだけ（時間を入れて保存する）。
+ * 定例など毎回ある行は「コピー」（今週の行から）と「先週の行からコピー」で下書きにできる（copyOf。保存するまで DB には入らない）。
  */
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Plus, Trash, ListChecks } from "@phosphor-icons/react";
+import { Copy, ListChecks, Plus, Trash } from "@phosphor-icons/react";
 import type { ActionFormResult } from "@/components/ui";
 import { deleteLog, saveLog } from "./actions";
 
@@ -34,6 +35,34 @@ export type Suggestion = { taskId: number; projectId: number; companyId: number 
 
 type Options = { shokusei: Opt[]; companies: Opt[]; projects: ProjectOpt[]; tasks: TaskOpt[] };
 
+/** 先週の行（コピーの元）。label は「会社 / 仕事 / タスク ・ やったこと」。 */
+export type CopySource = { id: number; label: string; hours: string; data: LogRowData };
+
+/**
+ * コピーした行の中身：id は無し（新しい行）。残業と結果の数字はその週ごとに違うので空にする。
+ * 今は選べない職制・会社・仕事・タスク（終わった仕事など）は外す（選択肢に無い値を送らない。サーバでも再検証する）。
+ */
+function copyOf(src: LogRowData, options: Options, defaultShokuseiId: number): Partial<LogRowData> {
+  const has = (list: { id: number }[], id: number | null) => id !== null && list.some((x) => x.id === id);
+  const projectId = has(options.projects, src.projectId) ? src.projectId : null;
+  return {
+    shokuseiId: has(options.shokusei, src.shokuseiId) ? src.shokuseiId : defaultShokuseiId,
+    companyId: has(options.companies, src.companyId) ? src.companyId : null,
+    projectId,
+    taskId: projectId !== null && has(options.tasks, src.taskId) ? src.taskId : null,
+    hours: src.hours,
+    overtimeHours: "",
+    description: src.description,
+    deliverableUrl: src.deliverableUrl,
+    noDeliverable: src.noDeliverable,
+    deliverableReason: src.deliverableReason,
+    resultNote: "",
+  };
+}
+
+/** 同じ行かどうか（先週の行を、今週もう書いてあれば候補から外す）。 */
+const sameKey = (r: Pick<LogRowData, "projectId" | "taskId" | "description">) => `${r.projectId ?? ""}|${r.taskId ?? ""}|${r.description.trim()}`;
+
 let draftSeq = 0;
 
 export function LogEditor({
@@ -42,12 +71,14 @@ export function LogEditor({
   options,
   defaultShokuseiId,
   suggestions,
+  lastWeek,
 }: {
   weekStart: string;
   rows: LogRowData[];
   options: Options;
   defaultShokuseiId: number;
   suggestions: Suggestion[];
+  lastWeek: CopySource[];
 }) {
   const [drafts, setDrafts] = useState<{ key: string; data: LogRowData }[]>([]);
   const blank = (over: Partial<LogRowData> = {}): { key: string; data: LogRowData } => ({
@@ -71,11 +102,14 @@ export function LogEditor({
 
   const usedTaskIds = new Set([...rows, ...drafts.map((d) => d.data)].map((r) => r.taskId));
   const remaining = suggestions.filter((s) => !usedTaskIds.has(s.taskId));
+  const written = new Set([...rows, ...drafts.map((d) => d.data)].map(sameKey));
+  const lastWeekLeft = lastWeek.filter((c) => !written.has(sameKey(c.data)));
+  const addCopy = (src: LogRowData) => setDrafts((ds) => [...ds, blank(copyOf(src, options, defaultShokuseiId))]);
 
   return (
     <div className="flex flex-col gap-3">
       {rows.map((r) => (
-        <LogRow key={r.id} weekStart={weekStart} data={r} options={options} />
+        <LogRow key={r.id} weekStart={weekStart} data={r} options={options} onCopy={() => addCopy(r)} />
       ))}
       {drafts.map((d) => (
         <LogRow
@@ -85,6 +119,7 @@ export function LogEditor({
           options={options}
           onSaved={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}
           onDiscard={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}
+          onCopy={() => addCopy(d.data)}
         />
       ))}
       <div className="flex flex-wrap items-center gap-2">
@@ -119,6 +154,30 @@ export function LogEditor({
         ) : null}
         {suggestions.length === 0 ? <span className="text-xs text-muted">今週の担当タスクはありません</span> : null}
       </div>
+      {lastWeek.length > 0 ? (
+        <details className="rounded-[var(--r)] bg-surface px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">
+            先週の行からコピー（{lastWeekLeft.length}）
+            <span className="ml-2 text-xs font-normal text-muted">定例など毎週ある行を、時間・やったこと・成果物ごと下書きにします。今週もう書いた行は出しません</span>
+          </summary>
+          {lastWeekLeft.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">先週の行はすべて今週も書いてあります</p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {lastWeekLeft.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 rounded-[var(--r-sm)] bg-surface-2 px-3 py-2">
+                  <span className="min-w-0 flex-1 truncate text-sm" title={c.label}>{c.label}</span>
+                  <span className="num text-sm text-muted">{c.hours}</span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => addCopy(c.data)}>
+                    <Copy size={16} />
+                    コピー
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -129,12 +188,15 @@ function LogRow({
   options,
   onSaved,
   onDiscard,
+  onCopy,
 }: {
   weekStart: string;
   data: LogRowData;
   options: Options;
   onSaved?: () => void;
   onDiscard?: () => void;
+  /** この行と同じ中身の下書きを足す（同じ週に何回もある定例など）。 */
+  onCopy: () => void;
 }) {
   const [companyId, setCompanyId] = useState<string>(data.companyId?.toString() ?? "");
   const [projectId, setProjectId] = useState<string>(data.projectId?.toString() ?? "");
@@ -304,6 +366,10 @@ function LogRow({
             削除
           </button>
         )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCopy} title="この行と同じ中身で新しい行を足します（保存するまで入りません）">
+          <Copy size={16} />
+          コピー
+        </button>
         {result ? (
           <span role="status" className={`text-xs ${result.ok ? "text-[var(--color-badge-success-fg)]" : "text-error"}`}>
             {result.ok ? result.message : result.error}

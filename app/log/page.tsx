@@ -11,7 +11,7 @@ import { CaretLeft, CaretRight, NotePencil } from "@phosphor-icons/react/dist/ss
 import { db, schema } from "@/db/client";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { weekCapacity } from "@/lib/capacity";
-import { addDays, isIsoDate, mondayOf, todayIso } from "@/lib/dates";
+import { addDays, isIsoDate, mondayOf, todayIso, DATE_INPUT_MAX } from "@/lib/dates";
 import { formatDate, formatHours } from "@/lib/format";
 import { monthLabel, monthOf, sumHours, type MonthlyOvertime } from "@/lib/pl";
 import { loadMyMonthOvertime } from "@/app/_lib/home-queries";
@@ -21,7 +21,7 @@ import { requireActorPage } from "@/lib/session";
 import { parseDeliverable } from "./_lib/deliverable";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects, loadNames } from "./_lib/queries";
 import { ApproveList, type PendingRow } from "./ApproveList";
-import { LogEditor, type LogRowData, type Suggestion } from "./LogEditor";
+import { LogEditor, type CopySource, type LogRowData, type Suggestion } from "./LogEditor";
 
 export const metadata: Metadata = { title: "やったことログ | 職制ハブ" };
 
@@ -40,7 +40,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const sunday = addDays(week, 6);
   const thisWeek = mondayOf(todayIso());
 
-  const [shokuseiRows, companies, projects, myLogs, pending, overtime] = await Promise.all([
+  const lastWeek = addDays(week, -7);
+  const [shokuseiRows, companies, projects, myLogs, pending, overtime, lastWeekLogs] = await Promise.all([
     db.select({ id: schema.shokusei.id, name: schema.shokusei.name, sortOrder: schema.shokusei.sortOrder }).from(schema.shokusei),
     db
       .select({ id: schema.companies.id, name: schema.companies.name })
@@ -51,6 +52,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     getMyWeekLogs(actor.id, week),
     getPendingForApprover(actor),
     loadMyMonthOvertime(actor.id, monthOf(week)), // 週は月曜の月に数える（台帳・PL と同じ）
+    getMyWeekLogs(actor.id, lastWeek), // 「先週の行からコピー」（定例など毎週ある行）
   ]);
   const projectIds = projects.map((p) => p.id);
   const taskRows = projectIds.length
@@ -93,7 +95,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       return { taskId: t.id, projectId: t.projectId, companyId: p.companyId, title: t.title, shokuseiId };
     });
 
-  const rows: LogRowData[] = myLogs.map((l) => {
+  const toRowData = (l: (typeof myLogs)[number]): LogRowData => {
     const d = parseDeliverable(l);
     return {
       id: l.id,
@@ -109,7 +111,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       deliverableReason: d.kind === "reason" ? d.reason : "",
       resultNote: l.resultNote ?? "",
     };
-  });
+  };
+  const rows: LogRowData[] = myLogs.map(toRowData);
   // 職制長は承認なし（書いた時点で本人の承認済み）。自分で承認した行は直せる
   const selfApprove = can(actor, "log.selfApprove", { memberId: actor.id });
   const isLocked = (l: (typeof myLogs)[number]) => l.approvedAt !== null && !(selfApprove && l.approvedBy === actor.id);
@@ -120,8 +123,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const totalApproved = sumHours(approvedLogs.map((l) => l.hours));
   const cap = weekCapacity(week);
   const names = await loadNames({
-    projectIds: [...new Set([...myLogs, ...pending].map((l) => l.projectId).filter((v): v is number => v !== null))],
-    taskIds: [...new Set([...myLogs, ...pending].map((l) => l.taskId).filter((v): v is number => v !== null))],
+    projectIds: [...new Set([...myLogs, ...pending, ...lastWeekLogs].map((l) => l.projectId).filter((v): v is number => v !== null))],
+    taskIds: [...new Set([...myLogs, ...pending, ...lastWeekLogs].map((l) => l.taskId).filter((v): v is number => v !== null))],
   });
   const whereOf = (l: { companyId: number | null; projectId: number | null; taskId: number | null }) =>
     [
@@ -131,6 +134,14 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     ]
       .filter(Boolean)
       .join(" / ");
+
+  // 先週の行（承認済みも含む）。コピーすると今週の下書きになる（時間・やったこと・成果物はそのまま、残業と結果の数字は空にする）
+  const lastWeekRows: CopySource[] = lastWeekLogs.map((l) => ({
+    id: l.id,
+    label: `${whereOf(l)} ・ ${l.description}`,
+    hours: formatHours(l.hours),
+    data: toRowData(l),
+  }));
 
   const pendingRows: PendingRow[] = pending.map((l) => ({
     id: l.id,
@@ -175,7 +186,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             <Badge tone="info">今週</Badge>
           )}
           <form action="/log" method="get" className="ml-2 flex items-center gap-2">
-            <input type="date" name="week" defaultValue={week} className="input w-40" aria-label="週を日付で選ぶ" />
+            <input type="date" max={DATE_INPUT_MAX} name="week" defaultValue={week} className="input w-40" aria-label="週を日付で選ぶ" />
             <button type="submit" className="btn btn-ghost btn-sm">
               移動
             </button>
@@ -228,6 +239,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             }}
             defaultShokuseiId={myShokusei[0].id}
             suggestions={suggestions}
+            lastWeek={lastWeekRows}
           />
         ) : (
           <EmptyState
