@@ -1,5 +1,5 @@
 /**
- * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
+ * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → 三人組 → 360度評価の組（本人のページだけ） → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
@@ -12,8 +12,9 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
+import { canAnswerR360, canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
 import { latestResultFor } from "@/lib/r360/data";
+import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
 import { PersonalInfra } from "./PersonalInfra";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
@@ -64,8 +65,10 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const today = todayIso();
   // 360度評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
   const r360View = canViewR360(viewer, subject.ref);
+  // 360度評価の組（管理者が組む、評価し合う相手）：本人のページだけ。360 を出している人（R360_AUDIENCE / R360_TESTERS）に限る
+  const r360GroupView = self && canAnswerR360(viewer, memberId);
 
-  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360] = await Promise.all([
+  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360, r360Peers] = await Promise.all([
     loadTalentBasic(memberId),
     loadGradeChanges([memberId]),
     access.detail ? loadPersonalDetail(memberId) : Promise.resolve(null),
@@ -76,6 +79,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     loadTrioMembers(),
     loadPageHandles(),
     r360View ? latestResultFor(memberId, { includeOpen: self }) : Promise.resolve(null),
+    r360GroupView ? groupPeersOf(memberId) : Promise.resolve(null),
   ]);
   if (!basic) notFound();
 
@@ -132,6 +136,9 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
 
       {/* 三人組（人数は組による） */}
       <TrioSection memberId={memberId} members={trioMembers} handles={handles} />
+
+      {/* 360度評価の組（本人のページだけ） */}
+      {r360Peers ? <R360GroupSection peers={r360Peers} members={trioMembers} handles={handles} /> : null}
 
       {/* タレント：報酬・指標 */}
       {access.detail || access.compensation || metrics.metrics.length > 0 || r360View ? (
@@ -456,6 +463,34 @@ function TrioSection({ memberId, members, handles }: { memberId: number; members
             </div>
           );
         })}
+      </div>
+    </section>
+  );
+}
+
+/** 360度評価の組：管理者が組んだ、評価し合う相手（本人は並べない。人数は本人を含めて出す）。上長ラインの三人組とは別。 */
+function R360GroupSection({ peers, members, handles }: { peers: { id: number; name: string }[]; members: TrioMember[]; handles: Map<number, string> }) {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  return (
+    <section className="mb-8" aria-label="360度評価の組">
+      <h3 className="mb-3">360度評価の組</h3>
+      <div className="rounded-[var(--r)] bg-surface px-4 py-3">
+        <div className="mb-2 text-xs text-muted">360度評価でお互いを評価する組（{1 + peers.length} 人）。管理者が組みます</div>
+        {peers.length === 0 ? (
+          <p className="text-sm text-muted">ほかの人がいません</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {peers.map((p) => {
+              const handle = handles.get(p.id);
+              return (
+                <li key={p.id} className="rounded-[var(--r-sm)] bg-surface-2 px-3 py-2">
+                  <div className="text-sm font-semibold">{handle ? <Link href={`/${handle}`}>{p.name}</Link> : p.name}</div>
+                  <div className="text-xs text-muted">{byId.get(p.id)?.primaryShokuseiName ?? "—"}</div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </section>
   );

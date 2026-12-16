@@ -4,7 +4,7 @@
  * 中途入社の人を組に入れればその期の回答に加わり、組から外した人のまだ提出していない割り当ては消える（提出済みは残す）。
  */
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { diffAssignments, planAssignments, R360_GROUP_MAX, R360_GROUP_MIN, type R360GroupIn } from "./plan";
 import { R360Error } from "./errors";
@@ -140,5 +140,21 @@ export async function groupCandidates(): Promise<{ id: number; name: string }[]>
     .select({ id: schema.members.id, name: schema.members.name })
     .from(schema.members)
     .where(isNull(schema.members.archivedAt))
+    .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
+}
+
+/** その人と同じ評価の組の在籍中の人（本人を除く、並び順）。組に入っていなければ null。人のページの「360度評価の組」用。 */
+export async function groupPeersOf(memberId: number): Promise<{ id: number; name: string }[] | null> {
+  const [mine] = await db
+    .select({ groupId: schema.r360GroupMembers.groupId })
+    .from(schema.r360GroupMembers)
+    .where(eq(schema.r360GroupMembers.memberId, memberId))
+    .limit(1);
+  if (!mine) return null;
+  return db
+    .select({ id: schema.members.id, name: schema.members.name })
+    .from(schema.r360GroupMembers)
+    .innerJoin(schema.members, eq(schema.members.id, schema.r360GroupMembers.memberId))
+    .where(and(eq(schema.r360GroupMembers.groupId, mine.groupId), isNull(schema.members.archivedAt), ne(schema.members.id, memberId)))
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
 }
