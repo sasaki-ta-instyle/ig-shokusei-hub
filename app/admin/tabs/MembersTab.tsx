@@ -1,11 +1,16 @@
 "use client";
-/** メンバー（役割・管理者・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。 */
+/**
+ * メンバー（役割・管理者・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。
+ * canDelete（archive.delete）の人には、アーカイブした人の行に「削除」を出す（報酬・グレード・指標の値・上長メモも一緒に消える）。
+ */
 import { useState } from "react";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import { ADMIN_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
+import { deleteArchivedMember } from "../delete-actions";
+import { DeleteArchivedForm } from "./DeleteArchivedForm";
 import { MemberCsvImport } from "./MemberCsvImport";
 import type { SortSpec } from "@/lib/table-sort";
 
@@ -27,7 +32,12 @@ export function MembersTab({
   shokusei,
   sort,
   readOnly,
+  canDelete,
+  selfId,
 }: {
+  canDelete: boolean;
+  /** 自分の行には削除を出さない。 */
+  selfId: number;
   sort: SortSpec;
   members: MemberRow[];
   shokusei: { id: number; name: string }[];
@@ -73,11 +83,21 @@ export function MembersTab({
             <Td>{nameOfMember(m.leadMemberId)}</Td>
             <Td>{m.archived ? <Badge tone="muted">アーカイブ</Badge> : <Badge tone="success">在籍</Badge>}</Td>
             <Td>
-              {readOnly ? null : (
-                <Button size="sm" variant="ghost" icon={<PencilSimple size={16} />} onClick={() => setEditing(m)}>
-                  編集
-                </Button>
-              )}
+              <div className="flex items-center gap-2">
+                {readOnly ? null : (
+                  <Button size="sm" variant="ghost" icon={<PencilSimple size={16} />} onClick={() => setEditing(m)}>
+                    編集
+                  </Button>
+                )}
+                {canDelete && m.archived && m.id !== selfId ? (
+                  <DeleteArchivedForm
+                    action={deleteArchivedMember}
+                    id={m.id}
+                    name={m.name}
+                    note="報酬・グレード・手当・指標の値・上長メモなど、この人の記録も一緒に消えます"
+                  />
+                ) : null}
+              </div>
             </Td>
           </tr>
         ))}

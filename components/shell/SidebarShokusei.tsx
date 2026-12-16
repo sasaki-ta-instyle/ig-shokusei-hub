@@ -1,12 +1,12 @@
 "use client";
 /**
- * サイドバーの「職制 DB」一覧。管理者（canEdit）は ここで職制を追加・名前変更・削除できる。
- * 削除はアーカイブ（lib/actions/shokusei.ts）。戻すのは 管理 → 職制。
+ * サイドバーの「職制 DB」一覧。管理者（canEdit）は ここで職制を追加・名前変更・アーカイブできる（lib/actions/shokusei.ts）。
+ * 戻す・本当に消すのは 管理 → 職制（削除はアーカイブしたものだけ。lib/archive-delete.ts）。
  */
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Database, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { Archive, Database, PencilSimple, Plus } from "@phosphor-icons/react";
 import { addShokusei, archiveShokusei, renameShokusei } from "@/lib/actions/shokusei";
 import { Button, Input, Modal } from "@/components/ui";
 import { isActive } from "./SidebarNav";
@@ -150,14 +150,14 @@ export function SidebarShokusei({ items, canEdit }: { items: SidebarShokuseiItem
                 <button
                   type="button"
                   className="nav-icon-btn"
-                  aria-label={`${item.name} を削除`}
-                  title="削除"
+                  aria-label={`${item.name} をアーカイブ`}
+                  title="アーカイブ"
                   onClick={() => {
                     setDeleteError(null);
                     setDeleting(item);
                   }}
                 >
-                  <Trash size={16} />
+                  <Archive size={16} />
                 </button>
               </div>
             ) : null}
@@ -190,12 +190,12 @@ export function SidebarShokusei({ items, canEdit }: { items: SidebarShokuseiItem
         </form>
       </Modal>
 
-      <Modal open={deleting !== null} onClose={() => setDeleting(null)} title="職制を削除">
+      <Modal open={deleting !== null} onClose={() => setDeleting(null)} title="職制をアーカイブ">
         {deleting ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm">
               「{deleting.name}」をサイドバーから消します。プロジェクト・ログ・PL のデータは消えずに残ります。
-              戻すときは 管理 → 職制 で「アーカイブ」を外してください。
+              戻すときは 管理 → 職制 で「アーカイブ」を外してください。本当に消すときは、そこで「削除」を押します。
             </p>
             {deleteError ? <div className="field-error">{deleteError}</div> : null}
             <div className="flex justify-end gap-2">
@@ -203,7 +203,7 @@ export function SidebarShokusei({ items, canEdit }: { items: SidebarShokuseiItem
                 やめる
               </Button>
               <Button variant="danger" disabled={pending} onClick={() => submitDelete(deleting)}>
-                削除する
+                アーカイブする
               </Button>
             </div>
           </div>

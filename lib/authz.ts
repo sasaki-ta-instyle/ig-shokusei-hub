@@ -70,6 +70,13 @@ export type Resources = {
   "project.editKgi": { shokuseiId: number; ownerMemberId: number | null };
   /** プロジェクトのアーカイブ。 */
   "project.archive": ProjectRef;
+  /** アーカイブしたプロジェクトの削除。管理者と、その職制の職制長（lib/archive-delete.ts）。 */
+  "project.delete": { shokuseiId: number };
+  /**
+   * アーカイブしたマスタ（職制・会社・ブランド・メンバー・タレントの指標）の削除。職制長と管理者。
+   * アーカイブしていないもの・ログなどで使われているものは消せない（lib/archive-delete.ts）。
+   */
+  "archive.delete": null;
   /** プロジェクト本文・タスク・議事録の編集。 */
   "project.editContent": ProjectRef;
   /** プロジェクト閲覧。 */
@@ -219,6 +226,10 @@ export const RULES: { [A in Action]: Rule<A> } = {
     (r.ownerMemberId !== null && r.ownerMemberId === a.id),
   "project.archive": (a, r) =>
     a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
+
+  // 削除は戻せないので、アーカイブ（上長もできる）より狭く、職制長と管理者だけ
+  "project.delete": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
+  "archive.delete": (a) => a.role === "admin" || a.role === "chief",
 
   "project.editContent": (a, r) => {
     switch (a.role) {

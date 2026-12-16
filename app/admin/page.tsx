@@ -60,6 +60,7 @@ export default async function AdminPage({
   const actor = await requireActorPage();
   assertCan(actor, "master.view", null);
   const readOnly = !can(actor, "master.edit", null);
+  const canDelete = can(actor, "archive.delete", null);
   const talentEditable = canEditTalent(actor);
   const r360Admin = canAdminR360(actor);
   const tabs = TABS.filter(
@@ -120,15 +121,15 @@ export default async function AdminPage({
       {PERIOD_TABS.has(tab) && !period ? (
         <p className="text-muted">先に「期」タブで期を作ってください。</p>
       ) : null}
-      {tab === "shokusei" && period ? <ShokuseiTab periodId={period.id} readOnly={readOnly} /> : null}
-      {tab === "companies" && period ? <CompaniesTab periodId={period.id} readOnly={readOnly} /> : null}
+      {tab === "shokusei" && period ? <ShokuseiTab periodId={period.id} readOnly={readOnly} canDelete={canDelete} /> : null}
+      {tab === "companies" && period ? <CompaniesTab periodId={period.id} readOnly={readOnly} canDelete={canDelete} /> : null}
       {tab === "companyRatios" && period ? <CompanyRatiosTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "ratios" && period ? <RatiosTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
-      {tab === "members" ? <MembersTabLoader readOnly={readOnly} /> : null}
+      {tab === "members" ? <MembersTabLoader readOnly={readOnly} canDelete={canDelete} selfId={actor.id} /> : null}
       {tab === "workRules" && !readOnly ? <WorkRulesTab /> : null}
       {tab === "perHead" ? <PerHeadCostsTab readOnly={readOnly} /> : null}
-      {tab === "talent" && talentEditable ? <TalentTab /> : null}
+      {tab === "talent" && talentEditable ? <TalentTab canDelete={canDelete} /> : null}
       {tab === "r360" && r360Admin ? (
         <R360Tab cycleParam={typeof sp.cycle === "string" && /^\d{1,9}$/.test(sp.cycle) ? Number(sp.cycle) : null} />
       ) : null}
@@ -141,11 +142,13 @@ async function PeriodsTabLoader({ readOnly }: { readOnly: boolean }) {
   return <PeriodsTab periods={rows} sort={sort} readOnly={readOnly} />;
 }
 
-async function MembersTabLoader({ readOnly }: { readOnly: boolean }) {
+async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boolean; canDelete: boolean; selfId: number }) {
   const { rows: members, shokusei, sort } = await loadMembersSorted();
   return (
     <MembersTab
       readOnly={readOnly}
+      canDelete={canDelete}
+      selfId={selfId}
       sort={sort}
       shokusei={shokusei}
       members={members.map((m) => ({

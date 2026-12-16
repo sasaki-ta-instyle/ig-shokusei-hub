@@ -4,14 +4,17 @@ import { formatYen } from "@/lib/format";
 import { getPeriod, loadPayrollByMonth } from "@/lib/pl/queries";
 import { payrollTotals } from "@/lib/pl";
 import { loadShokuseiSorted } from "../_lib/sorting";
+import { deleteArchivedShokusei } from "../delete-actions";
+import { DeleteArchivedForm } from "./DeleteArchivedForm";
 
 /**
  * 職制と社内外注の単価（選んでいる期のもの）。単価は他の職制に頼むときの合意金額の初期値（見込み時間 × 単価）にだけ使う。
  * 人件費は単価ではなく、メンバーの実際の給与から出した時給で数える（勤務ルールのタブ）。
  * 給与の合計と手当・1 人あたりの費用の合計（予算を今の人件費から出すときに使う。design.md §4-8）は、主な職制がその職制のメンバーの報酬・手当から自動で出す（lib/pl/payroll.ts）。
  * 人数の少ない職制だと個人の給与が分かるので、管理者にだけ出す。
+ * canDelete（archive.delete）の人には、アーカイブした行に「削除」を出す（単価・業態比率・会社 × 職制の比率も一緒に消える）。
  */
-export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
+export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId: number; readOnly: boolean; canDelete: boolean }) {
   const { rows: list, sort } = await loadShokuseiSorted(periodId);
   const period = readOnly ? null : await getPeriod(periodId);
   const payrolls = period ? await Promise.all(list.map((s) => loadPayrollByMonth(s.id, period))) : [];
@@ -55,12 +58,17 @@ export async function ShokuseiTab({ periodId, readOnly }: { periodId: number; re
                 <input form={f} type="checkbox" name="archived" defaultChecked={s.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
               <Td>
-                {readOnly ? null : (
-                  <ActionForm id={f} action={saveShokusei}>
-                    <input type="hidden" name="id" value={s.id} />
-                    <input type="hidden" name="periodId" value={periodId} />
-                  </ActionForm>
-                )}
+                <div className="flex items-center gap-2">
+                  {readOnly ? null : (
+                    <ActionForm id={f} action={saveShokusei}>
+                      <input type="hidden" name="id" value={s.id} />
+                      <input type="hidden" name="periodId" value={periodId} />
+                    </ActionForm>
+                  )}
+                  {canDelete && s.archivedAt !== null ? (
+                    <DeleteArchivedForm action={deleteArchivedShokusei} id={s.id} name={s.name} note="社内外注の単価・業態比率・会社 × 職制の比率も一緒に消えます" />
+                  ) : null}
+                </div>
               </Td>
             </tr>
           );

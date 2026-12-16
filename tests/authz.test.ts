@@ -34,7 +34,7 @@ const joinedPrivate: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: 
 describe("authz", () => {
   it("RULES は Action を網羅している", () => {
     const actions: Action[] = [
-      "master.view", "master.edit", "project.create", "project.editProps", "project.editKgi", "project.archive",
+      "master.view", "master.edit", "project.create", "project.editProps", "project.editKgi", "project.archive", "project.delete", "archive.delete",
       "project.editContent", "project.view", "log.write", "log.approve", "log.selfApprove", "ledger.view", "cost.viewTotal", "cost.viewByMember",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived", "task.assignReceived",
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",

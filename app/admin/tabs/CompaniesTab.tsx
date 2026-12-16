@@ -2,9 +2,14 @@ import { ActionForm, Input, Select, Table, Td, Th, SortTh } from "@/components/u
 import { loadBrandsByCompany, loadCompaniesSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_OPTIONS } from "@/lib/master-labels";
 import { saveBrand, saveCompany, setAdminSort } from "../actions";
+import { deleteArchivedBrand, deleteArchivedCompany } from "../delete-actions";
+import { DeleteArchivedForm } from "./DeleteArchivedForm";
 
-/** 会社と売上予算（予算は選んでいる期のもの、円）と、その下のブランド・プロジェクト。 */
-export async function CompaniesTab({ periodId, readOnly }: { periodId: number; readOnly: boolean }) {
+/**
+ * 会社と売上予算（予算は選んでいる期のもの、円）と、その下のブランド・プロジェクト。
+ * canDelete（archive.delete）の人には、アーカイブした行に「削除」を出す。
+ */
+export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId: number; readOnly: boolean; canDelete: boolean }) {
   const [{ rows: companies, sort }, brands] = await Promise.all([loadCompaniesSorted(periodId), loadBrandsByCompany()]);
   const sp = { action: setAdminSort, table: "companies", sort, periodId, readOnly } as const;
 
@@ -39,12 +44,15 @@ export async function CompaniesTab({ periodId, readOnly }: { periodId: number; r
                 <input form={f} type="checkbox" name="archived" defaultChecked={c.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
               <Td>
-                {readOnly ? null : (
-                  <ActionForm id={f} action={saveCompany}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <input type="hidden" name="periodId" value={periodId} />
-                  </ActionForm>
-                )}
+                <div className="flex items-center gap-2">
+                  {readOnly ? null : (
+                    <ActionForm id={f} action={saveCompany}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <input type="hidden" name="periodId" value={periodId} />
+                    </ActionForm>
+                  )}
+                  {canDelete && c.archivedAt !== null ? <DeleteArchivedForm action={deleteArchivedCompany} id={c.id} name={c.name} /> : null}
+                </div>
               </Td>
             </tr>
           );
@@ -64,7 +72,7 @@ export async function CompaniesTab({ periodId, readOnly }: { periodId: number; r
         </section>
       )}
 
-      <BrandsSection companies={companies} brands={brands} readOnly={readOnly} />
+      <BrandsSection companies={companies} brands={brands} readOnly={readOnly} canDelete={canDelete} />
     </div>
   );
 }
@@ -77,10 +85,12 @@ function BrandsSection({
   companies,
   brands,
   readOnly,
+  canDelete,
 }: {
   companies: { id: number; name: string; archivedAt: Date | null }[];
   brands: Awaited<ReturnType<typeof loadBrandsByCompany>>;
   readOnly: boolean;
+  canDelete: boolean;
 }) {
   const activeCompanies = companies.filter((c) => c.archivedAt === null);
   const companyOptions = (currentId: number | null) =>
@@ -116,11 +126,14 @@ function BrandsSection({
                 <input form={f} type="checkbox" name="archived" defaultChecked={b.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
               <Td>
-                {readOnly ? null : (
-                  <ActionForm id={f} action={saveBrand}>
-                    <input type="hidden" name="id" value={b.id} />
-                  </ActionForm>
-                )}
+                <div className="flex items-center gap-2">
+                  {readOnly ? null : (
+                    <ActionForm id={f} action={saveBrand}>
+                      <input type="hidden" name="id" value={b.id} />
+                    </ActionForm>
+                  )}
+                  {canDelete && b.archivedAt !== null ? <DeleteArchivedForm action={deleteArchivedBrand} id={b.id} name={b.name} /> : null}
+                </div>
               </Td>
             </tr>
           );

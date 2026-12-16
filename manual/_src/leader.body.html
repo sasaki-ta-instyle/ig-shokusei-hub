@@ -147,7 +147,7 @@
       <h2 class="section-title">ログインと画面</h2>
       <p><a href="https://app.instyle.group/ig-shokusei-hub/" target="_blank" rel="noopener">app.instyle.group/ig-shokusei-hub</a> を開いて <span class="ui">Google でログイン</span>。会社のアカウント（@instyle.group）で入ります。</p>
       <figure class="shot narrow"><a href="img/login.png" target="_blank"><img src="img/login.png" alt="ログイン画面" loading="lazy"></a></figure>
-      <p>左のメニューはメンバーと同じです（<a href="./member.html#sidebar">画面の見方</a>）。職制長には一番下に <span class="ui">管理</span> が出ます。職制・会社（とその下のブランド）・メンバーなどのマスタを見られます（変えるのは管理者だけです）。</p>
+      <p>左のメニューはメンバーと同じです（<a href="./member.html#sidebar">画面の見方</a>）。職制長には一番下に <span class="ui">管理</span> が出ます。職制・会社（とその下のブランド）・メンバーなどのマスタを見られます（変えるのは管理者だけです）。アーカイブした行には <span class="ui">削除</span> が出て、職制長も消せます（下の「よくある質問」）。</p>
     </section>
 
     <section id="db">
@@ -427,6 +427,7 @@
         <tr><td>人ごとの円を見る</td><td class="c">自分だけ</td><td class="c">自分だけ</td><td class="c">自分だけ</td></tr>
         <tr><td>部下の報酬を見る</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
         <tr><td>PL の目標確定・社外支出の登録</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
+        <tr><td>アーカイブしたものを削除する</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
       </table></div>
       <p style="font-size:0.75rem;color:var(--color-text-muted)">どれも自分の職制の中の話です。管理者はすべてできます。</p>
     </section>
@@ -442,7 +443,7 @@
       <details class="faq"><summary>PL の人件費が「時給なし」と出る</summary><p>その人の報酬がまだ登録されていません。時間は数えていますが、円には入っていません。管理者に報酬の登録を頼んでください。</p></details>
       <details class="faq"><summary>社長の時間が 0 円になっている</summary><p>グレード I（各社の社長）の人は、職制 PL では人件費に入れず、派遣・業務委託と同じく社外支出（種類「派遣・業務委託・社長」）で持ちます。ログの時間は数えますが円は 0 で、「時給なし」の警告にもなりません。</p></details>
       <details class="faq"><summary>手当やツール代はどこで入れる？</summary><p>付く先で入れる場所が違います。</p><ul><li><strong>全員が使うツール</strong>（Google Workspace・Slack・Claude）：管理者が 管理 → 1 人あたりの費用 で月額を入れる。人件費に入る</li><li><strong>その人のアカウント（席）に付くツール</strong>（ChatGPT など）と<strong>手当</strong>（確定拠出・家賃補助・交通費）：人のページの「個人インフラ」で、本人か管理者が月額を入れる。人件費に入り、ログの時間に応じて職制に付く。見えるのは報酬と同じ人だけ</li><li><strong>チームで共有するツール</strong>（チームプラン・サーバ・共有アカウントなど）：職制 PL の「職制のツール（毎月）」で入れる。その職制の社外支出に毎月入る</li></ul><p>迷ったら「その人が辞めたら止める契約か」で決めます。止めるなら個人、職制に残すなら職制です。法定福利費は給与・家賃補助・交通費にだけ掛かります。</p></details>
-      <details class="faq"><summary>プロジェクトを消したい</summary><p>消さずにステータスを「アーカイブ」にします。ログや数字は残ったまま、一覧からは消えます。</p></details>
+      <details class="faq"><summary>プロジェクトや会社を消したい</summary><p>まずはアーカイブにします（プロジェクトはステータスを「アーカイブ」、会社・職制・ブランド・メンバー・指標は 管理 の表で「アーカイブ」にチェック）。ログや数字は残ったまま、一覧からは消えます。</p><p>間違えて作ったものなど、本当に消したいときは、アーカイブしたあとに <span class="ui">削除</span> を押します（職制長と管理者だけ。プロジェクトはページの上、ほかは 管理 の表の行）。元に戻せません。ログ・社外支出・担当表などで使われているものは消せず、何で使われているかが出ます。そのときはアーカイブのままにしておいてください。</p></details>
     </section>
 
     <section id="contact">

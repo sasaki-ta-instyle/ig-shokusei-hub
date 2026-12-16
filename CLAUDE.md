@@ -111,7 +111,8 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `components/ui/` `components/shell/` `app/globals.css` `app/layout.tsx` | 共通 UI とレイアウト |
 | `app/admin/` `app/login/` `app/api/auth/` `app/api/health/` | 管理画面・ログイン |
 | `lib/table-sort.ts` `app/admin/_lib/sorting.ts` `components/ui/SortTh.tsx` `lib/user-sort.ts` | 表の並び替え。職制 DB の表・受けたオーダーは人ごとに覚え（`<表>@<メンバー id>`、他の人には影響しない）、同じ並びをボード・ガントにも使う。管理画面の表は見出しを押すと並べ替え、表ごとに `table_sorts` に覚える（全員で共有）。職制・会社・メンバーはその並びで `sort_order` を振り直すので、サイドバー・選択肢など表面の並びもそろう。期・業態比率・担当表は管理画面の表だけ |
-| `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・削除（＝アーカイブ）ができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
+| `lib/archive-delete.ts` `lib/archive-delete-rules.ts` `app/admin/delete-actions.ts` | アーカイブしたもの（職制・会社・ブランド・メンバー・指標・プロジェクト）の削除。権限は `archive.delete` / `project.delete`（職制長と管理者）。消せるかは DB の外部キーで判定し、使われていれば理由を出して止める |
+| `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・アーカイブができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
 
 **360度評価（三人組）** — 仕様は `docs/spec.md` §7
 

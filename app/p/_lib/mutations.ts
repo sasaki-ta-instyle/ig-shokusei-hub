@@ -17,6 +17,7 @@ import { taskPerms, taskRequester } from "./task-perms";
 import { isItemIcon } from "@/lib/item-icons";
 import { splitByHours } from "@/lib/pl/orders";
 import { assertProjectBrand } from "@/lib/brand-rule";
+import { deleteArchived } from "@/lib/archive-delete";
 
 const TASK_STATUSES = taskStatusEnum.enumValues;
 const JUDGEMENTS = judgementEnum.enumValues;
@@ -286,6 +287,17 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
       await joinProject(tx, projectId, [cur?.owner ?? null, ...assignees.map((a) => a.id)]);
     }
   });
+  return { ok: true };
+}
+
+/**
+ * アーカイブしたプロジェクトを消す（管理者と、その職制の職制長）。タスク・メンバー・議事録は一緒に消える。
+ * ログ・社外支出があれば消さない（lib/archive-delete.ts）。
+ */
+export async function deleteProject(actor: Actor, projectId: number) {
+  const p = await projectOr404(projectId);
+  assertCan(actor, "project.delete", { shokuseiId: p.shokuseiId });
+  await deleteArchived("project", projectId);
   return { ok: true };
 }
 

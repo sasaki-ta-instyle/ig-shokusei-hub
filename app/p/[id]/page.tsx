@@ -23,6 +23,7 @@ import { actualsByMember, actualsByShokusei, actualsByTask, projectHoursSummary,
 import { JUDGEMENT_LABEL } from "@/lib/status";
 import { ganttRowsFor } from "../_lib/gantt";
 import { taskPerms } from "../_lib/task-perms";
+import { DeleteProjectButton } from "../_components/DeleteProjectButton";
 import { createMeetingAction } from "../_lib/actions";
 import { ProjectProps, ProjectTitle } from "../_components/ProjectProps";
 import { ProjectBody } from "../_components/ProjectBody";
@@ -68,6 +69,8 @@ export default async function ProjectPage({ params }: Props) {
   const canEditProps = can(actor, "project.editProps", ref);
   const canEditKgi = can(actor, "project.editKgi", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
   const canEditContent = can(actor, "project.editContent", ref);
+  // 削除はアーカイブしたものだけ（ステータスをアーカイブにしてから）
+  const canDelete = p.status === "archived" && can(actor, "project.delete", { shokuseiId: p.shokuseiId });
   const today = todayIso();
 
   const showTotal = can(actor, "cost.viewTotal", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
@@ -151,6 +154,7 @@ export default async function ProjectPage({ params }: Props) {
               </Badge>
             ) : null}
             <Badge status={p.status} />
+            {canDelete ? <DeleteProjectButton id={p.id} name={p.name} backHref={`/db/${shokuseiOf?.code ?? ""}`} /> : null}
           </div>
         </header>
         <ProjectProps

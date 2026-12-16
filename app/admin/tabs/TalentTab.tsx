@@ -9,11 +9,13 @@ import { talentGranularityEnum, talentUnitEnum, talentVisibilityEnum } from "@/d
 import { GRANULARITY_LABEL, UNIT_LABEL, VISIBILITY_LABEL } from "@/lib/talent/metrics";
 import { countMetricValues, loadMetricDefinitions } from "@/lib/talent/queries";
 import { saveTalentMetric } from "../talent-actions";
+import { deleteArchivedTalentMetric } from "../delete-actions";
+import { DeleteArchivedForm } from "./DeleteArchivedForm";
 import { TalentCsvImport } from "./TalentCsvImport";
 
 const VISIBILITY_OPTIONS = talentVisibilityEnum.enumValues.map((v) => ({ value: v, label: VISIBILITY_LABEL[v] }));
 
-export async function TalentTab() {
+export async function TalentTab({ canDelete }: { canDelete: boolean }) {
   const [metrics, counts] = await Promise.all([loadMetricDefinitions({ includeArchived: true }), countMetricValues()]);
   return (
     <div className="flex flex-col gap-12">
@@ -50,9 +52,19 @@ export async function TalentTab() {
                 <Td num>{counts.get(m.id) ?? 0}</Td>
                 <Td><input form={f} type="checkbox" name="archived" defaultChecked={m.archivedAt !== null} aria-label="アーカイブ" /></Td>
                 <Td>
-                  <ActionForm id={f} action={saveTalentMetric}>
-                    <input type="hidden" name="id" value={m.id} />
-                  </ActionForm>
+                  <div className="flex items-center gap-2">
+                    <ActionForm id={f} action={saveTalentMetric}>
+                      <input type="hidden" name="id" value={m.id} />
+                    </ActionForm>
+                    {canDelete && m.archivedAt !== null ? (
+                      <DeleteArchivedForm
+                        action={deleteArchivedTalentMetric}
+                        id={m.id}
+                        name={m.label}
+                        note={`この指標の値（${counts.get(m.id) ?? 0} 件）も一緒に消えます`}
+                      />
+                    ) : null}
+                  </div>
                 </Td>
               </tr>
             );
