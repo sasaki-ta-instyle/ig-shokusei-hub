@@ -209,6 +209,11 @@ function inYearEnd(monthDay: string, from: string, to: string): boolean {
   return from <= to ? monthDay >= from && monthDay <= to : monthDay >= from || monthDay <= to;
 }
 
+/** date（'YYYY-MM-DD'）がそのルールの年末年始休暇に入るか。 */
+export function isYearEndHoliday(date: string, rule: WorkRule): boolean {
+  return inYearEnd(date.slice(5), rule.yearEndFrom, rule.yearEndTo);
+}
+
 /**
  * 年度の営業日。土日・祝日・年末年始休暇の平日を除き、夏期休暇の日数を引く。
  * 祝日データが無い年が混じれば null。

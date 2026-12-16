@@ -181,14 +181,33 @@ describe("計画のスナップショット", () => {
 });
 
 describe("稼働可能時間", () => {
-  it("平日 × 8h、平日の祝日は除く", () => {
-    expect(weekCapacity("2026-12-07").hours).toBe(40);
-    const w = weekCapacity("2026-11-02"); // 11/3 文化の日
-    expect(w.hours).toBe(32);
+  // 2026 年度：10:00〜18:00・休憩 60 分 = 7h。2027-04 から 10:30〜18:00 = 6.5h。年末年始 12/29〜1/3
+  const rule = (effectiveOn: string, startTime: string) => ({
+    effectiveOn, startTime, endTime: "18:00", breakMinutes: 60, fixedOvertimeHours: 11, overtimePremium: 1.25, summerLeaveDays: 3, yearEndFrom: "12-29", yearEndTo: "01-03",
+  });
+  const RULES = [rule("2026-04-01", "10:00"), rule("2027-04-01", "10:30")];
+  it("平日 × 所定時間（終業 − 始業 − 休憩）。法定の 40h ではない", () => {
+    expect(weekCapacity("2026-12-07", RULES)).toMatchObject({ hours: 35, workdays: 5, ruleMissing: false });
+  });
+  it("祝日を除く", () => {
+    const w = weekCapacity("2026-11-02", RULES); // 11/3 文化の日
+    expect(w.hours).toBe(28);
     expect(w.holidays.map((h) => h.date)).toEqual(["2026-11-03"]);
   });
+  it("年末年始休暇を除く", () => {
+    const w = weekCapacity("2026-12-28", RULES); // 12/29〜12/31・1/1 は休み
+    expect(w.workdays).toBe(1);
+    expect(w.hours).toBe(7);
+    expect(w.holidays.map((h) => h.name)).toEqual(["年末年始休暇", "年末年始休暇", "年末年始休暇", "元日"]);
+  });
+  it("ルールが変わったら、その日から新しい所定時間", () => {
+    expect(weekCapacity("2027-04-05", RULES).hours).toBe(32.5);
+  });
+  it("ルールが無い日は仮の 8h で数え、印を立てる", () => {
+    expect(weekCapacity("2026-12-07", [])).toMatchObject({ hours: 40, ruleMissing: true });
+  });
   it("月曜でなければ止める", () => {
-    expect(() => weekCapacity("2026-12-08")).toThrow();
+    expect(() => weekCapacity("2026-12-08", RULES)).toThrow();
   });
 });
 

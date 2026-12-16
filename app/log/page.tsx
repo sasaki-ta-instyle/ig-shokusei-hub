@@ -20,6 +20,7 @@ import { can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { parseDeliverable } from "./_lib/deliverable";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects, loadNames } from "./_lib/queries";
+import { loadWorkRules } from "@/lib/pl/queries";
 import { ApproveList, type PendingRow } from "./ApproveList";
 import { LogEditor, type CopySource, type LogRowData, type Suggestion } from "./LogEditor";
 
@@ -41,7 +42,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const thisWeek = mondayOf(todayIso());
 
   const lastWeek = addDays(week, -7);
-  const [shokuseiRows, companies, projects, myLogs, pending, overtime, lastWeekLogs] = await Promise.all([
+  const [shokuseiRows, companies, projects, myLogs, pending, overtime, lastWeekLogs, workRules] = await Promise.all([
     db.select({ id: schema.shokusei.id, name: schema.shokusei.name, sortOrder: schema.shokusei.sortOrder }).from(schema.shokusei),
     db
       .select({ id: schema.companies.id, name: schema.companies.name })
@@ -53,6 +54,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     getPendingForApprover(actor),
     loadMyMonthOvertime(actor.id, monthOf(week)), // 週は月曜の月に数える（台帳・PL と同じ）
     getMyWeekLogs(actor.id, lastWeek), // 「先週の行からコピー」（定例など毎週ある行）
+    loadWorkRules(),
   ]);
   const projectIds = projects.map((p) => p.id);
   const taskRows = projectIds.length
@@ -121,7 +123,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
 
   const total = sumHours(myLogs.map((l) => l.hours));
   const totalApproved = sumHours(approvedLogs.map((l) => l.hours));
-  const cap = weekCapacity(week);
+  const cap = weekCapacity(week, workRules); // 所定労働時間（勤務ルール）で数える
   const names = await loadNames({
     projectIds: [...new Set([...myLogs, ...pending, ...lastWeekLogs].map((l) => l.projectId).filter((v): v is number => v !== null))],
     taskIds: [...new Set([...myLogs, ...pending, ...lastWeekLogs].map((l) => l.taskId).filter((v): v is number => v !== null))],
@@ -193,7 +195,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
           </form>
         </div>
         <div className="flex flex-wrap gap-3">
-          <WeekTotal total={total} approved={totalApproved} capacity={cap.hours} holidays={cap.holidays} />
+          <WeekTotal total={total} approved={totalApproved} capacity={cap.hours} holidays={cap.holidays} ruleMissing={cap.ruleMissing} />
           <MonthOvertime ot={overtime} weekOvertime={sumHours(myLogs.map((l) => l.overtimeHours))} />
         </div>
       </div>
@@ -298,18 +300,20 @@ function WeekTotal({
   approved,
   capacity,
   holidays,
+  ruleMissing,
 }: {
   total: number;
   approved: number;
   capacity: number;
   holidays: { date: string; name: string }[];
+  ruleMissing: boolean;
 }) {
   const ratio = capacity > 0 ? Math.min(1, total / capacity) : 0;
   const over = total > capacity;
   return (
     <div className="min-w-80 rounded-[var(--r)] bg-surface px-4 py-3">
       <div className="flex items-baseline justify-between gap-4">
-        <span className="text-xs text-muted">週合計 / 働ける時間</span>
+        <span className="text-xs text-muted">週合計 / 所定時間</span>
         <span className="num">
           <span className="font-display text-xl font-semibold">{formatHours(total)}</span>
           <span className="text-muted"> / {formatHours(capacity)}</span>
@@ -320,8 +324,9 @@ function WeekTotal({
       </div>
       <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted">
         <span>うち承認済み {formatHours(approved)}</span>
-        {holidays.length > 0 ? <span>祝日 {holidays.map((h) => `${formatDate(h.date)} ${h.name}`).join("・")}</span> : null}
-        {over ? <span className="text-warning">働ける時間を超えています</span> : null}
+        {holidays.length > 0 ? <span>休み {holidays.map((h) => `${formatDate(h.date)} ${h.name}`).join("・")}</span> : null}
+        {over ? <span className="text-warning">所定時間を {formatHours(total - capacity)} 超えています（残業の目安）</span> : null}
+        {ruleMissing ? <span>勤務ルールが無い日は 8h で数えています</span> : null}
       </div>
     </div>
   );

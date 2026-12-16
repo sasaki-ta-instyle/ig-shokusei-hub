@@ -24,7 +24,7 @@ import { weekCapacity } from "@/lib/capacity";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
 import { formatDate, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
 import { monthLabel, monthOf, periodMonths, shiftMonth, sumHours, type PersonalMonthly, type Wallet } from "@/lib/pl";
-import { getCurrentPeriod, getMemberLedger, getShokuseiMonthly, getShokuseiPl, type MonthlyRow } from "@/lib/pl/queries";
+import { getCurrentPeriod, getMemberLedger, getShokuseiMonthly, getShokuseiPl, loadWorkRules, type MonthlyRow } from "@/lib/pl/queries";
 import type { Actor } from "@/lib/authz";
 import { PROJECT_STATUS, PROJECT_STATUSES } from "@/lib/status";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects } from "@/app/log/_lib/queries";
@@ -56,7 +56,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
   const thisMonth = monthOf(today);
   const period = await getCurrentPeriod();
 
-  const [projects, weekLogs, pending, myTasks, shokuseiRows, participation, orders, dueThisMonth, companyNames, monthly, overtime] = await Promise.all([
+  const [projects, weekLogs, pending, myTasks, shokuseiRows, participation, orders, dueThisMonth, companyNames, monthly, overtime, workRules] = await Promise.all([
     getVisibleProjects(actor),
     getMyWeekLogs(subjectId, week),
     self ? getPendingForApprover(actor) : Promise.resolve([]),
@@ -72,6 +72,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
     loadCompanyNames(),
     period ? loadMyMonthly(subjectId, period) : Promise.resolve(null),
     loadMyMonthOvertime(subjectId, thisMonth),
+    loadWorkRules(),
   ]);
   const myProjects = await loadMyProjectStats(subjectId, new Set(projects.map((p) => p.id)));
 
@@ -92,7 +93,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
   const statusCounts = PROJECT_STATUSES.map((s) => ({ status: s, n: joined.filter((p) => p.status === s).length })).filter((c) => c.n > 0);
 
   // 今週のログ
-  const cap = weekCapacity(week);
+  const cap = weekCapacity(week, workRules); // 所定労働時間（勤務ルール）で数える
   const weekTotal = sumHours(weekLogs.map((l) => l.hours));
   const weekUnapproved = sumHours(weekLogs.filter((l) => l.approvedAt === null).map((l) => l.hours));
 
