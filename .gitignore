@@ -47,6 +47,7 @@ _conversation-logs/
 # マニュアル：生成物と撮影の元画像（架空の給与が写る）は入れない
 manual/leader.html
 manual/member.html
+manual/admin.html
 manual/_raw/
 
 # スクリーンショット（E2E の確認用。git に入れない）

@@ -1,0 +1,431 @@
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <a href="#top" aria-label="ページの先頭へ"><img src="https://cpc.instyle.group/_shared/static/logo.svg" alt="INSTYLE GROUP"></a>
+      <div class="sidebar-brand-label">職制ハブ マニュアル / 管理者</div>
+    </div>
+    <a class="sidebar-switch" href="./leader.html">職制長・上長向けはこちら<small>プロジェクトの作り方・承認・PL</small></a>
+
+    <details class="toc-collapse" open>
+      <summary>目次</summary>
+      <div class="toc-section">
+        <div class="toc-title">概要</div>
+        <ul class="toc-list">
+          <li><a href="#top">トップ</a></li>
+          <li><a href="#admin">管理者とは</a></li>
+          <li><a href="#view">見え方を切り替える</a></li>
+          <li><a href="#owner">オーナーの見え方</a></li>
+          <li><a href="#season">期の初めにやること</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">管理画面</div>
+        <ul class="toc-list">
+          <li><a href="#screen">管理画面の見方</a></li>
+          <li><a href="#periods">期</a></li>
+          <li><a href="#shokusei">職制と社内外注の単価</a></li>
+          <li><a href="#companies">会社と売上予算・ブランド</a></li>
+          <li><a href="#ratios">会社 × 職制の比率</a></li>
+          <li><a href="#assignments">担当表</a></li>
+          <li><a href="#members">メンバー</a></li>
+          <li><a href="#member-csv">メンバーを CSV で入れる</a></li>
+          <li><a href="#workrules">勤務ルール</a></li>
+          <li><a href="#perhead">1 人あたりの費用</a></li>
+          <li><a href="#talent">タレント</a></li>
+          <li><a href="#r360">360度評価</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">片付けと人のページ</div>
+        <ul class="toc-list">
+          <li><a href="#archive">アーカイブと削除</a></li>
+          <li><a href="#person">人のページで入れるもの</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">困ったとき</div>
+        <ul class="toc-list">
+          <li><a href="#faq">よくある質問</a></li>
+        </ul>
+      </div>
+    </details>
+  </aside>
+
+  <main class="main">
+
+    <header class="hero" id="top">
+      <span class="hero-eyebrow">職制ハブ マニュアル / 管理者向け</span>
+      <h1>マスタを整えて、<br>数字の土台をつくる</h1>
+      <p>管理者は、期・職制・会社・メンバー・報酬など、職制ハブの数字の元になるマスタを入れる人です。このページでは、管理画面のタブごとの使い方と、人のページで管理者だけが入れるもの、オーナーの見え方を説明します。プロジェクト・承認・PL の操作は<a href="./leader.html">職制長・上長向けマニュアル</a>、仕組みの考え方は<a href="./leader.html#idea">職制ハブの考え方</a>を見てください。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://app.instyle.group/ig-shokusei-hub/admin" target="_blank" rel="noopener">管理画面を開く</a>
+        <a class="btn btn-secondary" href="#season">期の初めにやることへ</a>
+      </div>
+      <p style="margin-top:20px;font-size:0.75rem;">画面の写真はテスト用のデータです。人の名前・数字は本物ではありません。</p>
+    </header>
+
+    <section id="admin">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">管理者とは</h2>
+      <p class="section-lead">管理者は役割ではなく、役割とは別に付ける印です。</p>
+      <p>役割（職制長・上長・メンバー）は実務での立場で、管理者の印はそれとは別に付きます。管理者もふだんは自分の役割で動き、マスタを直すときだけサイドバー下の <span class="ui">見え方</span> で <span class="ui">管理者</span> に切り替えます。今の管理者は佐々木の 1 人です。</p>
+      <div class="table-wrap"><table>
+        <tr><th>管理者として見ているときにできること</th><th>どこで</th></tr>
+        <tr><td>期・職制・単価・会社・予算・比率・担当表・メンバー・勤務ルール・1 人あたりの費用を変える</td><td><span class="ui">管理</span></td></tr>
+        <tr><td>タレントの指標の定義を変える・CSV で取り込む</td><td><span class="ui">管理</span> → <span class="ui">タレント</span></td></tr>
+        <tr><td>360度評価の三人組を組む・期を作る・開く・締める・反映する</td><td><span class="ui">管理</span> → <span class="ui">360度評価</span></td></tr>
+        <tr><td>入社日・生年月日・MBTI・グレード・報酬・指標を入れる</td><td>人のページ</td></tr>
+        <tr><td>だれの個人インフラ（手当・個人のツール）でも入れる</td><td>人のページ</td></tr>
+        <tr><td>全職制のプロジェクト・ログの承認・台帳・PL を扱う</td><td>各画面</td></tr>
+        <tr><td>アーカイブしたものを削除する</td><td><span class="ui">管理</span> の表・プロジェクトのページ</td></tr>
+      </table></div>
+      <div class="callout"><div class="callout-icon warn">!</div><div><strong>管理者の印は外し切れません</strong><p>管理者が 1 人もいなくなる保存は止まります（「管理者が 1 人もいなくなるため保存できません」）。印を渡すときは、先に相手に付けてから自分のを外します。</p></div></div>
+    </section>
+
+    <section id="view">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">見え方を切り替える</h2>
+      <p class="section-lead">管理者だけ、サイドバーの下で「だれとして見るか」を選べます。</p>
+      <figure class="shot narrow"><a href="img/a-viewmode.png" target="_blank"><img src="img/a-viewmode.png" alt="サイドバー下の見え方の切り替え" loading="lazy"></a><figcaption>見え方：職制長・上長・メンバー・オーナー・管理者</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>見え方</th><th>どう見えるか</th></tr>
+        <tr><td><span class="ui">管理者</span></td><td>マスタを変えられ、全職制を見られる</td></tr>
+        <tr><td><span class="ui">職制長</span> <span class="ui">上長</span> <span class="ui">メンバー</span></td><td>その役割の権限で見る。職制・兼務・部下・プロジェクトの主やメンバーは自分のまま。切り替えの下に「〇〇の見え方で表示中（職制・部下はご自身のまま）」と出る</td></tr>
+        <tr><td><span class="ui">オーナー</span></td><td>オーナーと同じ形（役割はメンバー・職制と部下なし）で見る。<a href="#owner">次の章</a></td></tr>
+      </table></div>
+      <p>ふだんは自分の役割（佐々木なら職制長）で動きます。ほかの役割の人から「こう見えている」と言われたら、その見え方に切り替えて同じ画面を確かめます。管理者でない人には切り替えは出ません。</p>
+    </section>
+
+    <section id="owner">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">オーナーの見え方</h2>
+      <p class="section-lead">オーナーは、評価面談のために全員の人のページを見る人です。見るだけで、入力はしません。</p>
+      <p>オーナーも役割とは別の印で、<span class="ui">管理</span> → <span class="ui">メンバー</span> の編集で <span class="ui">オーナー</span> にチェックを入れて付けます。</p>
+      <div class="table-wrap"><table>
+        <tr><th></th><th>オーナー</th></tr>
+        <tr><td>見られるもの</td><td>全員の人のページ：グレード・昇降格・年齢、報酬、指標、360度評価の結果、上長メモ、ダッシュボード。台帳と人ごとの円、プロジェクト（非公開も）</td></tr>
+        <tr><td>サイドバー</td><td><span class="ui">PL</span> と <span class="ui">メンバー</span> だけ。職制 DB・ホーム・ガントなどは出ない</td></tr>
+        <tr><td>トップ</td><td>トップ（/）と自分のページは、メンバー一覧へ送られる。面談はここから相手の名前を押して始める</td></tr>
+        <tr><td>人のページの畳んだところ</td><td>最初から開いて出る（面談でそのまま見られるように）</td></tr>
+        <tr><td>できないこと</td><td>入力・承認・管理画面・360度評価の運用。上長メモも書けない</td></tr>
+        <tr><td>360度評価</td><td>運用テストで管理者にだけ出している間も、オーナーには出る。答えるのは三人組に入っているときだけ</td></tr>
+      </table></div>
+      <h3>オーナーに何が見えるかを確かめる</h3>
+      <p>見え方で <span class="ui">オーナー</span> を選びます。役割はメンバー・職制と部下なしの形になり、オーナーの印だけが付きます。切り替えの下に「オーナーの見え方で表示中（職制・部下なし）」と出ます。サイドバーも <span class="ui">PL</span> と <span class="ui">メンバー</span> だけになり、トップと自分のページはメンバー一覧へ送られます。確かめ終わったら <span class="ui">管理者</span> か自分の役割に戻します。</p>
+    </section>
+
+    <section id="season">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">期の初めにやること</h2>
+      <p class="section-lead">半期ごとに、上から順に回します。</p>
+      <ol>
+        <li>報酬・手当・個人のツール・1 人あたりの費用が今の額になっているか確かめる（<a href="#person">人のページ</a>・<a href="#perhead">1 人あたりの費用</a>）</li>
+        <li><span class="ui">期</span> で新しい期を足し、<strong>今の期</strong>を付け替える（<a href="#periods">期</a>）</li>
+        <li>その期の会社の売上予算を入れる（<a href="#companies">会社と売上予算</a>）</li>
+        <li>担当表を直す（<a href="#assignments">担当表</a>）</li>
+        <li><span class="ui">今の人件費から比率を決める</span> を押す（<a href="#ratios">会社 × 職制の比率</a>）</li>
+        <li>職制長に、職制 PL の <span class="ui">目標を確定</span> を頼む</li>
+      </ol>
+      <p>比率は 1〜4 の数字から決まります。比率を決めたあとに報酬や担当表を直しても、比率は変わりません。直したら、もう一度 <span class="ui">今の人件費から比率を決める</span> を押します。</p>
+    </section>
+
+    <section id="screen">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">管理画面の見方</h2>
+      <p>サイドバーの一番下の <span class="ui">管理</span> から開きます。上にタブ、期ごとに持つタブでは右に期の切り替えが出ます。</p>
+      <figure class="shot"><a href="img/a-admin.png" target="_blank"><img src="img/a-admin.png" alt="管理画面。期のタブ" loading="lazy"></a><figcaption>タブは 期 / 職制と社内外注の単価 / 会社と売上予算 / 会社 × 職制の比率 / 担当表 / メンバー / 勤務ルール / 1 人あたりの費用 / タレント / 360度評価</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>タブ</th><th>期ごと</th><th>職制長に見えるか</th></tr>
+        <tr><td><span class="ui">期</span></td><td class="c">—</td><td class="c">閲覧のみ</td></tr>
+        <tr><td><span class="ui">職制と社内外注の単価</span></td><td class="c">◯</td><td class="c">閲覧のみ（給与の合計の列は出ない）</td></tr>
+        <tr><td><span class="ui">会社と売上予算</span></td><td class="c">◯</td><td class="c">閲覧のみ</td></tr>
+        <tr><td><span class="ui">会社 × 職制の比率</span></td><td class="c">◯</td><td class="c">閲覧のみ</td></tr>
+        <tr><td><span class="ui">担当表</span></td><td class="c">◯</td><td class="c">閲覧のみ</td></tr>
+        <tr><td><span class="ui">メンバー</span></td><td class="c">—</td><td class="c">閲覧のみ</td></tr>
+        <tr><td><span class="ui">勤務ルール</span></td><td class="c">—</td><td class="c">✕</td></tr>
+        <tr><td><span class="ui">1 人あたりの費用</span></td><td class="c">—</td><td class="c">閲覧のみ</td></tr>
+        <tr><td><span class="ui">タレント</span></td><td class="c">—</td><td class="c">✕</td></tr>
+        <tr><td><span class="ui">360度評価</span></td><td class="c">—</td><td class="c">✕</td></tr>
+      </table></div>
+      <p>行を直したら、その行の右の <span class="ui">保存</span> を押します。行ごとに保存するので、複数の行を直したら行ごとに押します。表の見出しを押すと並べ替えます。</p>
+      <p><span class="ui">全データを CSV で書き出す（zip）</span> は、表ごとの CSV を zip にまとめて落とします。期末の記録や中身の確認に使います。パスワードなどは入りません。</p>
+    </section>
+
+    <section id="periods">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">期</h2>
+      <p class="section-lead">半期を 1 行で持ちます。「今の期」はちょうど 1 つです。</p>
+      <div class="table-wrap"><table>
+        <tr><th>欄</th><th>入れること</th></tr>
+        <tr><td>コード</td><td><code>2026H2</code> の形（H1 = 4〜9 月 / H2 = 10〜3 月）</td></tr>
+        <tr><td>表示名</td><td>画面に出す名前（2026 下期 など）</td></tr>
+        <tr><td>開始日・終了日</td><td>終了日は開始日より後</td></tr>
+        <tr><td>今の期</td><td>ホームや PL が最初に開く期。付け替えるときは、古い期のチェックを外して新しい期に付ける</td></tr>
+        <tr><td>予算の出し方</td><td><span class="ui">今の人件費から（仮説）</span>。職制の予算 = 会社の売上予算 × 会社 × 職制の比率</td></tr>
+        <tr><td>法定福利費（%）</td><td>給与・家賃補助・交通費に掛ける率</td></tr>
+        <tr><td>人件費の割合（%）</td><td>今の人件費をこの割合で割った額を予算にする（50% なら人件費の 2 倍）</td></tr>
+      </table></div>
+      <h3>期を追加する</h3>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">期を追加</span> にコード・表示名・開始日・終了日を入れて <span class="ui">追加</span></h3>
+        <p>今の期の単価・比率・会社 × 職制の比率・予算の出し方を引き継いで作ります。法定福利費と人件費の割合は、表の行で確かめてから <span class="ui">保存</span> します。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>期が始まったら、新しい期の <span class="ui">今の期</span> にチェックを入れて <span class="ui">保存</span></h3>
+        <p>古い期のチェックを先に外します。2 つ付いたまま・0 のままでは保存できません。</p>
+      </div></div>
+      <p>予算の出し方は仮説の段階です（数字は仮）。ボーナスの出し方はまだ決まっておらず、検討中です。</p>
+    </section>
+
+    <section id="shokusei">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">職制と社内外注の単価</h2>
+      <p>職制（コード・名前）と、選んでいる期の社内外注の単価を持ちます。</p>
+      <ul>
+        <li><strong>コード</strong>：英小文字と数字（例 <code>pr</code>）</li>
+        <li><strong>社内外注の単価（円/時）</strong>：ほかの職制に頼むときの金額の初期値（見込み時間 × 単価）にだけ使います。人件費は単価ではなく、メンバーの実際の給与から出した時給で数えます</li>
+        <li><strong>給与の合計（期・自動）</strong>・<strong>手当・ツール（期・自動）</strong>：主な職制がこの職制のメンバーの報酬・手当・個人のツールと 1 人あたりの費用を、期の 6 か月分足した額です。人数の少ない職制だと個人の給与が分かるので、管理者にだけ出ます。兼務・代理の人は主な職制で数え、グレード I（社長）の人は数えません</li>
+        <li><strong>並び順</strong>：サイドバーの職制 DB や表の並び</li>
+      </ul>
+      <p>新しい職制は <span class="ui">職制を追加</span> で、コード・名前・単価・並び順を入れて <span class="ui">追加</span> します。</p>
+    </section>
+
+    <section id="companies">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">会社と売上予算・ブランド</h2>
+      <p>会社（クライアント）と、選んでいる期の売上予算を持ちます。</p>
+      <div class="table-wrap"><table>
+        <tr><th>欄</th><th>入れること</th></tr>
+        <tr><td>会社</td><td>会社の名前</td></tr>
+        <tr><td>業態</td><td>会社の業態</td></tr>
+        <tr><td>半期の売上予算（円）</td><td>その期の売上予算。職制の予算はここ × 比率で決まる。グループ本体など売上を持たない会社は 0</td></tr>
+      </table></div>
+      <p>売上予算は期ごとの値です。期を切り替えて、新しい期の分を入れます。</p>
+      <h3>ブランド・プロジェクト</h3>
+      <p>表の下の <span class="ui">ブランド・プロジェクト</span> で、会社の下の 1 段（ブランドや大きな取り組み）を持ちます。プロジェクトのプロパティで、会社のブランドを 1 つ選べます。<span class="ui">ブランド・プロジェクトを追加</span> で会社・名前・並び順を入れて <span class="ui">追加</span> します。</p>
+      <ul>
+        <li>プロジェクトで使われているブランドは、会社を変えられません</li>
+        <li>アーカイブした会社には、ブランドを足したり移したりできません</li>
+      </ul>
+    </section>
+
+    <section id="ratios">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">会社 × 職制の比率</h2>
+      <p class="section-lead">期の初めに 1 回押して、その期の比率を固定します。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>期を選んで <span class="ui">今の人件費から比率を決める</span> を押す</h3>
+        <p>その期の比率は全部置き換わります（確認が出ます）。予算の出し方が「今の人件費から」の期だけ押せます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>表で会社ごとの比率と、一番下の <strong>職制の予算</strong> を確かめる</h3>
+        <p>上に「〇〇 に △△ が決めた比率です。全職制の予算の合計 …」と出ます。</p>
+      </div></div>
+      <h3>どう決まるか</h3>
+      <ol>
+        <li>職制ごとの今の人件費（給与・手当・ツールに法定福利費を足した額）を、人件費の割合で割る</li>
+        <li>それを会社ごとに分ける（ログの時間の比。ログが無ければ担当表の月数の比）</li>
+        <li>会社の売上予算で割って比率にする。売上予算 0 の会社は比率が出せないので、決めたときの額を <strong>グループ本体の負担（固定額）</strong> で持つ</li>
+      </ol>
+      <p>比率は期の中で変えません。会社の売上予算が変わればその分だけ予算が動き、人を増やしても予算は増えません。新しい期は前の期の比率を引き継ぐので、期の初めに押し直します。</p>
+      <div class="callout"><div class="callout-icon info">i</div><div><strong>業態比率のタブは今は出していません</strong><p>予算を今の人件費から出しているため、業態ごとの一般比率の入力は画面から外しています。</p></div></div>
+    </section>
+
+    <section id="assignments">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">担当表</h2>
+      <p>どの職制がどの会社を、期の何か月目から何か月目まで担当するかを持ちます。<span class="ui">担当を追加</span> で職制・会社・開始・終了（1 か月目〜6 か月目）を選んで <span class="ui">追加</span>。やめるときは行の <span class="ui">外す</span> を押します。</p>
+      <p>ログがまだ無い会社では、比率を決めるときにこの月数の比で人件費を分けます。</p>
+    </section>
+
+    <section id="members">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">メンバー</h2>
+      <p class="section-lead">人の役割・職制・上長・印をここで持ちます。</p>
+      <figure class="shot"><a href="img/a-members.png" target="_blank"><img src="img/a-members.png" alt="メンバーの一覧" loading="lazy"></a><figcaption>役割の横に「管理者」「オーナー」の印が出ます</figcaption></figure>
+      <p><span class="ui">メンバーを追加</span> か、行の <span class="ui">編集</span> で開きます。</p>
+      <figure class="shot narrow"><a href="img/a-member-edit.png" target="_blank"><img src="img/a-member-edit.png" alt="メンバーの編集" loading="lazy"></a></figure>
+      <div class="table-wrap"><table>
+        <tr><th>欄</th><th>入れること</th></tr>
+        <tr><td>名前</td><td>ほかの人と重ならない名前</td></tr>
+        <tr><td>メール（任意）</td><td>会社のアカウント（@instyle.group）。Google ログインと、人のページの URL に使う。URL は @ より前（<code>sasaki-ta@instyle.group</code> → <code>/sasaki-ta</code>）。ほかの人と @ より前が同じ・画面の URL と同じ（<code>admin</code> など）は使えない。空だと人のページが無い</td></tr>
+        <tr><td>役割（実務）</td><td>職制長 / 上長 / メンバー</td></tr>
+        <tr><td>主な職制</td><td>その人の人件費を数える職制</td></tr>
+        <tr><td>上長</td><td>ログを承認する人。上長がいない人は職制長が承認する。自分は選べない</td></tr>
+        <tr><td>兼務している職制</td><td>主な職制のほかに入っている職制。その職制のプロジェクトにも入れる</td></tr>
+        <tr><td>パスワード</td><td>追加のときは初期パスワード（8 文字以上）が必要。Google でログインしているので、ふだんは使わない。再設定するとその人のログイン中のセッションは切れる</td></tr>
+        <tr><td>管理者</td><td>マスタの編集・全職制を見る印</td></tr>
+        <tr><td>オーナー</td><td>評価面談で全員の人のページを見る印（<a href="#owner">オーナーの見え方</a>）</td></tr>
+        <tr><td>アーカイブ</td><td>辞めた人。ログインできなくなり、一覧の状態が「アーカイブ」になる。ログや数字は残る</td></tr>
+      </table></div>
+    </section>
+
+    <section id="member-csv">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">メンバーを CSV で入れる</h2>
+      <p class="section-lead">入社の時期など、まとめて入れたり直したりするときに使います。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">今の台帳を CSV で書き出す（雛形）</span> を押す</h3>
+        <p>今の台帳がそのまま雛形になります。見出しの意味は画面の右に並んでいます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>直したい行だけ書き換えて、貼り付けるかファイルで選ぶ</h3>
+        <ul>
+          <li><strong>空のセルは「そこは触らない」</strong>。兼務・上長を外すときは <code>-</code></li>
+          <li>職制はコード（<code>pr</code>）か名前、兼務は <code>;</code> 区切り。上長はメールか名前</li>
+          <li>新しい人は名前・メール・役割・主な職制が必須。ログインは Google（パスワードは使わない）</li>
+          <li>入社日〜報酬・手当も同じ行で入れられる。手当を入れたら適用日も入れる</li>
+        </ul>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3><span class="ui">確かめる</span> → 行ごとの変わる項目を見て <span class="ui">取り込む</span></h3>
+        <p>行と人は、メールが同じ人 → メールが空で名前が同じ人（メールを足す）→ どちらも無ければ新しい人、の順で合わせます。1 行でも誤りがあると何も入らず、行番号つきで誤りが出ます。</p>
+      </div></div>
+    </section>
+
+    <section id="workrules">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">勤務ルール</h2>
+      <p>時給と残業の割増の元です。管理者にだけ出ます。</p>
+      <div class="table-wrap"><table>
+        <tr><th>欄</th><th>中身</th></tr>
+        <tr><td>適用開始日</td><td>この日から、次のルールの前日まで効く。同じ日は 1 つだけ</td></tr>
+        <tr><td>始業・終業・休憩（分）</td><td>1 日の所定時間 = 終業 − 始業 − 休憩</td></tr>
+        <tr><td>固定残業（時間/月）</td><td>月収に入っている固定残業の時間</td></tr>
+        <tr><td>残業の割増</td><td>ログの「うち残業」に掛ける倍率（1.25 など）</td></tr>
+        <tr><td>夏期休暇（日/年）・年末年始休暇</td><td>営業日から引く日。年末年始は <code>12-29</code>〜<code>01-03</code> の形</td></tr>
+      </table></div>
+      <ul>
+        <li>時給 = 月収 ÷（月の所定時間 ＋ 固定残業 × 割増）</li>
+        <li>月の所定時間 = その年度（4 月〜翌 3 月）の営業日 × 1 日の所定時間 ÷ 12。営業日は土日・祝日・年末年始を除き、夏期休暇の日数を引く</li>
+        <li>勤務時間が変わるときは、行を直さずに新しい適用開始日の行を <span class="ui">勤務ルールを追加</span> で足す（過去の時給が変わらないように）</li>
+        <li>最後の 1 つは消せません（時給が出せなくなるため）</li>
+      </ul>
+    </section>
+
+    <section id="perhead">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">1 人あたりの費用</h2>
+      <p>全員に掛かるツール（Google Workspace・Slack・Claude など）の月額です。人件費に入り、ログの時間に応じて職制に付きます。法定福利費・割増は掛けず、社長（グレード I）の人には足しません。</p>
+      <ul>
+        <li><span class="ui">1 人あたりの費用を追加</span> で名前・適用開始日・月額（円/人）を入れる</li>
+        <li>名前ごとに、適用開始日から次の行の前日まで効く。<strong>額を変えるときは新しい適用開始日の行を足す</strong></li>
+        <li><strong>やめるときは 0 円の行を足す</strong>（消すと過去の分も無くなる）</li>
+      </ul>
+      <p>その人のアカウントに付くツールは人のページの「個人インフラ」、チームで共有するツールは職制 PL の「職制のツール（毎月）」に入れます（<a href="./leader.html#faq">分け方</a>）。</p>
+    </section>
+
+    <section id="talent">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">タレント</h2>
+      <p class="section-lead">人のページに出す指標（遅刻・残業など）の定義と、値の取り込みです。</p>
+      <figure class="shot"><a href="img/a-talent.png" target="_blank"><img src="img/a-talent.png" alt="タレントの指標" loading="lazy"></a></figure>
+      <div class="table-wrap"><table>
+        <tr><th>欄</th><th>中身</th></tr>
+        <tr><td>キー</td><td>英小文字・数字・<code>_</code>。CSV で使う名前</td></tr>
+        <tr><td>表示名</td><td>人のページに出す名前</td></tr>
+        <tr><td>単位</td><td>％ / 回数 / 点（0〜5） / 日数 / 時間</td></tr>
+        <tr><td>区切り</td><td>月ごと / 半期ごと</td></tr>
+        <tr><td>見られる範囲</td><td>全員 / 本人と上長ライン / 上長ラインだけ（本人には見せない）</td></tr>
+        <tr><td>前期と比べる</td><td>人のページで今期と前期を並べる。外すと今期だけを出し、過去の値は畳む</td></tr>
+      </table></div>
+      <div class="callout"><div class="callout-icon warn">!</div><div><strong>キー・単位・区切りは作ったあと変えられません</strong><p>入っている値と CSV の意味が変わるためです。間違えたら、アーカイブして作り直します。</p></div></div>
+      <h3>CSV 取り込み</h3>
+      <p><span class="ui">種類</span> で <span class="ui">指標</span> か <span class="ui">基本情報（入社日・生年月日・MBTI・グレード・報酬）</span> を選び、貼り付けるかファイルで選んで <span class="ui">取り込む</span>。</p>
+      <ul>
+        <li>指標の period は、月ごとなら <code>2026-11</code>、半期ごとなら <code>2026H1</code>（4〜9 月）/ <code>2026H2</code>（10〜翌 3 月）</li>
+        <li>同じ人・指標・期間は上書き。空のセルは「そこは触らない」</li>
+        <li>グレードと適用日、月収・年収と適用日は揃えて入れる。前回ボーナスはもらっていない人は空</li>
+        <li>1 行でも誤りがあると何も入りません</li>
+      </ul>
+    </section>
+
+    <section id="r360">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">360度評価</h2>
+      <p class="section-lead">三人組を組む → 期を作る → 開く → 締める、の順で回します。</p>
+      <figure class="shot"><a href="img/a-r360.png" target="_blank"><img src="img/a-r360.png" alt="360度評価の三人組と期を作る" loading="lazy"></a></figure>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">三人組</span> で組を作る</h3>
+        <p><span class="ui">新しい組</span> で人を選んで <span class="ui">組を作る</span>。基本 3 人、端数は 2〜4 人。1 人が入れる組は 1 つです。下に「組に入っていない在籍メンバー」が出るので、0 人になるまで組みます。組は人のページにも「三人組」として出ます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3><span class="ui">期を作る</span> で名前と期間を入れて <span class="ui">下書きで作る</span></h3>
+        <p>期間は <code>2027H1</code> の形（H1 = 4〜9 月 / H2 = 10〜3 月）。結果を書く先の期です。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>期の一覧の <span class="ui">開く</span> を押す</h3>
+        <p>その時点の組で割り当てを作ります（組の全員に自己評価、同じ組の相手ごとに他者評価）。開ける期は 1 つだけで、回答中の期を締めるまでほかの期は開けません。開いたあとは 「（期の名前）の進み具合」 で、人ごとの提出の数と <span class="ui">結果</span> が見られます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h3>期限が来たら <span class="ui">締める</span></h3>
+        <p>締めると回答・提出はできなくなります。提出済みの他者評価が 1 件以上ある人の他者評価の平均（小数 1 桁）を、タレント指標「360度評価」のその期に書きます。</p>
+      </div></div>
+      <ul>
+        <li><strong>回答中に組を組み替えたとき</strong>：その期の割り当てにもすぐ効きます。中途入社の人を入れればその期から答えられ、外した人のまだ提出していない割り当ては消えます。提出済みは残ります</li>
+        <li><strong>結果を見られる人</strong>：組ではなく上長ラインで決まります（本人・上長・職制長・管理者）</li>
+        <li><strong>運用テスト中</strong>：360度評価を管理者・オーナーと試す人にだけ出している間は、締めても指標に書きません。全員に出したあとで、締めた期の <span class="ui">再計算して反映</span> を押して書きます。再計算は平均を計算し直して上書きします</li>
+      </ul>
+    </section>
+
+    <section id="archive">
+      <div class="section-eyebrow">片付けと人のページ</div>
+      <h2 class="section-title">アーカイブと削除</h2>
+      <p class="section-lead">消すのはアーカイブしたものだけ。まずアーカイブ、本当に要らないときだけ削除します。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>アーカイブする</h3>
+        <p>職制・会社・ブランド・指標は表の <span class="ui">アーカイブ</span> にチェックして <span class="ui">保存</span>。メンバーは編集の <span class="ui">アーカイブ（ログインできなくなる）</span>。プロジェクトはステータスを「アーカイブ」にします。ログや数字は残ったまま、一覧から消えます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>行の <span class="ui">削除</span> を押す（間違えて作ったものなど）</h3>
+        <p>確認が出て、元に戻せません。プロジェクトはページの上に <span class="ui">削除</span> が出ます。</p>
+      </div></div>
+      <div class="table-wrap"><table>
+        <tr><th>消すもの</th><th>一緒に消えるもの</th></tr>
+        <tr><td>職制</td><td>社内外注の単価・業態比率・会社 × 職制の比率</td></tr>
+        <tr><td>メンバー</td><td>報酬・グレード・手当・指標の値・上長メモなど、その人の記録（自分の行には削除が出ない）</td></tr>
+        <tr><td>タレントの指標</td><td>その指標の値</td></tr>
+        <tr><td>会社・ブランド</td><td>その行だけが持つ設定</td></tr>
+      </table></div>
+      <p>ログ・社外支出・プロジェクト・担当表などで使われているものは消せず、何で使われているかが出て止まります。そのときはアーカイブのままにします。削除は職制長もできます（職制長はプロジェクトは自分の職制のものだけ）。</p>
+    </section>
+
+    <section id="person">
+      <div class="section-eyebrow">片付けと人のページ</div>
+      <h2 class="section-title">人のページで入れるもの</h2>
+      <p>左の <span class="ui">メンバー</span> から名前を押して開きます。報酬・評価・お金の数字は畳んであるので、見出しを押すか <span class="ui">すべて表示</span> で開きます。入力は、管理者として見ているときだけ出ます。</p>
+      <div class="table-wrap"><table>
+        <tr><th>どこ</th><th>入れるもの</th><th>ボタン</th></tr>
+        <tr><td>プロフィール</td><td>入社日・生年月日・MBTI</td><td><span class="ui">プロフィールを保存</span></td></tr>
+        <tr><td>グレード</td><td>グレード・適用日・メモ</td><td><span class="ui">グレードを記録</span></td></tr>
+        <tr><td>報酬（月収・年収・ボーナス）</td><td>月収・年収・前回ボーナス・適用日・メモ。月収は時給と人件費の元</td><td><span class="ui">報酬を記録</span></td></tr>
+        <tr><td>指標</td><td>指標・期間・値・メモ</td><td><span class="ui">値を保存</span></td></tr>
+        <tr><td>個人インフラ</td><td>手当（確定拠出・家賃補助・交通費）と、その人のアカウントに付くツール（ChatGPT など）</td><td><span class="ui">手当を記録</span> <span class="ui">ツールを記録</span></td></tr>
+      </table></div>
+      <ul>
+        <li>グレード・報酬・手当は<strong>適用日つきの履歴</strong>です。変わったら直さずに新しい行を足します。間違えた行は <span class="ui">この行を直す</span> か <span class="ui">消す</span></li>
+        <li>個人のツールをやめるときは <span class="ui">やめる</span>（今日でやめる行を足す）</li>
+        <li>個人インフラは本人も入れられます。上長・職制長はほかの人の分を入れられません</li>
+        <li>まとめて入れるときは <a href="#member-csv">メンバーの CSV</a> か <a href="#talent">タレントの CSV</a> を使います</li>
+      </ul>
+      <div class="callout"><div class="callout-icon warn">!</div><div><strong>報酬が無いと人件費が 0 円になります</strong><p>報酬が無い人のログは時間だけ数え、円には入りません（PL に「時給なし」と出ます）。入社した人は、早めに報酬を入れます。</p></div></div>
+    </section>
+
+    <section id="faq">
+      <div class="section-eyebrow">困ったとき</div>
+      <h2 class="section-title">よくある質問</h2>
+      <details class="faq"><summary>管理画面で直せない（入力欄が灰色）</summary><p>見え方が管理者になっていません。サイドバー下の <span class="ui">見え方</span> で <span class="ui">管理者</span> を選びます。職制長の見え方では閲覧のみで、勤務ルール・タレント・360度評価のタブは出ません。</p></details>
+      <details class="faq"><summary>人のページが開けない</summary><p>メールが空か、形が合っていません。管理 → メンバー でメールを入れると、@ より前が URL になります。</p></details>
+      <details class="faq"><summary>承認待ちに部下のログが出ないと言われた</summary><p>その人の上長が付いていません。管理 → メンバー で上長を選んで保存します。上長がいない人は、その職制の職制長が承認します。</p></details>
+      <details class="faq"><summary>職制の予算が思ったより少ない・多い</summary><p>報酬・手当・担当表を直したあとに、会社 × 職制の比率を決め直していない可能性があります。期を選んで <span class="ui">今の人件費から比率を決める</span> を押し直します。売上予算の入れ忘れ（0 のまま）も確かめます。</p></details>
+      <details class="faq"><summary>辞めた人を消したい</summary><p>アーカイブにします。ログや数字は残り、ログインできなくなります。ログで使われている人は削除できません。</p></details>
+      <details class="faq"><summary>オーナーに何が見えているか知りたい</summary><p>見え方で <span class="ui">オーナー</span> を選び、人のページを開きます。オーナーと同じ形で見られます（<a href="#owner">オーナーの見え方</a>）。</p></details>
+    </section>
+
+    <footer>
+      INSTYLE GROUP / 職制ハブ マニュアル（管理者向け）<br>
+      アプリ：<a href="https://app.instyle.group/ig-shokusei-hub/">app.instyle.group/ig-shokusei-hub</a>　／　職制長・上長向け：<a href="./leader.html">leader.html</a>　／　メンバー向け：<a href="./member.html">member.html</a>
+    </footer>
+  </main>
+</div>

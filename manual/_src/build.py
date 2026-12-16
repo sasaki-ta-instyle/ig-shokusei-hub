@@ -1,4 +1,4 @@
-"""職制ハブ マニュアルの組み立て。_src/*.body.html と style.css から leader.html / member.html を作る。
+"""職制ハブ マニュアルの組み立て。_src/*.body.html と style.css から leader.html / member.html / admin.html を作る。
 
 使い方: python3 _src/build.py   （ig-shokusei-hub-manual/ で実行）
 公開先: cpc.instyle.group/html/ig-shokusei-hub-manual/
@@ -19,6 +19,10 @@ PAGES = {
     "member": {
         "title": "職制ハブ 使い方（メンバー向け） | INSTYLE GROUP",
         "description": "職制ハブのメンバー向けマニュアル。ログイン、毎週のログの書き方、タスクの進め方、ホームと台帳の見方。",
+    },
+    "admin": {
+        "title": "職制ハブ 使い方（管理者向け） | INSTYLE GROUP",
+        "description": "職制ハブの管理者向けマニュアル。見え方の切り替えとオーナーの見え方、管理画面のタブごとの使い方、アーカイブと削除、人のページで入れるもの。",
     },
 }
 
@@ -85,7 +89,7 @@ def build(name: str) -> None:
     meta = PAGES[name]
     css = (SRC / "style.css").read_text(encoding="utf-8")
     body = (SRC / f"{name}.body.html").read_text(encoding="utf-8")
-    # 2 枚で共通の章（考え方など）は _src/<file> に 1 つだけ置き、ここで差し込む
+    # 複数枚で共通の章（考え方など）は _src/<file> に 1 つだけ置き、ここで差し込む
     body = re.sub(r"<!--INCLUDE ([a-z0-9-]+\.html)-->", lambda m: (SRC / m.group(1)).read_text(encoding="utf-8"), body)
     body = add_image_sizes(body)
     url = f"{BASE_URL}{name}.html"

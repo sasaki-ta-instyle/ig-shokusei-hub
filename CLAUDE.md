@@ -30,13 +30,13 @@
 
 ## 使い方マニュアル（`manual/`）— アプリと一緒に直す
 
-公開先: `https://cpc.instyle.group/html/ig-shokusei-hub-manual/leader.html`（職制長・上長）/ `member.html`（メンバー）。
+公開先: `https://cpc.instyle.group/html/ig-shokusei-hub-manual/leader.html`（職制長・上長）/ `member.html`（メンバー）/ `admin.html`（管理者）。
 
 - **画面・操作・権限・計算を変えたら、同じ変更でマニュアルも直す**。「本番にあげて」でアプリを反映したら、続けて `bash manual/publish.sh` でマニュアルも上げる（組み立て → OGP チェック → cpc へ rsync → 200 確認）
-- 文章は `manual/_src/leader.body.html` / `member.body.html`。2 枚で共通の章（考え方）は `manual/_src/philosophy.html` に 1 つだけ置き、`<!--INCLUDE philosophy.html-->` で差し込む。見た目は `manual/_src/style.css`、組み立ては `manual/_src/build.py`
+- 文章は `manual/_src/leader.body.html` / `member.body.html` / `admin.body.html`。オーナー（`members.is_owner`）の見え方は管理者向けにだけ書き、leader / member には載せない。leader と member で共通の章（考え方）は `manual/_src/philosophy.html` に 1 つだけ置き、`<!--INCLUDE philosophy.html-->` で差し込む。見た目は `manual/_src/style.css`、組み立ては `manual/_src/build.py`
 - 写真は `manual/img/`。撮るときはローカルの見本 DB（`ig_shokusei_hub_manual`、架空のメンバー・給与）で、報酬が写る部分は切り落とす。撮影の元画像は `manual/_raw/`（git に入れない・サーバに上げない）
 - 権限の書き方は画面の見え方ではなく `lib/authz.ts` に合わせる。決まっていないこと（ボーナスの出し方など）は「検討中」と書く
-- 生成物の `manual/leader.html` `manual/member.html` は git に入れない（publish.sh が毎回作る）
+- 生成物の `manual/leader.html` `manual/member.html` `manual/admin.html` は git に入れない（publish.sh が毎回作る）
 
 ## 環境変数
 
