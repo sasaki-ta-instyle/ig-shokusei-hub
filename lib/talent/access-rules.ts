@@ -5,7 +5,7 @@
  */
 import { can, type Actor, type MemberRef } from "@/lib/authz";
 import type { AuthMode } from "@/lib/auth-mode";
-import { r360OpenTo, type R360Audience } from "@/lib/r360/audience";
+import { r360OpenTo, type R360Scope } from "@/lib/r360/audience";
 
 export type TalentAccess = {
   /** 名前・職制・入社日（現グレードは talent.viewGrade で別に判定）。 */
@@ -52,16 +52,16 @@ export function computeEditLeadNote(actor: Actor | null, about: MemberRef, autho
 }
 
 // ─── 360度評価（lib/authz の r360.*）。タレントの詳細と同じく、open では本人確認が無いので全部閉じる ───
-// さらに出す範囲（lib/r360/audience.ts）を重ねる。audience=admin（運用テスト中）は管理者以外に一切出さない
+// さらに出す範囲（lib/r360/audience.ts）を重ねる。audience=admin（運用テスト中）は管理者と R360_TESTERS の人以外に一切出さない
 
 /** その人の 360 の結果（人のページの「360評価」・結果ページ）を見られるか。talent.viewDetail と同じ範囲。 */
-export function computeR360View(actor: Actor | null, ref: MemberRef, mode: AuthMode, audience: R360Audience): boolean {
-  return mode !== "open" && r360OpenTo(actor, audience) && can(actor, "r360.viewResult", ref);
+export function computeR360View(actor: Actor | null, ref: MemberRef, mode: AuthMode, scope: R360Scope): boolean {
+  return mode !== "open" && r360OpenTo(actor, scope) && can(actor, "r360.viewResult", ref);
 }
 
 /** その割り当てに答えられるか（評価者本人だけ）。 */
-export function computeR360Answer(actor: Actor | null, raterId: number, mode: AuthMode, audience: R360Audience): boolean {
-  return mode !== "open" && r360OpenTo(actor, audience) && can(actor, "r360.answer", { raterId });
+export function computeR360Answer(actor: Actor | null, raterId: number, mode: AuthMode, scope: R360Scope): boolean {
+  return mode !== "open" && r360OpenTo(actor, scope) && can(actor, "r360.answer", { raterId });
 }
 
 /** 期の運用（作る・開く・締める・反映）。 */

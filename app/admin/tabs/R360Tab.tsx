@@ -1,7 +1,7 @@
 /**
  * 管理 → 360評価：期を作る・開く・締める・再計算して反映と、人ごとの進み具合。
  * タブは lib/talent/access の canAdminR360（lib/authz の r360.admin）の人にだけ出す（app/admin/page.tsx）。保存は ../r360-actions.ts。
- * 締めると、提出済みの他者評価が 1 件以上ある人の他者評価の平均（小数 1 桁）がタレント指標 review_360（期の period_key）に入る（R360_AUDIENCE=admin の運用テスト中は入れない）。
+ * 締めると、提出済みの他者評価が 1 件以上ある人の他者評価の平均（小数 1 桁）がタレント指標 review_360（期の period_key）に入る（R360_AUDIENCE=admin の運用テスト中は、R360_TESTERS で人を足していても入れない）。
  */
 import Link from "next/link";
 import { CheckCircle } from "@phosphor-icons/react/dist/ssr";

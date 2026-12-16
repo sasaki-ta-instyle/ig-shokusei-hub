@@ -6,7 +6,7 @@ import "server-only";
 import { forbidden } from "next/navigation";
 import type { Actor, MemberRef } from "@/lib/authz";
 import { getAuthMode } from "@/lib/auth-mode";
-import { parseR360Audience, r360OpenTo } from "@/lib/r360/audience";
+import { parseR360Scope, r360OpenTo } from "@/lib/r360/audience";
 import {
   computeEditLeadNote,
   computeInfraEdit,
@@ -36,19 +36,19 @@ export function canEditLeadNote(actor: Actor | null, about: MemberRef, authorId:
   return computeEditLeadNote(actor, about, authorId, getAuthMode());
 }
 
-const r360Audience = () => parseR360Audience(process.env.R360_AUDIENCE);
+const r360Scope = () => parseR360Scope({ R360_AUDIENCE: process.env.R360_AUDIENCE, R360_TESTERS: process.env.R360_TESTERS });
 
-/** サイドバーに「360評価」を出すか（R360_AUDIENCE=admin の間は管理者だけ）。 */
+/** サイドバーに「360評価」を出すか（R360_AUDIENCE=admin の間は管理者と R360_TESTERS の人だけ）。 */
 export function showR360Nav(actor: Actor | null): boolean {
-  return r360OpenTo(actor, r360Audience());
+  return r360OpenTo(actor, r360Scope());
 }
 
 export function canViewR360(actor: Actor | null, ref: MemberRef): boolean {
-  return computeR360View(actor, ref, getAuthMode(), r360Audience());
+  return computeR360View(actor, ref, getAuthMode(), r360Scope());
 }
 
 export function canAnswerR360(actor: Actor | null, raterId: number): boolean {
-  return computeR360Answer(actor, raterId, getAuthMode(), r360Audience());
+  return computeR360Answer(actor, raterId, getAuthMode(), r360Scope());
 }
 
 export function canAdminR360(actor: Actor | null): boolean {
@@ -57,10 +57,10 @@ export function canAdminR360(actor: Actor | null): boolean {
 
 /**
  * 締めたときにタレント指標 review_360 へ書くか。R360_AUDIENCE=all のときだけ。
- * review_360 は本人・上長ラインにも見えるので、管理者だけに出している間（admin）は書かない。
+ * review_360 は本人・上長ラインにも見えるので、運用テスト中（admin。テストの人を足していても）は書かない。
  */
 export function r360WritesMetric(): boolean {
-  return r360Audience() === "all";
+  return r360Scope().audience === "all";
 }
 
 /** false なら 403。 */

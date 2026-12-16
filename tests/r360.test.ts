@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
-import { parseR360Audience, r360OpenTo } from "@/lib/r360/audience";
+import { parseR360Audience, parseR360Scope, parseR360Testers, r360OpenTo, type R360Scope } from "@/lib/r360/audience";
 import { computeR360Admin, computeR360Answer, computeR360View, computeTalentAccess } from "@/lib/talent/access-rules";
 import { peersOf, planAssignments, R360_PERIOD_KEY } from "@/lib/r360/plan";
 import { MAX_SCORE, QUESTIONS, QUESTION_COUNT, SECTIONS, sectionOf } from "@/lib/r360/questions";
@@ -168,6 +168,9 @@ const lead5 = actor(5, "lead", { subordinateIds: new Set([6]) });
 const m3 = actor(3, "member");
 const m4 = actor(4, "member");
 const admin = actor(9, "admin");
+const ALL: R360Scope = { audience: "all", testers: new Set() };
+const ADMIN_ONLY: R360Scope = { audience: "admin", testers: new Set() };
+
 
 describe("r360: authz", () => {
   it("r360.viewResult は talent.viewDetail と同じ判定（本人・管理者・直属の上長・職制長は部下だけ）", () => {
@@ -219,27 +222,27 @@ describe("r360: authz", () => {
 
 describe("r360: AUTH_MODE", () => {
   it("defaults to closed in open mode：結果・回答・運用のすべてを閉じる（本人・管理者でも）", () => {
-    expect(computeR360View(m3, R3, "open", "all")).toBe(false);
-    expect(computeR360View(admin, R3, "open", "all")).toBe(false);
-    expect(computeR360Answer(m3, 3, "open", "all")).toBe(false);
+    expect(computeR360View(m3, R3, "open", ALL)).toBe(false);
+    expect(computeR360View(admin, R3, "open", ALL)).toBe(false);
+    expect(computeR360Answer(m3, 3, "open", ALL)).toBe(false);
     expect(computeR360Admin(admin, "open")).toBe(false);
   });
   it("password / google では authz どおり。結果は talentAccess の detail と一致する", () => {
     for (const mode of ["password", "google"] as const) {
-      expect(computeR360View(m3, R3, mode, "all")).toBe(true);
-      expect(computeR360View(m4, R3, mode, "all")).toBe(false);
-      expect(computeR360Answer(m3, 3, mode, "all")).toBe(true);
-      expect(computeR360Answer(admin, 3, mode, "all")).toBe(false);
+      expect(computeR360View(m3, R3, mode, ALL)).toBe(true);
+      expect(computeR360View(m4, R3, mode, ALL)).toBe(false);
+      expect(computeR360Answer(m3, 3, mode, ALL)).toBe(true);
+      expect(computeR360Answer(admin, 3, mode, ALL)).toBe(false);
       expect(computeR360Admin(admin, mode)).toBe(true);
       expect(computeR360Admin(chief, mode)).toBe(false);
       for (const [a, r] of [[m3, R3], [m4, R3], [lead, R3], [chief, R6], [leadOfLead, R6], [admin, R7]] as const) {
-        expect(computeR360View(a, r, mode, "all")).toBe(computeTalentAccess(a, r, mode).detail);
+        expect(computeR360View(a, r, mode, ALL)).toBe(computeTalentAccess(a, r, mode).detail);
       }
     }
   });
 });
 
-describe("r360: 出す範囲（R360_AUDIENCE）", () => {
+describe("r360: 出す範囲（R360_AUDIENCE / R360_TESTERS）", () => {
   it("無い・知らない値は admin（勝手に全員へ開かない）", () => {
     expect(parseR360Audience(undefined)).toBe("admin");
     expect(parseR360Audience("")).toBe("admin");
@@ -247,9 +250,28 @@ describe("r360: 出す範囲（R360_AUDIENCE）", () => {
     expect(parseR360Audience("all")).toBe("all");
   });
   it("admin の間は管理者以外に出さない（本人の結果・自分の回答でも）", () => {
-    expect(r360OpenTo(null, "all")).toBe(false);
-    expect(r360OpenTo({ isAdmin: false }, "admin")).toBe(false);
-    expect(r360OpenTo({ isAdmin: true }, "admin")).toBe(true);
-    expect(r360OpenTo({ isAdmin: false }, "all")).toBe(true);
+    expect(r360OpenTo(null, ALL)).toBe(false);
+    expect(r360OpenTo({ id: 5, isAdmin: false }, ADMIN_ONLY)).toBe(false);
+    expect(r360OpenTo({ id: 5, isAdmin: true }, ADMIN_ONLY)).toBe(true);
+    expect(r360OpenTo({ id: 5, isAdmin: false }, ALL)).toBe(true);
+  });
+  it("R360_TESTERS の人は admin の間も出す。書いていない人には出さない", () => {
+    const scope = parseR360Scope({ R360_TESTERS: "23, 25,27,38" });
+    expect(scope.audience).toBe("admin");
+    expect(r360OpenTo({ id: 25, isAdmin: false }, scope)).toBe(true);
+    expect(r360OpenTo({ id: 20, isAdmin: false }, scope)).toBe(false);
+    expect(r360OpenTo(null, scope)).toBe(false);
+  });
+  it("R360_TESTERS の数字でないものは読まない（誰も足さない側）", () => {
+    expect([...parseR360Testers(undefined)]).toEqual([]);
+    expect([...parseR360Testers("")]).toEqual([]);
+    expect([...parseR360Testers("all,*,0,-3,2.5,abc, 7 ,constructor")]).toEqual([7]);
+  });
+  it("テストの人でも、範囲の外の人の結果を見る線は authz のまま（部下でない人は見られない）", () => {
+    const scope = parseR360Scope({ R360_TESTERS: "3" });
+    expect(computeR360View(m3, R3, "google", scope)).toBe(true);
+    expect(computeR360View(m4, R3, "google", scope)).toBe(false);
+    expect(computeR360Answer(m3, 3, "google", scope)).toBe(true);
+    expect(computeR360Answer(m4, 4, "google", scope)).toBe(false);
   });
 });

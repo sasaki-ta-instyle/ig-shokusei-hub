@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "360評価の回答 | 職制ハブ" }
 
 export default async function R360AnswerPage({ params }: { params: Promise<{ assignmentId: string }> }) {
   const actor = await requireActorPage();
-  // R360_AUDIENCE=admin（運用テスト中）は管理者以外にページごと出さない（lib/r360/audience.ts）
+  // R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人以外にページごと出さない（lib/r360/audience.ts）
   if (!showR360Nav(actor)) notFound();
   if (!canAnswerR360(actor, actor.id)) {
     return (

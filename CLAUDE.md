@@ -48,7 +48,8 @@
 | `GOOGLE_ALLOWED_DOMAIN` | ログインを許す Workspace のドメイン。`instyle.group` | google 時 |
 | `APP_ORIGIN` | 公開 URL のオリジン（`https://app.instyle.group`）。Google のリダイレクト URI と iCal の URL に使う | google 時 |
 | `TOKEN_ENC_KEY` | Google の refresh token を暗号化する鍵（32 バイトを base64）。変えると接続済みの人はつなぎ直しになる | google 時 |
-| `R360_AUDIENCE` | 360度評価を出す範囲。`admin` = 管理者（`is_admin`）だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**（勝手に全員へ開かない）。判定は `lib/r360/audience.ts` | 任意 |
+| `R360_AUDIENCE` | 360度評価を出す範囲。`admin` = 管理者（`is_admin`）と `R360_TESTERS` の人だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**（勝手に全員へ開かない）。判定は `lib/r360/audience.ts` | 任意 |
+| `R360_TESTERS` | `R360_AUDIENCE=admin` の間に 360 を出すメンバーの id（`members.id`）のカンマ区切り（例 `23,25,27,38`）。数字でないものは読まない | 任意 |
 | `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
 
 ### AUTH_MODE

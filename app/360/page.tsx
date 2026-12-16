@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "360評価 | 職制ハブ" };
 
 export default async function R360Page() {
   const actor = await requireActorPage();
-  // R360_AUDIENCE=admin（運用テスト中）は管理者以外にページごと出さない（lib/r360/audience.ts）
+  // R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人以外にページごと出さない（lib/r360/audience.ts）
   if (!showR360Nav(actor)) notFound();
   const header = (
     <PageHeader
