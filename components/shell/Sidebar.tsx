@@ -46,7 +46,10 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
   const canSeePl =
     actor.role === "admin" || shokuseiRows.some((s) => can(actor, "pl.view", { shokuseiId: s.id }));
 
-  const main: NavItem[] = [
+  const plItem: NavItem = { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" };
+  const peopleItem: NavItem = { href: "/people", label: "メンバー", icon: "people" };
+  // オーナー（評価面談で全員のページを見る人）は PL とメンバーだけ。トップはメンバー一覧（app/page.tsx）
+  const main: NavItem[] = actor.isOwner ? [plItem, peopleItem] : [
     // ホーム = 自分のページ（/<handle>）。ページが無い人は / がその場で同じ中身を出す
     { href: ownHandle ? `/${ownHandle}` : "/", label: "ホーム", icon: "home" },
     { href: "/gantt", label: "ガント", icon: "gantt" },
@@ -54,8 +57,8 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     { href: "/log", label: "ログ", icon: "log" },
     { href: "/ledger", label: "台帳", icon: "ledger" },
     // PL：自職制の明細が見られる人は /pl、それ以外は全職制の要約（全員が見られる）
-    { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" } as const,
-    { href: "/people", label: "メンバー", icon: "people" },
+    plItem,
+    peopleItem,
     // 360度評価：R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人だけ。答えられるのは評価者本人だけ。AUTH_MODE=open では画面側で閉じる
     ...(showR360Nav(actor) ? [{ href: "/360", label: "360度評価", icon: "r360" } as const] : []),
   ];
@@ -70,7 +73,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
       <div className="app-sidebar-scroll">
         <div className="flex flex-col gap-6">
           <SidebarNav sections={[{ items: main }]} />
-          <SidebarShokusei items={dbRows} canEdit={can(actor, "master.edit", null)} />
+          {actor.isOwner ? null : <SidebarShokusei items={dbRows} canEdit={can(actor, "master.edit", null)} />}
           <SidebarNav sections={[{ items: admin }]} />
         </div>
       </div>

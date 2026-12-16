@@ -112,7 +112,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `app/admin/` `app/login/` `app/api/auth/` `app/api/health/` | 管理画面・ログイン |
 | `lib/table-sort.ts` `app/admin/_lib/sorting.ts` `components/ui/SortTh.tsx` `lib/user-sort.ts` | 表の並び替え。職制 DB の表・受けたオーダーは人ごとに覚え（`<表>@<メンバー id>`、他の人には影響しない）、同じ並びをボード・ガントにも使う。管理画面の表は見出しを押すと並べ替え、表ごとに `table_sorts` に覚える（全員で共有）。職制・会社・メンバーはその並びで `sort_order` を振り直すので、サイドバー・選択肢など表面の並びもそろう。期・業態比率・担当表は管理画面の表だけ |
 | `lib/archive-delete.ts` `lib/archive-delete-rules.ts` `app/admin/delete-actions.ts` | アーカイブしたもの（職制・会社・ブランド・メンバー・指標・プロジェクト）の削除。権限は `archive.delete` / `project.delete`（職制長と管理者）。消せるかは DB の外部キーで判定し、使われていれば理由を出して止める |
-| `members.is_owner`（`lib/authz.ts` の isOwner） | オーナー（西村さん）。評価面談のために全員の人のページを見る：報酬・指標・360度評価・上長メモ・台帳・プロジェクト。人のページの畳んだところは最初から開く（`Reveal` の defaultOpen）。見るだけ（書く・承認・マスタ・360の運用には広げない）。印は 管理 → メンバー。管理者はサイドバー下の「見え方」でオーナーを選ぶと同じ見え方を確かめられる（`lib/view-mode.ts` の "owner"） |
+| `members.is_owner`（`lib/authz.ts` の isOwner） | オーナー（西村さん）。評価面談のために全員の人のページを見る：報酬・指標・360度評価・上長メモ・台帳・プロジェクト。人のページの畳んだところは最初から開く（`Reveal` の defaultOpen）。サイドバーは PL とメンバーだけで、トップはメンバー一覧（`app/page.tsx`）。見るだけ（書く・承認・マスタ・360の運用には広げない）。印は 管理 → メンバー。管理者はサイドバー下の「見え方」でオーナーを選ぶと同じ見え方を確かめられる（`lib/view-mode.ts` の "owner"） |
 | `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・アーカイブができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
 
 **360度評価（三人組）** — 仕様は `docs/spec.md` §7
