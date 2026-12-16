@@ -10,6 +10,7 @@ import { GRADES, gradeMonthlySalary, isPayUndisclosed } from "@/lib/talent/grade
 import { GRANULARITY_LABEL, UNIT_LABEL, formatMetricValue, periodLabel } from "@/lib/talent/metrics";
 import { bonusPeriodKey } from "@/lib/talent/history";
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
+import { DATE_INPUT_MAX } from "@/lib/dates";
 import {
   addAllowance,
   addCompensation,
@@ -115,7 +116,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         id="comp-effectiveOn"
         label="適用日"
         name="effectiveOn"
-        type="date"
+        type="date" max={DATE_INPUT_MAX}
         value={effectiveOn}
         onChange={(e) => {
           setEffectiveOn(e.target.value);

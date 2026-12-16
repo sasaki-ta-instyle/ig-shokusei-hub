@@ -9,6 +9,7 @@ import { Badge, IconPicker, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 import { SaverMessage, useSaver } from "./useSaver";
+import { DATE_INPUT_MAX } from "@/lib/dates";
 
 export type ProjectPropsData = {
   id: number;
@@ -148,7 +149,7 @@ export function ProjectProps({
       <input
         key={`${key}:${p[key] ?? ""}`}
         aria-label={label}
-        type="date"
+        type="date" max={DATE_INPUT_MAX}
         className="input"
         defaultValue={p[key] ?? ""}
         onChange={(e) => void save({ [key]: e.target.value || null })}

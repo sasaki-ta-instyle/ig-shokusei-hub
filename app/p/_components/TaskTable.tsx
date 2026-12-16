@@ -20,6 +20,7 @@ import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed }
 import type { Judgement, TaskStatus } from "@/db/schema";
 import type { ItemIconKey } from "@/lib/item-icons";
 import { SaverMessage, useSaver } from "./useSaver";
+import { DATE_INPUT_MAX } from "@/lib/dates";
 
 export type TaskActual = {
   approvedHours: number;
@@ -466,7 +467,7 @@ function DateCell({
     <input
       key={`${label}:${value ?? ""}`}
       aria-label={label}
-      type="date"
+      type="date" max={DATE_INPUT_MAX}
       className="input w-36"
       defaultValue={value ?? ""}
       onChange={(e) => void onSave(e.target.value || null)}

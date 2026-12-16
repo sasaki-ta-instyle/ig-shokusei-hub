@@ -21,7 +21,7 @@ import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, 
 import { diff, laborBreakdown, monthOf, NO_COMPANY, periodMonths, perHeadItemsOn, pl, shokuseiToolMonthly } from "@/lib/pl";
 import { getOrderLines, getShokuseiMonthly, getShokuseiPl, loadShokuseiTools } from "@/lib/pl/queries";
 import { loadProject, refOf } from "@/app/p/_lib/data";
-import { todayIso } from "@/lib/dates";
+import { todayIso, DATE_INPUT_MAX } from "@/lib/dates";
 import { MonthlyPl, parseMonthlyItem } from "./_components/MonthlyPl";
 import { requireActorPage } from "@/lib/session";
 import { WalletBar } from "@/components/stage3/WalletBar";
@@ -711,7 +711,7 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
               <input name="monthlyAmount" type="number" min={0} step={1} required className="input num w-36 text-right" />
             </Labeled>
             <Labeled label="適用日">
-              <input name="effectiveOn" type="date" required defaultValue={today} className="input w-40" />
+              <input name="effectiveOn" type="date" max={DATE_INPUT_MAX} required defaultValue={today} className="input w-40" />
             </Labeled>
           </ActionForm>
           <p className="mt-2 text-xs text-muted">名前ごとに、適用日から次の行の前日まで効きます。額を変えるときは新しい適用日で足し、やめるときは「やめる」（今日で 0 円の行を足す）。</p>

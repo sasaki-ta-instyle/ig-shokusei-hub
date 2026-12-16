@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import { DATE_INPUT_MAX } from "@/lib/dates";
 
 type FieldProps = { label?: ReactNode; error?: string | null; hint?: ReactNode };
 
@@ -20,9 +21,10 @@ export function Field({ label, error, hint, htmlFor, children }: FieldProps & { 
 
 export type InputProps = InputHTMLAttributes<HTMLInputElement> & FieldProps;
 
-/** テキスト・数値・日付などの入力欄。label を渡すと Field で包む。 */
+/** テキスト・数値・日付などの入力欄。label を渡すと Field で包む。日付は年が 6 桁にならないよう max を既定で付ける（DATE_INPUT_MAX）。 */
 export function Input({ label, error, hint, className, id, name, ...rest }: InputProps) {
-  const input = <input id={id ?? (label ? name : undefined)} name={name} className={["input", className ?? ""].join(" ")} {...rest} />;
+  const max = rest.max ?? (rest.type === "date" ? DATE_INPUT_MAX : undefined);
+  const input = <input id={id ?? (label ? name : undefined)} name={name} className={["input", className ?? ""].join(" ")} {...rest} max={max} />;
   if (!label && !error && !hint) return input;
   return (
     <Field label={label} error={error} hint={hint} htmlFor={id ?? name}>

@@ -3,6 +3,12 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+/**
+ * 日付の入力欄（<input type="date">）の上限。max が無いとブラウザは年を 6 桁まで受け付け、続けて打つと「202612」のような年になる。
+ * 4 桁の年に収めると、年を打ち終えた時点で月へ進む。共通の Input（components/ui/Input.tsx）は type="date" に自動で付ける。
+ */
+export const DATE_INPUT_MAX = "9999-12-31";
+
 export function isIsoDate(v: unknown): v is string {
   if (typeof v !== "string") return false;
   const m = ISO_DATE.exec(v);

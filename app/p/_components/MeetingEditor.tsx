@@ -11,6 +11,7 @@ import type { ItemIconKey } from "@/lib/item-icons";
 import { BlockEditor, type EditorApi } from "./BlockEditor";
 import { send } from "./send";
 import { SaverMessage, useSaver } from "./useSaver";
+import { DATE_INPUT_MAX } from "@/lib/dates";
 
 type Opt = { id: number; name: string };
 
@@ -213,7 +214,7 @@ export function MeetingEditor({
                   </select>
                   <input
                     className="input w-36"
-                    type="date"
+                    type="date" max={DATE_INPUT_MAX}
                     aria-label="締め切り"
                     value={c.due}
                     onChange={(e) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, due: e.target.value } : x)))}
