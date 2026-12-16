@@ -18,6 +18,7 @@ import { latestResultFor } from "@/lib/r360/data";
 import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
 import { Reveal } from "./Reveal";
+import { RevealAll } from "./RevealAll";
 import { PersonalInfra } from "./PersonalInfra";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
@@ -106,7 +107,12 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       <PageHeader
         eyebrow={self ? "HOME" : "MEMBER"}
         title={self ? `${basic.name}のホーム` : basic.name}
-        actions={self && access.detail ? <Badge tone="muted">報酬は本人・管理者・職制長だけ、指標は本人と上長ラインだけに見えています</Badge> : null}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            {self && access.detail ? <Badge tone="muted">報酬は本人・管理者・職制長だけ、指標は本人と上長ラインだけに見えています</Badge> : null}
+            <RevealAll />
+          </div>
+        }
       />
 
       {/* プロフィール：職制・入社日・MBTI は出したまま、グレード・前回の昇降格・年齢は畳む（見られる人だけ） */}
