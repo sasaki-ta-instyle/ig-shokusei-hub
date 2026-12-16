@@ -1,6 +1,6 @@
 "use server";
 /**
- * 管理者の見え方（管理者・職制長・上長・メンバー）を切り替える（cookie igsh_view。lib/view-mode.ts）。管理者でない人は拒否。
+ * 管理者の見え方（管理者・オーナー・職制長・上長・メンバー）を切り替える（cookie igsh_view。lib/view-mode.ts）。管理者でない人は拒否。
  */
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";

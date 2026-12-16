@@ -10,7 +10,7 @@
  */
 import { forbidden } from "next/navigation";
 import type { MemberRole } from "@/db/schema";
-import type { EffectiveRole } from "@/lib/view-mode";
+import type { EffectiveRole, ViewMode } from "@/lib/view-mode";
 
 /** 現在ログインしているメンバー（lib/session.ts の getActor が作る）。 */
 export type Actor = {
@@ -27,6 +27,8 @@ export type Actor = {
    * 見るだけで、書く・承認する・マスタを変える操作には効かない。無い = オーナーではない。
    */
   isOwner?: boolean;
+  /** 管理者が選んでいる見え方（lib/view-mode.ts）。選んでいなければ null。画面の切り替えの表示にだけ使い、判定には使わない。 */
+  viewMode?: ViewMode | null;
   primaryShokuseiId: number | null;
   /** 自職制 = primary_shokusei_id ＋ member_shokusei（兼務）。 */
   shokuseiIds: ReadonlySet<number>;

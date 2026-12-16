@@ -11,7 +11,7 @@ import { SignOut, UserSwitch } from "@phosphor-icons/react";
 import { setViewAs } from "@/lib/actions/view-as";
 import { setViewMode } from "@/lib/actions/view-mode";
 import { VIEW_MODES, type ViewMode } from "@/lib/view-mode";
-import { ADMIN_LABEL, ROLE_LABEL } from "@/lib/master-labels";
+import { ADMIN_LABEL, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
 import { withBasePath } from "@/lib/base-path";
 import type { AuthMode } from "@/lib/auth-mode";
@@ -49,15 +49,17 @@ function ViewModeSwitch({ current, baseRole }: { current: ViewMode; baseRole: Me
   return (
     <div>
       <div className="field-label">見え方</div>
-      {/* サイドバーの幅に 4 つ横並びだと文字が縦に折れるので 2 × 2 に並べる */}
+      {/* サイドバーの幅に横並びだと文字が縦に折れるので 2 列に並べる */}
       <div className="tabs w-full" style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }} role="group" aria-label="見え方">
         {VIEW_MODES.map((m) => (
           <button key={m} type="button" className="tab whitespace-nowrap" style={{ padding: "6px 8px" }} aria-pressed={current === m} disabled={pending} onClick={() => choose(m)}>
-            {m === "admin" ? ADMIN_LABEL : ROLE_LABEL[m]}
+            {m === "admin" ? ADMIN_LABEL : m === "owner" ? OWNER_LABEL : ROLE_LABEL[m]}
           </button>
         ))}
       </div>
-      {current !== "admin" && current !== baseRole ? (
+      {current === "owner" ? (
+        <div className="mt-1 text-xs text-muted">オーナーの見え方で表示中（職制・部下なし）</div>
+      ) : current !== "admin" && current !== baseRole ? (
         <div className="mt-1 text-xs text-muted">{ROLE_LABEL[current]}の見え方で表示中（職制・部下はご自身のまま）</div>
       ) : null}
       {error ? <div className="field-error">{error}</div> : null}

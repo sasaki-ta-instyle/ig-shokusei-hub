@@ -14,7 +14,7 @@ import { loadVisibleProjects } from "@/app/p/_lib/data";
 import { Logo } from "./Logo";
 import { pageHandleOf } from "@/lib/talent/queries";
 import { showR360Nav } from "@/lib/talent/access";
-import { ADMIN_LABEL, memberRoleLabel, ROLE_LABEL } from "@/lib/master-labels";
+import { ADMIN_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
 
 
 export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
@@ -77,9 +77,9 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
       <div>
         <AccountBox
           authMode={authMode}
-          actor={{ id: actor.id, name: actor.name, roleLabel: actor.role === "admin" ? ADMIN_LABEL : ROLE_LABEL[actor.role] }}
+          actor={{ id: actor.id, name: actor.name, roleLabel: actor.role === "admin" ? ADMIN_LABEL : actor.isOwner ? OWNER_LABEL : ROLE_LABEL[actor.role] }}
           members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${memberRoleLabel(m.role, m.isAdmin)}）` }))}
-          viewSwitch={actor.isAdmin ? { current: actor.role, baseRole: actor.baseRole } : null}
+          viewSwitch={actor.isAdmin ? { current: actor.viewMode ?? actor.role, baseRole: actor.baseRole } : null}
         />
       </div>
     </aside>

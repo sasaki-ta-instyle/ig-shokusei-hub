@@ -10,6 +10,7 @@ describe("管理者の見え方（管理者・職制長・上長・メンバー�
     expect(parseViewMode("__proto__")).toBeNull();
     expect(parseViewMode("admin")).toBe("admin");
     expect(parseViewMode("lead")).toBe("lead");
+    expect(parseViewMode("owner")).toBe("owner");
   });
   it("管理者が管理者として見るときだけ admin、役割で見るときは実務の役割", () => {
     expect(effectiveRole(true, "chief", "admin")).toBe("admin");
@@ -17,6 +18,9 @@ describe("管理者の見え方（管理者・職制長・上長・メンバー�
   });
   it("管理者は職制長・上長・メンバーの見え方にも切り替えられる", () => {
     expect(effectiveRole(true, "chief", "member")).toBe("member");
+    // オーナーの見え方は役割メンバー（見られる範囲はオーナーの印で広げる。lib/session.ts）
+    expect(effectiveRole(true, "chief", "owner")).toBe("member");
+    expect(effectiveRole(false, "lead", "owner")).toBe("lead");
     expect(effectiveRole(true, "member", "lead")).toBe("lead");
     expect(effectiveRole(true, "lead", "chief")).toBe("chief");
   });
