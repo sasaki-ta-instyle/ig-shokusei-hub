@@ -299,6 +299,11 @@ export const members = pgTable(
   role: memberRoleEnum("role").notNull().default("member"),
   /** 管理者（マスタ編集・全職制の閲覧）。管理者の人は「管理者として見る ⇄ 役割で見る」を切り替えられる（lib/session.ts）。 */
   isAdmin: boolean("is_admin").notNull().default(false),
+  /**
+   * オーナー（評価面談で全員のページを見る人）。見るだけで、入力・承認・マスタ編集はできない（lib/authz の isOwner）。
+   * 人のページの報酬・指標・360度評価・上長メモ・ダッシュボードを全員分見られ、畳んだところは開いた状態で出る。
+   */
+  isOwner: boolean("is_owner").notNull().default(false),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
   /** 上長（ログの承認・台帳とタレントを見る上長ライン）。三人組（360度評価の組）とは別。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),

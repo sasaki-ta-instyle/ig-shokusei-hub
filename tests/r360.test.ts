@@ -257,6 +257,8 @@ describe("r360: 出す範囲（R360_AUDIENCE / R360_TESTERS）", () => {
   it("admin の間は管理者以外に出さない（本人の結果・自分の回答でも）", () => {
     expect(r360OpenTo(null, ALL)).toBe(false);
     expect(r360OpenTo({ id: 5, isAdmin: false }, ADMIN_ONLY)).toBe(false);
+    // オーナーは運用テスト中でも結果を見に行ける
+    expect(r360OpenTo({ id: 5, isAdmin: false, isOwner: true }, ADMIN_ONLY)).toBe(true);
     expect(r360OpenTo({ id: 5, isAdmin: true }, ADMIN_ONLY)).toBe(true);
     expect(r360OpenTo({ id: 5, isAdmin: false }, ALL)).toBe(true);
   });

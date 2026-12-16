@@ -22,6 +22,11 @@ export type Actor = {
   baseRole: MemberRole;
   /** 管理者か（members.is_admin）。true の人だけ見え方を切り替えられる。 */
   isAdmin: boolean;
+  /**
+   * オーナーか（members.is_owner）。評価面談のために全員の人のページ（報酬・指標・360度評価・上長メモ・ダッシュボード）を見られる。
+   * 見るだけで、書く・承認する・マスタを変える操作には効かない。無い = オーナーではない。
+   */
+  isOwner?: boolean;
   primaryShokuseiId: number | null;
   /** 自職制 = primary_shokusei_id ＋ member_shokusei（兼務）。 */
   shokuseiIds: ReadonlySet<number>;
@@ -145,6 +150,8 @@ export type Action = keyof Resources;
 type Rule<A extends Action> = (actor: Actor, resource: Resources[A]) => boolean;
 
 const inOwnShokusei = (actor: Actor, shokuseiId: number) => actor.shokuseiIds.has(shokuseiId);
+/** オーナー（見るだけ）。書く操作の判定には使わない。 */
+const isOwner = (actor: Actor) => actor.isOwner === true;
 const isParticipant = (actor: Actor, p: ProjectRef) => p.memberIds.includes(actor.id);
 const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includes(actor.id);
 
@@ -245,6 +252,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
   },
 
   "project.view": (a, r) => {
+    if (isOwner(a)) return true; // オーナーは見るだけ（人のページのダッシュボードからプロジェクトを開くため）
     switch (a.role) {
       case "admin":
         return true;
@@ -281,7 +289,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
   },
 
   // 自分の台帳は全 role が見られる。他の人の分は台帳の範囲
-  "ledger.view": (a, r) => a.id === r.memberId || ledgerLineCovers(a, r),
+  "ledger.view": (a, r) => a.id === r.memberId || isOwner(a) || ledgerLineCovers(a, r),
 
   // 合計の円は管理者・その職制の職制長と上長・プロジェクトの主。メンバーは時間だけを見る
   "cost.viewTotal": (a, r) =>
@@ -289,7 +297,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
     ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)) ||
     (r.ownerMemberId !== null && r.ownerMemberId === a.id),
   // 人ごとの円は給与が透けるので、管理者（管理者として見ているとき）と本人だけ。上長・職制長にも出さない
-  "cost.viewByMember": (a, r) => a.role === "admin" || a.id === r.memberId,
+  "cost.viewByMember": (a, r) => a.role === "admin" || isOwner(a) || a.id === r.memberId,
 
   // 閲覧は自職制の全員（職制長・上長・メンバー）。計画の確定と社外支出の登録は職制長まで
   // 要約は全員（頼む側が値段と相手の余裕を見て選べるように。支える職制の仕事が売上として見えることも公平さにつながる）
@@ -312,11 +320,11 @@ export const RULES: { [A in Action]: Rule<A> } = {
 
   // タレント。AUTH_MODE=open では基本情報以外を閉じる（lib/talent/access-rules.ts が重ねる）
   "talent.viewBasic": () => true,
-  "talent.viewGrade": (a, r) => a.id === r.memberId || a.role !== "member",
-  "talent.viewDetail": (a, r) => a.id === r.memberId || talentNumbersCover(a, r),
-  "talent.viewCompensation": (a, r) => a.id === r.memberId || a.role === "admin" || (a.role === "chief" && isUnderChief(a, r)),
+  "talent.viewGrade": (a, r) => a.id === r.memberId || isOwner(a) || a.role !== "member",
+  "talent.viewDetail": (a, r) => a.id === r.memberId || isOwner(a) || talentNumbersCover(a, r),
+  "talent.viewCompensation": (a, r) => a.id === r.memberId || isOwner(a) || a.role === "admin" || (a.role === "chief" && isUnderChief(a, r)),
   // 本人は先に外す（管理者が自分のページを見ても自分についてのメモは出さない）
-  "talent.viewLeadNotes": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),
+  "talent.viewLeadNotes": (a, r) => a.id !== r.memberId && (isOwner(a) || talentLineCovers(a, r)),
   "talent.writeLeadNote": (a, r) => a.id !== r.memberId && talentLineCovers(a, r),
   "talent.editLeadNote": (a, r) =>
     a.id !== r.about.memberId && talentLineCovers(a, r.about) && (r.authorId === a.id || a.role === "admin"),
@@ -326,7 +334,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
   // 360度評価。AUTH_MODE=open では 3 つとも閉じる（lib/talent/access-rules.ts の computeR360* が重ねる）
   "r360.answer": (a, r) => a.id === r.raterId,
   // 結果は人の数値なので、タレントの詳細と同じ線（職制長は部下だけ・上長は直属だけ・同じ組の相手は見ない）
-  "r360.viewResult": (a, r) => a.id === r.memberId || talentNumbersCover(a, r),
+  "r360.viewResult": (a, r) => a.id === r.memberId || isOwner(a) || talentNumbersCover(a, r),
   "r360.admin": (a) => a.role === "admin",
 };
 

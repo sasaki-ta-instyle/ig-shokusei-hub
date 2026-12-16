@@ -36,6 +36,8 @@ export const ROLE_LABEL: Record<MemberRole, string> = {
 export const ROLE_OPTIONS = MEMBER_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
 
 export const ADMIN_LABEL = "管理者";
+/** オーナー（members.is_owner。評価面談で全員の人のページを見る。見るだけ）。 */
+export const OWNER_LABEL = "オーナー";
 
 /** 一覧などの表示：「職制長・管理者」のように役割と管理者を並べる。 */
 export function memberRoleLabel(role: MemberRole, isAdmin: boolean): string {

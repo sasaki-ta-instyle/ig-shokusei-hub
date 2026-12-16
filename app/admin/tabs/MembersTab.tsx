@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
-import { ADMIN_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
+import { ADMIN_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import { deleteArchivedMember } from "../delete-actions";
@@ -20,6 +20,7 @@ export type MemberRow = {
   email: string | null;
   role: MemberRole;
   isAdmin: boolean;
+  isOwner: boolean;
   primaryShokuseiId: number | null;
   leadMemberId: number | null;
   sortOrder: number;
@@ -76,6 +77,7 @@ export function MembersTab({
               <span className="inline-flex items-center gap-2">
                 {ROLE_LABEL[m.role]}
                 {m.isAdmin ? <Badge tone="info">{ADMIN_LABEL}</Badge> : null}
+                {m.isOwner ? <Badge tone="info">{OWNER_LABEL}</Badge> : null}
               </span>
             </Td>
             <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
@@ -179,6 +181,13 @@ function MemberForm({
         <span>
           {ADMIN_LABEL}（マスタの編集・全職制を見る）
           <span className="block text-xs text-muted">ふだんは上の役割で動き、サイドバー下の切り替えで管理者になる</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="isOwner" defaultChecked={member?.isOwner ?? false} className="mt-1" />
+        <span>
+          {OWNER_LABEL}（評価面談で全員の人のページを見る）
+          <span className="block text-xs text-muted">報酬・指標・360度評価・上長メモ・ダッシュボードを全員分見られ、畳んだところは開いて出る。見るだけで、入力・承認・マスタの編集はできない</span>
         </span>
       </label>
       {member ? (

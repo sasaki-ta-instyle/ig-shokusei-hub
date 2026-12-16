@@ -55,7 +55,7 @@ assignments        id, shokusei_id→, company_id→, period_id→, start_month 
 company_shokusei_ratios id, period_id→, shokusei_id→, company_id→, ratio_pct numeric(12,8) null, fixed_amount int null, decided_at timestamptz, decided_by→members null
                    (unique period×shokusei×company。会社 × 職制の比率：labor の期の予算 = 会社の売上予算 × ratio_pct ＋ fixed_amount。
                     ratio_pct と fixed_amount はどちらか一方だけ（check）、どちらも 0 以上。売上予算が 0 の会社は比率が出せないので fixed_amount＝グループ本体の負担)
-members            id, name, email unique null, role enum('chief','lead','member'), is_admin bool, primary_shokusei_id→ null,
+members            id, name, email unique null, role enum('chief','lead','member'), is_admin bool, is_owner bool, primary_shokusei_id→ null,
                    lead_member_id→members null (上長。承認・上長ラインもこれ。三人組とは別), password_hash, color, sort_order, hire_date date null (入社日), birth_date date null (生年月日), mbti text null (INTJ / INTJ-A の形), archived_at
 member_shokusei    member_id→, shokusei_id→  (pk 両方。兼務)
 sessions           id text pk, member_id→, created_at, last_seen_at, expires_at
@@ -135,7 +135,7 @@ lead_notes         id, member_id→ cascade (誰についてか), author_id→, 
 
 ## 3. 権限（`lib/authz.ts` が唯一の判定場所）
 
-実務の役割（members.role）：`chief`（職制長）/ `lead`（上長）/ `member`。管理者は役割とは別の印（members.is_admin、佐々木・西村さん）で、管理者も実務では自分の役割で動く。
+実務の役割（members.role）：`chief`（職制長）/ `lead`（上長）/ `member`。管理者は役割とは別の印（members.is_admin、佐々木）で、管理者も実務では自分の役割で動く。オーナー（members.is_owner、西村さん）も役割とは別の印で、評価面談のために全員の人のページを見る：グレード・昇降格と年齢・報酬・指標・360度評価の結果・上長メモ・台帳と人ごとの円・プロジェクト（非公開も）。人のページの畳んだところ（グレード・年齢／タレント／個人インフラ）は最初から開いて出す。見るだけで、書く・承認する・マスタを変える・360の運用（r360.admin）には広げない。360度評価は R360_AUDIENCE=admin の間も開く（答えるのは組に入っている場合だけ）。判定は `lib/authz.ts` の isOwner。印は 管理 → メンバー で付ける。
 
 下の表の admin 列は「管理者が管理者として見ているとき」。管理者はサイドバー下の「見え方」（cookie `igsh_view`、`lib/view-mode.ts`）で 職制長・上長・メンバー・管理者 のどれで見るかを選ぶ（既定は自分の役割）。職制長・上長・メンバーを選んでいる間は、その役割の列どおりの権限になる。差し替わるのは役割だけで、職制・兼務・部下・プロジェクトの主やメンバーは本人のもの（ほかの役割の画面を確かめるためのもの）。自分の役割と違う役割で見ているときは、切り替えの下に「〇〇の見え方で表示中」と出す。管理者でない人は切り替えられない（cookie を書き換えても自分の役割のまま）。
 
@@ -254,7 +254,7 @@ PL の「期初（目標）」列は、期初に保存したスナップショ�
 
 ### 出す範囲
 
-- env `R360_AUDIENCE`（`lib/r360/audience.ts`）。`admin` = 管理者（`is_admin`）と env `R360_TESTERS` に書いたメンバーだけにサイドバー・回答・結果・人のページのブロックを出す（運用テスト中）。`all` = 全員（以下の権限のとおり）。無い・知らない値は `admin`
+- env `R360_AUDIENCE`（`lib/r360/audience.ts`）。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）と env `R360_TESTERS` に書いたメンバーだけにサイドバー・回答・結果・人のページのブロックを出す（運用テスト中）。`all` = 全員（以下の権限のとおり）。無い・知らない値は `admin`
 - env `R360_TESTERS` = 運用テストに加えるメンバーの id（`members.id`）のカンマ区切り。数字でないものは読まない。割り当ては三人組の全員に作るので、テストに入っていない人が答える側の割り当ては未提出のまま残り、その人の分の他者評価は数えない
 - 出す範囲の外の人は、範囲の中の人の結果も見られない（上長・職制長でも）。範囲の中の人は、自分の結果と、締めた期の自分の部下の結果を見られる（以下の権限のとおり）
 - 管理 → 360度評価 は値に関係なく管理者だけ

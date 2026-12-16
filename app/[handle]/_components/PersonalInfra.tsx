@@ -21,12 +21,15 @@ export async function PersonalInfra({
   showAdminLink,
   payUndisclosed,
   today,
+  defaultOpen = false,
 }: {
   memberId: number;
   editable: boolean;
   showAdminLink: boolean;
   payUndisclosed: boolean;
   today: string;
+  /** 最初から開いておく（オーナー）。 */
+  defaultOpen?: boolean;
 }) {
   const [perHead, tools, allowances] = await Promise.all([loadPerHeadCosts(), loadMemberTools(memberId), loadAllowances(memberId)]);
   const common = perHeadItemsOn(perHead, today);
@@ -35,7 +38,7 @@ export async function PersonalInfra({
   const m = infraMonthlyOn(allowances, perHead, tools, today);
 
   return (
-    <Reveal title="個人インフラ" note="その人に掛かる月額。人件費に入り、ログの時間に応じて職制に付きます">
+    <Reveal defaultOpen={defaultOpen} title="個人インフラ" note="その人に掛かる月額。人件費に入り、ログの時間に応じて職制に付きます">
 
       <div className="mb-6 grid grid-cols-4 gap-3">
         <Tile label="今の月額の合計（人件費に入る分）" value={formatYen(m.total)} sub={payUndisclosed ? "社長は人件費ではなく経費で持つので、ここの額は PL に入りません" : "法定福利費は家賃補助・交通費にだけ掛かります"} />

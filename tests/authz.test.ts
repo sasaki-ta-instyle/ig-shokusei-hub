@@ -267,3 +267,38 @@ describe("talent.viewGrade（現グレード）", () => {
     expect(can(null, "talent.viewGrade", { memberId: 2 })).toBe(false);
   });
 });
+
+describe("オーナー（members.is_owner）— 評価面談で全員のページを見る。見るだけ", () => {
+  // 職制にも上長ラインにも入っていないメンバーとして置く（role は member）
+  const owner = actor("member", { id: 99, isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
+  const someone = { memberId: 5, shokuseiIds: [CR], leadMemberId: 6, role: "member" as const };
+  const privateElsewhere: ProjectRef = { shokuseiId: CR, isPrivate: true, memberIds: [], taskAssigneeIds: [], orderReceiverShokuseiIds: [] };
+
+  it("全員のグレード・詳細・報酬・上長メモ・360の結果・台帳・人件費とプロジェクトを見られる", () => {
+    expect(can(owner, "talent.viewGrade", { memberId: 5 })).toBe(true);
+    expect(can(owner, "talent.viewDetail", someone)).toBe(true);
+    expect(can(owner, "talent.viewCompensation", someone)).toBe(true);
+    expect(can(owner, "talent.viewLeadNotes", someone)).toBe(true);
+    expect(can(owner, "r360.viewResult", someone)).toBe(true);
+    expect(can(owner, "ledger.view", someone)).toBe(true);
+    expect(can(owner, "cost.viewByMember", { memberId: 5 })).toBe(true);
+    expect(can(owner, "project.view", privateElsewhere)).toBe(true);
+  });
+
+  it("does not let the owner write: 上長メモ・タレント入力・個人インフラ・マスタ・360の運用・プロジェクトの編集はできない", () => {
+    expect(can(owner, "talent.writeLeadNote", someone)).toBe(false);
+    expect(can(owner, "talent.edit", null)).toBe(false);
+    expect(can(owner, "talent.editInfra", { memberId: 5 })).toBe(false);
+    expect(can(owner, "master.edit", null)).toBe(false);
+    expect(can(owner, "master.view", null)).toBe(false);
+    expect(can(owner, "r360.admin", null)).toBe(false);
+    expect(can(owner, "project.editContent", privateElsewhere)).toBe(false);
+    expect(can(owner, "archive.delete", null)).toBe(false);
+    expect(can(owner, "log.approve", { logShokuseiId: CR, author: someone })).toBe(false);
+  });
+
+  it("isOwner が無い・false の人は広がらない", () => {
+    expect(can(member, "talent.viewCompensation", someone)).toBe(false);
+    expect(can({ ...member, isOwner: false }, "talent.viewLeadNotes", someone)).toBe(false);
+  });
+});

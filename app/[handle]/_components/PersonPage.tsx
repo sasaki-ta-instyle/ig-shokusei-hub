@@ -63,6 +63,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const access = talentAccess(viewer, subject.ref);
   if (!access.basic) forbidden();
   const self = viewer.id === memberId;
+  // オーナー（評価面談で見る人）には畳んだところを最初から開いて出す（見られる範囲は lib/authz の isOwner）
+  const ownerView = viewer.isOwner === true;
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
   // 360度評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
@@ -123,7 +125,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
         <Fact label="MBTI" value={basic.mbti ?? "未登録"} />
       </section>
       {gradeView || access.detail || personal ? (
-        <Reveal title="グレード・年齢" note="グレード・前回の昇降格・年齢" className="mb-8">
+        <Reveal title="グレード・年齢" note="グレード・前回の昇降格・年齢" className="mb-8" defaultOpen={ownerView}>
           <div className="grid grid-cols-3 gap-3">
             {gradeView ? <Fact label="グレード" value={grade ?? "未登録"} /> : null}
             {access.detail ? (
@@ -151,7 +153,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
 
       {/* タレント：報酬・指標 */}
       {access.detail || access.compensation || metrics.metrics.length > 0 || r360View ? (
-        <Reveal title="タレント" note="報酬・指標・360度評価・グレードとボーナスの履歴">
+        <Reveal title="タレント" note="報酬・指標・360度評価・グレードとボーナスの履歴" defaultOpen={ownerView}>
           {access.compensation ? (
             <div className="mb-6 grid grid-cols-3 gap-3">
               <Fact label="月収" value={payUndisclosed ? "-" : comp ? formatYen(comp.monthlySalary) : "未登録"} sub={!payUndisclosed && comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
@@ -294,6 +296,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           showAdminLink={can(viewer, "master.edit", null)}
           payUndisclosed={payUndisclosed}
           today={today}
+          defaultOpen={ownerView}
         />
       ) : null}
 

@@ -413,6 +413,7 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
     const leadMemberId = v.optionalInt(fd, "leadMemberId", "上長", { min: 1 });
     const archived = v.bool(fd, "archived");
     const isAdmin = v.bool(fd, "isAdmin");
+    const isOwner = v.bool(fd, "isOwner");
     const newPassword = v.optionalText(fd, "newPassword", "パスワード", { max: 200 });
     const values = {
       name: v.text(fd, "name", "名前", { max: 40 }),
@@ -420,6 +421,7 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       email: v.optionalText(fd, "email", "メール", { max: 200 })?.toLowerCase() ?? null,
       role,
       isAdmin,
+      isOwner,
       primaryShokuseiId,
       leadMemberId,
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
