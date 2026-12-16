@@ -3,8 +3,8 @@
  * 勤務ルール（時給と残業の割増の元）は管理者だけ（master.edit）にタブを出す。
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
  * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
- * 360評価（期の運用）は lib/talent/access の canAdminR360（r360.admin）の人にだけタブを出す。保存は ./r360-actions.ts。
- * タブ・期は URL（?tab= / ?period= / 360評価の期は ?cycle=）に持つ。
+ * 360度評価（期の運用）は lib/talent/access の canAdminR360（r360.admin）の人にだけタブを出す。保存は ./r360-actions.ts。
+ * タブ・期は URL（?tab= / ?period= / 360度評価の期は ?cycle=）に持つ。
  */
 import { SHOW_GENERAL_RATIO } from "@/lib/general-ratio";
 import { asc } from "drizzle-orm";
@@ -39,7 +39,7 @@ const ALL_TABS = [
   { key: "workRules", label: "勤務ルール" },
   { key: "perHead", label: "1 人あたりの費用" },
   { key: "talent", label: "タレント" },
-  { key: "r360", label: "360評価" },
+  { key: "r360", label: "360度評価" },
 ] as const;
 type TabKey = (typeof ALL_TABS)[number]["key"];
 // 業態比率は一般比率の入力なので、一般比率を出さない設定（lib/general-ratio.ts）のときはタブごと外す

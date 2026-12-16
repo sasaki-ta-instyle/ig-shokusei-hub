@@ -15,7 +15,7 @@ import { pageHandleOf } from "@/lib/talent/queries";
 import { cyclesWithResultsFor, getCycle, isCyclePerson, loadResults } from "@/lib/r360/data";
 import { CycleBadge, ScoreFacts, SectionBars } from "../../../_components/ResultBlocks";
 
-export const metadata: Metadata = { title: "360評価の結果 | 職制ハブ" };
+export const metadata: Metadata = { title: "360度評価の結果 | 職制ハブ" };
 
 const ID = /^\d{1,9}$/;
 
@@ -50,7 +50,7 @@ export default async function R360ResultsPage({ params }: { params: Promise<{ cy
       ) : null}
       <PageHeader
         eyebrow={`360・${cycle.name}（${cycle.periodKey}）`}
-        title={`${subject.name} の 360評価`}
+        title={`${subject.name} の 360度評価`}
         description="集計に入るのは提出済みの回答だけです。出すのは点数だけで、誰がどう答えたかは出しません。他者評価は期を締めた後に出ます。"
         actions={<CycleBadge status={cycle.status} />}
       />

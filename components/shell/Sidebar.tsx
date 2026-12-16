@@ -56,8 +56,8 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     // PL：自職制の明細が見られる人は /pl、それ以外は全職制の要約（全員が見られる）
     { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" } as const,
     { href: "/people", label: "メンバー", icon: "people" },
-    // 360評価：R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人だけ。答えられるのは評価者本人だけ。AUTH_MODE=open では画面側で閉じる
-    ...(showR360Nav(actor) ? [{ href: "/360", label: "360評価", icon: "r360" } as const] : []),
+    // 360度評価：R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人だけ。答えられるのは評価者本人だけ。AUTH_MODE=open では画面側で閉じる
+    ...(showR360Nav(actor) ? [{ href: "/360", label: "360度評価", icon: "r360" } as const] : []),
   ];
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
 

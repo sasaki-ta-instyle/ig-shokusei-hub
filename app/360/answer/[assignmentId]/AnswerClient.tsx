@@ -115,7 +115,7 @@ export function AnswerClient(p: Props) {
       <div ref={topRef} className="mb-6 scroll-mt-8">
         <Link href="/360" className="mb-3 inline-flex items-center gap-1 text-sm text-muted">
           <ArrowLeft size={14} aria-hidden />
-          360評価
+          360度評価
         </Link>
         <div className="eyebrow mb-2">
           {p.cycleName}・{p.kind === "self" ? "自己評価" : "相手の評価"}

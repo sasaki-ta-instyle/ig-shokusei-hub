@@ -699,7 +699,7 @@ export const shokuseiTools = pgTable(
   ],
 );
 
-/** タレント指標の定義（360評価・出席率・遅刻回数など）。1 行足せば画面と CSV に出る。 */
+/** タレント指標の定義（360度評価・出席率・遅刻回数など）。1 行足せば画面と CSV に出る。 */
 export const talentMetrics = pgTable(
   "talent_metrics",
   {

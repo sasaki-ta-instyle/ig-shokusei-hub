@@ -122,7 +122,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `lib/r360/data.ts` | DB の読み書き。期を開く（在籍メンバーの写し＋割り当て）・締める（`R360_AUDIENCE=all` のとき同じトランザクションで `review_360` に他者評価の平均を書く）・回答の保存（SQL の条件で評価者本人・未提出・回答中だけ。行を押さえて提出・締めと競らない）・結果（他者評価は締めた期だけ数える。回答中の期の結果は本人だけが開ける） |
 | テーブル `r360_cycles` `r360_cycle_people` `r360_assignments` `r360_answers` | 期 / 開いた時点のメンバーの写し / 割り当て（self・peer）/ 回答（0・1）。CSV の書き出し（`lib/export/tables.ts`）には入れない |
 | `app/360/` | `/360`（自分の割り当て）・`/360/answer/[assignmentId]`・`/360/results/[cycleId]/[memberId]`。人のページのブロックは `app/[handle]/_components/R360Block.tsx` |
-| `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360評価（期を作る・開く・締める・再計算して反映・進み具合） |
+| `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360度評価（期を作る・開く・締める・再計算して反映・進み具合） |
 
 権限は `lib/authz.ts` の `r360.answer`（評価者本人だけ）/ `r360.viewResult`（`talent.viewDetail` と同じ線）/ `r360.admin`（管理者として見ている管理者）。AUTH_MODE=open では `lib/talent/access.ts` の canAnswerR360 / canViewR360 / canAdminR360 がすべて閉じる。
 

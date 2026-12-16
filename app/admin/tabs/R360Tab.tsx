@@ -1,5 +1,5 @@
 /**
- * 管理 → 360評価：期を作る・開く・締める・再計算して反映と、人ごとの進み具合。
+ * 管理 → 360度評価：期を作る・開く・締める・再計算して反映と、人ごとの進み具合。
  * タブは lib/talent/access の canAdminR360（lib/authz の r360.admin）の人にだけ出す（app/admin/page.tsx）。保存は ../r360-actions.ts。
  * 締めると、提出済みの他者評価が 1 件以上ある人の他者評価の平均（小数 1 桁）がタレント指標 review_360（期の period_key）に入る（R360_AUDIENCE=admin の運用テスト中は、R360_TESTERS で人を足していても入れない）。
  */
@@ -25,7 +25,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
     <div className="flex flex-col gap-8">
       <p className="max-w-3xl text-sm text-muted">
         <Budoux>
-          期を開くと、その時点の在籍メンバーの上長と三人組を写して割り当てを作ります（相手が 1 人以上いる人に自己評価、同じ組の相手ごとに他者評価）。開いた後の組織変更はその期に影響しません。締めると回答・提出はできなくなり、提出済みの他者評価が 1 件以上ある人の他者評価の平均をタレント指標「360評価」に書きます（管理者だけに出している運用テスト中は書かず、全員に出した後で「再計算して反映」で書きます）。
+          期を開くと、その時点の在籍メンバーの上長と三人組を写して割り当てを作ります（相手が 1 人以上いる人に自己評価、同じ組の相手ごとに他者評価）。開いた後の組織変更はその期に影響しません。締めると回答・提出はできなくなり、提出済みの他者評価が 1 件以上ある人の他者評価の平均をタレント指標「360度評価」に書きます（管理者だけに出している運用テスト中は書かず、全員に出した後で「再計算して反映」で書きます）。
         </Budoux>
       </p>
 
@@ -93,7 +93,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
                         action={closeR360Cycle}
                         submitLabel="締める"
                         submitVariant="danger"
-                        confirmMessage={`「${c.name}」を締めます。締めた後は回答・提出できません。全員に出しているときは、他者評価の平均を 360評価（${c.periodKey}）に書きます。`}
+                        confirmMessage={`「${c.name}」を締めます。締めた後は回答・提出できません。全員に出しているときは、他者評価の平均を 360度評価（${c.periodKey}）に書きます。`}
                       >
                         <input type="hidden" name="id" value={c.id} />
                       </ActionForm>
@@ -102,7 +102,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
                         action={recalcR360Cycle}
                         submitLabel="再計算して反映"
                         submitVariant="secondary"
-                        confirmMessage={`「${c.name}」の他者評価の平均を計算し直し、360評価（${c.periodKey}）に書き直します。`}
+                        confirmMessage={`「${c.name}」の他者評価の平均を計算し直し、360度評価（${c.periodKey}）に書き直します。`}
                       >
                         <input type="hidden" name="id" value={c.id} />
                       </ActionForm>

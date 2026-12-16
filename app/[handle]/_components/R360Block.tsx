@@ -1,5 +1,5 @@
 /**
- * 人のページのタレント欄の「360評価」（結果がある一番新しい期）。点数（自己・他者の平均・差・区分ごと）と、ほかの期を見る結果ページへのリンク。
+ * 人のページのタレント欄の「360度評価」（結果がある一番新しい期）。点数（自己・他者の平均・差・区分ごと）と、ほかの期を見る結果ページへのリンク。
  * PersonPage が canViewR360（talent.viewDetail と同じ範囲）を確かめてから、読んだ結果だけを渡す。回答中の期は本人のときだけ渡る。
  */
 import Link from "next/link";
@@ -9,9 +9,9 @@ import { CycleBadge, ScoreFacts, SectionBars } from "@/app/360/_components/Resul
 
 export function R360Block({ memberId, latest }: { memberId: number; latest: { cycle: R360Cycle; results: R360Results } | null }) {
   return (
-    <div className="mt-6" aria-label="360評価">
+    <div className="mt-6" aria-label="360度評価">
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h4 className="text-sm font-semibold">360評価</h4>
+        <h4 className="text-sm font-semibold">360度評価</h4>
         {latest ? (
           <>
             <span className="text-sm text-muted">

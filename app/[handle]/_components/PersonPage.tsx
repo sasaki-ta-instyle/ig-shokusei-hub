@@ -1,5 +1,5 @@
 /**
- * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → タレント（報酬・指標・360評価）→ 上長メモ → ダッシュボード。
+ * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
@@ -62,7 +62,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const self = viewer.id === memberId;
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
-  // 360評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
+  // 360度評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
   const r360View = canViewR360(viewer, subject.ref);
 
   const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360] = await Promise.all([

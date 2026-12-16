@@ -192,7 +192,7 @@ export const SEED_TALENT_METRICS: readonly {
   visibility: TalentVisibility;
   comparePrevious: boolean;
 }[] = [
-  { key: "review_360", label: "360評価", unit: "score", granularity: "half", visibility: "line", comparePrevious: false },
+  { key: "review_360", label: "360度評価", unit: "score", granularity: "half", visibility: "line", comparePrevious: false },
   { key: "overtime_hours", label: "残業時間", unit: "hours", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "flex_ticket_count", label: "フレックスチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },

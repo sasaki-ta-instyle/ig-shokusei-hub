@@ -1,6 +1,6 @@
 /**
  * /360 360度評価：回答中の期で自分が答える割り当て（自己評価が先、相手は名前順）と進み具合。
- * サイドバーの「360評価」から全員が開ける。答えられるのは評価者本人だけ（lib/authz の r360.answer）。
+ * サイドバーの「360度評価」から全員が開ける。答えられるのは評価者本人だけ（lib/authz の r360.answer）。
  * AUTH_MODE=open は本人確認が無いので割り当てを読まず、案内だけを出す（lib/talent/access の canAnswerR360）。
  */
 import { notFound } from "next/navigation";
@@ -14,7 +14,7 @@ import { cyclesWithResultsFor, getOpenCycle, myAssignments } from "@/lib/r360/da
 import { QUESTION_COUNT } from "@/lib/r360/questions";
 import { CycleBadge } from "./_components/ResultBlocks";
 
-export const metadata: Metadata = { title: "360評価 | 職制ハブ" };
+export const metadata: Metadata = { title: "360度評価 | 職制ハブ" };
 
 export default async function R360Page() {
   const actor = await requireActorPage();
@@ -23,7 +23,7 @@ export default async function R360Page() {
   const header = (
     <PageHeader
       eyebrow="360"
-      title="360評価"
+      title="360度評価"
       description="三人組の相手と自分について、111 問に はい／いいえ で答えます。押すたびに保存され、111 問そろうと提出できます。結果は点数だけで、期を締めた後に本人・上長・職制長・管理者が見ます。誰がどう答えたかは出しません。回答中は本人だけが自分の自己評価の点を見られます。"
     />
   );
@@ -34,7 +34,7 @@ export default async function R360Page() {
         {header}
         <EmptyState
           icon={<LockSimple size={32} />}
-          title="試験公開中は 360評価に答えられません"
+          title="試験公開中は 360度評価に答えられません"
           description="今は「表示する人」を選ぶだけで誰としても開ける状態（本人確認なし）のため、回答と結果は閉じています。ログインのある公開に切り替わると開きます。"
         />
       </>
@@ -50,7 +50,7 @@ export default async function R360Page() {
     <>
       {header}
       {!cycle ? (
-        <EmptyState title="回答中の 360評価はありません" description="管理者が期を開くと、ここに自分の割り当てが出ます。" />
+        <EmptyState title="回答中の 360度評価はありません" description="管理者が期を開くと、ここに自分の割り当てが出ます。" />
       ) : rows.length === 0 ? (
         <EmptyState
           title={`${cycle.name} の割り当てはありません`}

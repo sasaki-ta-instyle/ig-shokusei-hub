@@ -38,7 +38,7 @@ export function canEditLeadNote(actor: Actor | null, about: MemberRef, authorId:
 
 const r360Scope = () => parseR360Scope({ R360_AUDIENCE: process.env.R360_AUDIENCE, R360_TESTERS: process.env.R360_TESTERS });
 
-/** サイドバーに「360評価」を出すか（R360_AUDIENCE=admin の間は管理者と R360_TESTERS の人だけ）。 */
+/** サイドバーに「360度評価」を出すか（R360_AUDIENCE=admin の間は管理者と R360_TESTERS の人だけ）。 */
 export function showR360Nav(actor: Actor | null): boolean {
   return r360OpenTo(actor, r360Scope());
 }

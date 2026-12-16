@@ -113,8 +113,8 @@ async function reviewMetricId(tx: Tx): Promise<number> {
     .from(schema.talentMetrics)
     .where(eq(schema.talentMetrics.key, REVIEW_METRIC_KEY))
     .limit(1);
-  if (!m) throw new R360Error(`タレント指標「${REVIEW_METRIC_KEY}」（360評価）がありません。管理 → タレントで指標を確かめてから締めてください（自動では作りません）`);
-  if (m.archivedAt) throw new R360Error(`タレント指標「${REVIEW_METRIC_KEY}」（360評価）がアーカイブされています。管理 → タレントで戻してから締めてください`);
+  if (!m) throw new R360Error(`タレント指標「${REVIEW_METRIC_KEY}」（360度評価）がありません。管理 → タレントで指標を確かめてから締めてください（自動では作りません）`);
+  if (m.archivedAt) throw new R360Error(`タレント指標「${REVIEW_METRIC_KEY}」（360度評価）がアーカイブされています。管理 → タレントで戻してから締めてください`);
   return m.id;
 }
 
@@ -377,7 +377,7 @@ export async function cycleProgress(cycleId: number): Promise<ProgressRow[]> {
     .filter((r) => r.toRate > 0 || r.peerAssigned > 0);
 }
 
-/** 人のページの「360評価」：結果がある一番新しい期とその結果。無ければ null。呼ぶ前に canViewR360 を確かめる。includeOpen は本人のときだけ true。 */
+/** 人のページの「360度評価」：結果がある一番新しい期とその結果。無ければ null。呼ぶ前に canViewR360 を確かめる。includeOpen は本人のときだけ true。 */
 export async function latestResultFor(memberId: number, opts: { includeOpen: boolean }): Promise<{ cycle: R360Cycle; results: R360Results } | null> {
   const [cycle] = await cyclesWithResultsFor(memberId, opts);
   if (!cycle) return null;

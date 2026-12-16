@@ -54,7 +54,7 @@ export function computeEditLeadNote(actor: Actor | null, about: MemberRef, autho
 // ─── 360度評価（lib/authz の r360.*）。タレントの詳細と同じく、open では本人確認が無いので全部閉じる ───
 // さらに出す範囲（lib/r360/audience.ts）を重ねる。audience=admin（運用テスト中）は管理者と R360_TESTERS の人以外に一切出さない
 
-/** その人の 360 の結果（人のページの「360評価」・結果ページ）を見られるか。talent.viewDetail と同じ範囲。 */
+/** その人の 360 の結果（人のページの「360度評価」・結果ページ）を見られるか。talent.viewDetail と同じ範囲。 */
 export function computeR360View(actor: Actor | null, ref: MemberRef, mode: AuthMode, scope: R360Scope): boolean {
   return mode !== "open" && r360OpenTo(actor, scope) && can(actor, "r360.viewResult", ref);
 }

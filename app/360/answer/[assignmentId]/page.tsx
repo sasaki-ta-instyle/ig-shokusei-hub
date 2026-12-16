@@ -11,7 +11,7 @@ import { canAnswerR360, showR360Nav } from "@/lib/talent/access";
 import { assignmentAnswers, getAssignment } from "@/lib/r360/data";
 import { AnswerClient } from "./AnswerClient";
 
-export const metadata: Metadata = { title: "360評価の回答 | 職制ハブ" };
+export const metadata: Metadata = { title: "360度評価の回答 | 職制ハブ" };
 
 export default async function R360AnswerPage({ params }: { params: Promise<{ assignmentId: string }> }) {
   const actor = await requireActorPage();
@@ -20,10 +20,10 @@ export default async function R360AnswerPage({ params }: { params: Promise<{ ass
   if (!canAnswerR360(actor, actor.id)) {
     return (
       <>
-        <PageHeader eyebrow="360" title="360評価の回答" />
+        <PageHeader eyebrow="360" title="360度評価の回答" />
         <EmptyState
           icon={<LockSimple size={32} />}
-          title="試験公開中は 360評価に答えられません"
+          title="試験公開中は 360度評価に答えられません"
           description="本人確認の無い公開のため、回答は閉じています。ログインのある公開に切り替わると開きます。"
         />
       </>
