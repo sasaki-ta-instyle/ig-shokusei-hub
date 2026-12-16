@@ -30,7 +30,7 @@
 
 ## 使い方マニュアル（`manual/`）— アプリと一緒に直す
 
-公開先: `https://cpc.instyle.group/html/ig-shokusei-hub-manual/leader.html`（職制長・上長）/ `member.html`（メンバー）/ `admin.html`（管理者）。
+公開先: `https://cpc.instyle.group/html/ig-shokusei-hub-manual/leader.html`（職制長・上長）/ `member.html`（メンバー）/ `admin.html`（管理者）。 アプリの左メニューの「使い方」から、見え方に合わせた 1 枚（管理者として見ているときは管理者向け、職制長・上長は leader、メンバーは member。管理者がほかの役割で見ているときは管理者向けも。オーナーには出さない）を別タブで開く（`lib/manual-links.ts`）。
 
 - **画面・操作・権限・計算を変えたら、同じ変更でマニュアルも直す**。「本番にあげて」でアプリを反映したら、続けて `bash manual/publish.sh` でマニュアルも上げる（組み立て → OGP チェック → cpc へ rsync → 200 確認）
 - 文章は `manual/_src/leader.body.html` / `member.body.html` / `admin.body.html`。オーナー（`members.is_owner`）の見え方は管理者向けにだけ書き、leader / member には載せない。leader と member で共通の章（考え方）は `manual/_src/philosophy.html` に 1 つだけ置き、`<!--INCLUDE philosophy.html-->` で差し込む。見た目は `manual/_src/style.css`、組み立ては `manual/_src/build.py`

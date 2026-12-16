@@ -14,6 +14,7 @@ import { loadVisibleProjects } from "@/app/p/_lib/data";
 import { Logo } from "./Logo";
 import { pageHandleOf } from "@/lib/talent/queries";
 import { showR360Nav } from "@/lib/talent/access";
+import { manualLinksFor } from "@/lib/manual-links";
 import { ADMIN_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
 
 
@@ -75,6 +76,8 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           <SidebarNav sections={[{ items: main }]} />
           {actor.isOwner ? null : <SidebarShokusei items={dbRows} canEdit={can(actor, "master.edit", null)} />}
           <SidebarNav sections={[{ items: admin }]} />
+          {/* 使い方マニュアル（見え方に合わせて。lib/manual-links.ts） */}
+          <SidebarNav sections={[{ items: manualLinksFor(actor).map((m) => ({ ...m, icon: "manual" as const, external: true })) }]} />
         </div>
       </div>
       <div>

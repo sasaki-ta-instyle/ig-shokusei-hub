@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowsCounterClockwise,
+  BookOpenText,
   CalendarBlank,
   ChartBarHorizontal,
   Database,
@@ -26,9 +27,11 @@ const ICONS = {
   r360: ArrowsCounterClockwise,
   db: Database,
   admin: GearSix,
+  manual: BookOpenText,
 } satisfies Record<string, Icon>;
 
-export type NavItem = { href: string; label: string; icon: keyof typeof ICONS };
+/** external：アプリの外（マニュアルなど）。basePath を付けず別タブで開く。 */
+export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; external?: boolean };
 export type NavSection = { label?: string; items: NavItem[] };
 
 export function isActive(pathname: string, href: string): boolean {
@@ -47,6 +50,14 @@ export function SidebarNav({ sections }: { sections: NavSection[] }) {
             {s.label ? <div className="eyebrow nav-section-label">{s.label}</div> : null}
             {s.items.map((item) => {
               const IconCmp = ICONS[item.icon];
+              if (item.external) {
+                return (
+                  <a key={item.href} href={item.href} className="nav-link" target="_blank" rel="noopener noreferrer">
+                    <IconCmp size={20} />
+                    <span>{item.label}</span>
+                  </a>
+                );
+              }
               return (
                 <Link
                   key={item.href}
