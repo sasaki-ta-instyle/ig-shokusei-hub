@@ -437,14 +437,13 @@ function changeText(unit: TalentUnit, now: HalfSummary, prev: HalfSummary): stri
 
 type TrioMember = Awaited<ReturnType<typeof loadTrioMembers>>[number];
 
-/** 三人組：管理者が組んだ組（管理 → 360度評価。lib/r360/groups.ts）。360度評価はこの組でお互いを評価する。本人は並べず、人数は本人を含めて出す。 */
+/** 三人組：管理者が組んだ組（管理 → 360度評価。lib/r360/groups.ts）。360度評価はこの組でお互いを評価する。本人は並べない。 */
 function TrioSection({ peers, members, handles }: { peers: { id: number; name: string }[]; members: TrioMember[]; handles: Map<number, string> }) {
   const byId = new Map(members.map((m) => [m.id, m]));
   return (
     <section className="mb-8" aria-label="三人組">
       <h3 className="mb-3">三人組</h3>
       <div className="rounded-[var(--r)] bg-surface px-4 py-3">
-        <div className="mb-2 text-xs text-muted">{1 + peers.length} 人の組。管理者が組み、360度評価はこの組でお互いを評価します</div>
         {peers.length === 0 ? (
           <p className="text-sm text-muted">ほかの人がいません</p>
         ) : (
