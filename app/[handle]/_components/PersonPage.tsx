@@ -1,5 +1,5 @@
 /**
- * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → 三人組 → 360度評価の組（本人のページだけ） → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
+ * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール（職制・入社日・MBTI。グレード・前回の昇降格・年齢は畳む）→ 三人組 → 360度評価の組（本人のページだけ） → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
  * タレントと個人インフラ（報酬・評価・お金の数字）は既定で畳み、見出しを押すと開く（./Reveal.tsx）。
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
@@ -98,6 +98,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const t = tenure(basic.hireDate, today);
   const age = personal ? ageOn(personal.birthDate, today) : null;
   const currentHalf = periodKeyOf("half", today);
+  const gradeView = can(viewer, "talent.viewGrade", { memberId });
   const shokuseiLabel = [basic.primaryShokuseiName, ...basic.extraShokuseiNames].filter(Boolean).join("・") || "—";
 
   return (
@@ -108,33 +109,39 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
         actions={self && access.detail ? <Badge tone="muted">報酬は本人・管理者・職制長だけ、指標は本人と上長ラインだけに見えています</Badge> : null}
       />
 
-      {/* プロフィール */}
-      <section className="mb-8 grid grid-cols-3 gap-3" aria-label="プロフィール">
+      {/* プロフィール：職制・入社日・MBTI は出したまま、グレード・前回の昇降格・年齢は畳む（見られる人だけ） */}
+      <section className="mb-4 grid grid-cols-3 gap-3" aria-label="プロフィール">
         <Fact label="職制" value={shokuseiLabel} />
-        {can(viewer, "talent.viewGrade", { memberId }) ? <Fact label="グレード" value={grade ?? "未登録"} /> : null}
         <Fact
           label="入社日"
           value={basic.hireDate ? formatDate(basic.hireDate, { withYear: true }) : "未登録"}
           sub={t ? `勤続 ${t.years} 年 ${t.months} か月` : undefined}
         />
-        {access.detail ? (
-          <Fact
-            label="前回の昇降格"
-            value={lastChange ? formatDate(lastChange.date, { withYear: true }) : "なし"}
-            sub={lastChange ? `${lastChange.kind}（${lastChange.from} → ${lastChange.to}）` : undefined}
-          />
-        ) : null}
-        {personal ? (
-          <>
-            <Fact
-              label="年齢"
-              value={age !== null ? `${age} 歳` : "未登録"}
-              sub={personal.birthDate ? `${formatDate(personal.birthDate, { withYear: true })}生まれ` : undefined}
-            />
-            <Fact label="MBTI" value={personal.mbti ?? "未登録"} />
-          </>
-        ) : null}
+        <Fact label="MBTI" value={basic.mbti ?? "未登録"} />
       </section>
+      {gradeView || access.detail || personal ? (
+        <Reveal title="グレード・年齢" note="グレード・前回の昇降格・年齢" className="mb-8">
+          <div className="grid grid-cols-3 gap-3">
+            {gradeView ? <Fact label="グレード" value={grade ?? "未登録"} /> : null}
+            {access.detail ? (
+              <Fact
+                label="前回の昇降格"
+                value={lastChange ? formatDate(lastChange.date, { withYear: true }) : "なし"}
+                sub={lastChange ? `${lastChange.kind}（${lastChange.from} → ${lastChange.to}）` : undefined}
+              />
+            ) : null}
+            {personal ? (
+              <Fact
+                label="年齢"
+                value={age !== null ? `${age} 歳` : "未登録"}
+                sub={personal.birthDate ? `${formatDate(personal.birthDate, { withYear: true })}生まれ` : undefined}
+              />
+            ) : null}
+          </div>
+        </Reveal>
+      ) : (
+        <div className="mb-8" />
+      )}
 
       {/* 三人組（人数は組による） */}
       <TrioSection memberId={memberId} members={trioMembers} handles={handles} />
@@ -241,7 +248,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                     <input type="hidden" name="memberId" value={memberId} />
                     <Input id="profile-hireDate" label="入社日" name="hireDate" type="date" defaultValue={basic.hireDate ?? ""} />
                     <Input id="profile-birthDate" label="生年月日" name="birthDate" type="date" defaultValue={personal?.birthDate ?? ""} />
-                    <Input id="profile-mbti" label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={personal?.mbti ?? ""} />
+                    <Input id="profile-mbti" label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={basic.mbti ?? ""} />
                   </ActionForm>
                   <p className="mt-2 text-xs text-muted">
                     名前・職制・役割・上長・三人組は <Link href="/admin?tab=members">管理 → メンバー</Link> で直します

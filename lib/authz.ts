@@ -107,7 +107,7 @@ export type Resources = {
   "task.workReceived": { receiverShokuseiId: number; assigneeMemberId: number | null };
   /** 受けたオーダーに、受け手の職制のメンバー（個人）を割り振る。受け手の職制長と管理者だけ（頼む側は職制に頼み、人は選ばない）。 */
   "task.assignReceived": { receiverShokuseiId: number };
-  /** タレントの基本情報（名前・職制・入社日）。対象メンバー。 */
+  /** タレントの基本情報（名前・職制・入社日・MBTI）。対象メンバー。 */
   "talent.viewBasic": MemberRef;
   /** その人の現グレードを見る。本人と、メンバーでない人（上長・職制長・管理者）。メンバーは他の人のグレードを見ない。 */
   "talent.viewGrade": { memberId: number };

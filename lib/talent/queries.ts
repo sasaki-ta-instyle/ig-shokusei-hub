@@ -68,6 +68,8 @@ export type TalentBasic = {
   primaryShokuseiName: string | null;
   extraShokuseiNames: string[];
   hireDate: string | null;
+  /** MBTI は基本情報（見られる人は全員）。INTJ / INTJ-A の形。 */
+  mbti: string | null;
 };
 
 export async function loadTalentBasic(memberId: number): Promise<TalentBasic | null> {
@@ -76,6 +78,7 @@ export async function loadTalentBasic(memberId: number): Promise<TalentBasic | n
       id: schema.members.id,
       name: schema.members.name,
       hireDate: schema.members.hireDate,
+      mbti: schema.members.mbti,
       primaryShokuseiName: schema.shokusei.name,
     })
     .from(schema.members)
@@ -170,14 +173,14 @@ export async function loadGradeHistoryDetail(memberId: number) {
     .orderBy(desc(schema.gradeChanges.effectiveOn));
 }
 
-/** 生年月日・MBTI。detail のときだけ。 */
-export async function loadPersonalDetail(memberId: number): Promise<{ birthDate: string | null; mbti: string | null }> {
+/** 生年月日（年齢）。detail のときだけ。MBTI は基本情報（loadTalentBasic）。 */
+export async function loadPersonalDetail(memberId: number): Promise<{ birthDate: string | null }> {
   const [m] = await db
-    .select({ birthDate: schema.members.birthDate, mbti: schema.members.mbti })
+    .select({ birthDate: schema.members.birthDate })
     .from(schema.members)
     .where(eq(schema.members.id, memberId))
     .limit(1);
-  return m ?? { birthDate: null, mbti: null };
+  return m ?? { birthDate: null };
 }
 
 /** 報酬の履歴。detail のときだけ。 */
