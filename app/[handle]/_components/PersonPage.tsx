@@ -1,5 +1,6 @@
 /**
  * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール → 三人組 → 360度評価の組（本人のページだけ） → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
+ * タレントと個人インフラ（報酬・評価・お金の数字）は既定で畳み、見出しを押すと開く（./Reveal.tsx）。
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
@@ -16,6 +17,7 @@ import { canAnswerR360, canEditInfra, canEditLeadNote, canViewR360, talentAccess
 import { latestResultFor } from "@/lib/r360/data";
 import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
+import { Reveal } from "./Reveal";
 import { PersonalInfra } from "./PersonalInfra";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
@@ -142,8 +144,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
 
       {/* タレント：報酬・指標 */}
       {access.detail || access.compensation || metrics.metrics.length > 0 || r360View ? (
-        <section className="mb-12" aria-label="タレント">
-          <h3 className="mb-3">タレント</h3>
+        <Reveal title="タレント" note="報酬・指標・360度評価・グレードとボーナスの履歴">
           {access.compensation ? (
             <div className="mb-6 grid grid-cols-3 gap-3">
               <Fact label="月収" value={payUndisclosed ? "-" : comp ? formatYen(comp.monthlySalary) : "未登録"} sub={!payUndisclosed && comp ? `${formatDate(comp.effectiveOn, { withYear: true })} から` : undefined} />
@@ -275,7 +276,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
               </div>
             </details>
           ) : null}
-        </section>
+        </Reveal>
       ) : null}
 
       {/* 個人インフラ（手当・ツール）。報酬と同じ範囲で見せ、本人と管理者が入れる */}

@@ -13,6 +13,7 @@ import { infraMonthlyOn, perHeadItemsOn } from "@/lib/pl";
 import { loadPerHeadCosts } from "@/lib/pl/queries";
 import { loadAllowances, loadMemberTools } from "@/lib/talent/queries";
 import { AllowanceForm, AllowanceHistory, MemberToolForm, MemberToolHistory } from "./TalentForms";
+import { Reveal } from "./Reveal";
 
 export async function PersonalInfra({
   memberId,
@@ -34,11 +35,7 @@ export async function PersonalInfra({
   const m = infraMonthlyOn(allowances, perHead, tools, today);
 
   return (
-    <section className="mb-12" aria-label="個人インフラ">
-      <div className="mb-3 flex flex-wrap items-baseline gap-3">
-        <h3>個人インフラ</h3>
-        <span className="text-xs text-muted">その人に掛かる月額。人件費に入り、ログの時間に応じて職制に付きます</span>
-      </div>
+    <Reveal title="個人インフラ" note="その人に掛かる月額。人件費に入り、ログの時間に応じて職制に付きます">
 
       <div className="mb-6 grid grid-cols-4 gap-3">
         <Tile label="今の月額の合計（人件費に入る分）" value={formatYen(m.total)} sub={payUndisclosed ? "社長は人件費ではなく経費で持つので、ここの額は PL に入りません" : "法定福利費は家賃補助・交通費にだけ掛かります"} />
@@ -110,7 +107,7 @@ export async function PersonalInfra({
           )}
         </div>
       </div>
-    </section>
+    </Reveal>
   );
 }
 
