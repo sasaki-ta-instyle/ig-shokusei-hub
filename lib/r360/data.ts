@@ -1,10 +1,10 @@
 /**
  * 360度評価の読み書き（サーバ専用）。計算は lib/r360/score.ts、割り当ての決め方は lib/r360/plan.ts、
- * 誰が何をしてよいかは lib/authz の r360.*（lib/talent/access の canViewR360 / canAnswerR360 / canAdminR360）。
+ * 組の読み書きは lib/r360/groups.ts、誰が何をしてよいかは lib/authz の r360.*（lib/talent/access の canViewR360 / canAnswerR360 / canAdminR360）。
  * 書き込みは条件を SQL に入れて行う（評価者本人・未提出・期が回答中のときだけ書ける）。呼ぶ側の権限確認とは別の最後の守り。
  */
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { R360AssignmentKind, R360CycleStatus } from "@/db/schema";
 import { planAssignments } from "./plan";
@@ -14,13 +14,10 @@ import { round1, summarize, toSheet, type ResultSummary } from "./score";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Q = typeof db | Tx;
 
-/** 期の状態が合わない・指標が無いなど、利用者に理由を返して止める失敗。 */
-export class R360Error extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "R360Error";
-  }
-}
+import { R360Error } from "./errors";
+import { activeGroups } from "./groups";
+
+export { R360Error };
 
 /** 締めたときに書くタレント指標のキー。定義は spec §2（自動では作らない）。 */
 export const REVIEW_METRIC_KEY = "review_360";
@@ -49,8 +46,8 @@ export async function createCycle(input: { name: string; periodKey: string }): P
 }
 
 /**
- * 期を開く：今の在籍メンバーの上長・三人組の印を r360_cycle_people に写し、割り当て（self と peer）を作る。draft のときだけ。
- * 回答中の期が他にあれば拒否（DB の部分一意索引でも止まる）。開いた後の組織変更はこの期に影響しない。
+ * 期を開く：今の組（r360_groups。在籍中の人だけ）から割り当て（self と peer）を作り、割り当てのある人を r360_cycle_people に入れる。draft のときだけ。
+ * 回答中の期が他にあれば拒否（DB の部分一意索引でも止まる）。開いた後に組を組み替えると、その期の割り当てにも効く（lib/r360/groups.ts の syncOpenCycle）。
  */
 export async function openCycle(id: number): Promise<{ people: number; assignments: number }> {
   return db.transaction(async (tx) => {
@@ -59,20 +56,11 @@ export async function openCycle(id: number): Promise<{ people: number; assignmen
     if (c.status !== "draft") throw new R360Error("下書きの期だけを開けます");
     const [other] = await tx.select({ id: schema.r360Cycles.id }).from(schema.r360Cycles).where(eq(schema.r360Cycles.status, "open")).limit(1);
     if (other) throw new R360Error("回答中の期がほかにあります。先に締めてください");
-    const people = await tx
-      .select({ id: schema.members.id, leadMemberId: schema.members.leadMemberId, inTrio: schema.members.inTrio })
-      .from(schema.members)
-      .where(isNull(schema.members.archivedAt))
-      .orderBy(asc(schema.members.id));
-    const plan = planAssignments(people);
-    if (people.length > 0) {
-      await tx
-        .insert(schema.r360CyclePeople)
-        .values(people.map((m) => ({ cycleId: id, memberId: m.id, leadMemberId: m.leadMemberId, inTrio: m.inTrio })));
-    }
-    if (plan.length > 0) {
-      await tx.insert(schema.r360Assignments).values(plan.map((p) => ({ cycleId: id, raterId: p.raterId, rateeId: p.rateeId, kind: p.kind })));
-    }
+    const plan = planAssignments(await activeGroups(tx));
+    if (plan.length === 0) throw new R360Error("組がありません。先に「評価の組」で 2 人以上の組を作ってください");
+    const people = [...new Set(plan.map((p) => p.raterId))].sort((a, b) => a - b);
+    await tx.insert(schema.r360CyclePeople).values(people.map((memberId) => ({ cycleId: id, memberId })));
+    await tx.insert(schema.r360Assignments).values(plan.map((p) => ({ cycleId: id, raterId: p.raterId, rateeId: p.rateeId, kind: p.kind })));
     await tx.update(schema.r360Cycles).set({ status: "open", openedAt: new Date() }).where(eq(schema.r360Cycles.id, id));
     return { people: people.length, assignments: plan.length };
   });
@@ -319,7 +307,7 @@ export async function cyclesWithResultsFor(memberId: number, opts: { includeOpen
     .orderBy(desc(schema.r360Cycles.createdAt), desc(schema.r360Cycles.id));
 }
 
-/** その期の写しにその人が入っているか（結果ページの 404 判定）。 */
+/** その期に割り当てのある人か（結果ページの 404 判定）。 */
 export async function isCyclePerson(cycleId: number, memberId: number): Promise<boolean> {
   const [r] = await db
     .select({ id: schema.r360CyclePeople.memberId })

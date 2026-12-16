@@ -6,10 +6,9 @@ import { describe, expect, it } from "vitest";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
 import { parseR360Audience, parseR360Scope, parseR360Testers, r360OpenTo, type R360Scope } from "@/lib/r360/audience";
 import { computeR360Admin, computeR360Answer, computeR360View, computeTalentAccess } from "@/lib/talent/access-rules";
-import { peersOf, planAssignments, R360_PERIOD_KEY } from "@/lib/r360/plan";
+import { diffAssignments, peersOf, planAssignments, R360_GROUP_MAX, R360_GROUP_MIN, R360_PERIOD_KEY } from "@/lib/r360/plan";
 import { MAX_SCORE, QUESTIONS, QUESTION_COUNT, SECTIONS, sectionOf } from "@/lib/r360/questions";
 import { round1, sectionTotals, sheetTotal, summarize, toSheet, type Sheet } from "@/lib/r360/score";
-import { trioGroupsOf } from "@/lib/talent/trio";
 
 // ─── 設問 ─────────────────────────────────────────────────────────────
 
@@ -97,34 +96,40 @@ describe("r360: 点数", () => {
 // ─── 割り当て（三人組は lib/talent/trio.ts をそのまま使う） ─────────────
 
 describe("r360: 割り当て", () => {
-  // 1 = 長（2・3 の組）、2 = 長でもある（4 の組）、3 = メンバー、4 = 2 の部下、5 = in_trio=false、6 = 上長も部下もいない
-  const M = [
-    { id: 1, leadMemberId: null, inTrio: true },
-    { id: 2, leadMemberId: 1, inTrio: true },
-    { id: 3, leadMemberId: 1, inTrio: true },
-    { id: 4, leadMemberId: 2, inTrio: true },
-    { id: 5, leadMemberId: 1, inTrio: false },
-    { id: 6, leadMemberId: null, inTrio: true },
-  ];
-  it("相手＝入っている全ての組の全員（長＋メンバー）から本人を除いたもの", () => {
-    expect(trioGroupsOf(2, M)).toEqual([
-      { leaderId: 2, memberIds: [4] },
-      { leaderId: 1, memberIds: [2, 3] },
-    ]);
-    expect(peersOf(1, M)).toEqual([2, 3]);
-    expect(peersOf(2, M)).toEqual([1, 3, 4]);
-    expect(peersOf(3, M)).toEqual([1, 2]);
-    expect(peersOf(4, M)).toEqual([2]);
-    expect(peersOf(5, M)).toEqual([]);
-    expect(peersOf(6, M)).toEqual([]);
+  // 組は管理者が組む（上長ラインとは別）。[1,2,3] は 3 人組、[4,5] は 2 人組、6 は組に入っていない
+  const G = [[1, 2, 3], [5, 4]];
+  it("相手＝同じ組のほかの人。組に入っていない人には相手がいない", () => {
+    expect(peersOf(1, G)).toEqual([2, 3]);
+    expect(peersOf(3, G)).toEqual([1, 2]);
+    expect(peersOf(4, G)).toEqual([5]);
+    expect(peersOf(6, G)).toEqual([]);
   });
-  it("相手がいる人に self、相手ごとに peer。peer は両方向にそろう", () => {
-    const plan = planAssignments(M);
-    expect(plan.filter((p) => p.kind === "self").map((p) => p.raterId)).toEqual([1, 2, 3, 4]);
+  it("組の全員に self、相手ごとに peer。peer は両方向にそろう", () => {
+    const plan = planAssignments(G);
+    expect(plan.filter((p) => p.kind === "self").map((p) => p.raterId)).toEqual([1, 2, 3, 4, 5]);
     const peers = plan.filter((p) => p.kind === "peer").map((p) => `${p.raterId}>${p.rateeId}`);
-    expect(peers).toEqual(["1>2", "1>3", "2>1", "2>3", "2>4", "3>1", "3>2", "4>2"]);
+    expect(peers).toEqual(["1>2", "1>3", "2>1", "2>3", "3>1", "3>2", "4>5", "5>4"]);
     for (const p of plan.filter((x) => x.kind === "peer")) expect(peers).toContain(`${p.rateeId}>${p.raterId}`);
-    expect(plan.some((p) => p.raterId === 5 || p.rateeId === 5 || p.raterId === 6)).toBe(false);
+    expect(plan.some((p) => p.raterId === 6 || p.rateeId === 6)).toBe(false);
+  });
+  it("1 人だけの組（ほかが在籍でなくなった）には割り当てない", () => {
+    expect(planAssignments([[7]])).toEqual([]);
+  });
+  it("組は基本 3 人、2〜4 人まで", () => {
+    expect([R360_GROUP_MIN, R360_GROUP_MAX]).toEqual([2, 4]);
+  });
+  it("回答中の組み替え：足りない割り当てを足し、外れた未提出だけ消す（提出済みは残す）", () => {
+    // 今：[1,2,3] の組。3 は 1 を提出済み。組み替えて [1,2,8]（中途入社の 8 を入れ、3 を外す）
+    const current = planAssignments([[1, 2, 3]]).map((p, i) => ({ id: i + 1, ...p, submitted: p.raterId === 3 && p.rateeId === 1 }));
+    const { add, removeIds } = diffAssignments(current, planAssignments([[1, 2, 8]]));
+    expect(add.map((p) => `${p.raterId}>${p.rateeId}`)).toEqual(["1>8", "2>8", "8>8", "8>1", "8>2"]);
+    const removed = current.filter((c) => removeIds.includes(c.id)).map((c) => `${c.raterId}>${c.rateeId}`);
+    expect(removed).toEqual(["1>3", "2>3", "3>3", "3>2"]);
+    expect(removed).not.toContain("3>1");
+  });
+  it("組が変わらなければ差分は無い", () => {
+    const current = planAssignments(G).map((p, i) => ({ id: i + 1, ...p, submitted: false }));
+    expect(diffAssignments(current, planAssignments(G))).toEqual({ add: [], removeIds: [] });
   });
   it("期間キーは半期の形だけ", () => {
     expect(R360_PERIOD_KEY.test("2027H1")).toBe(true);

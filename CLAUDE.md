@@ -118,11 +118,12 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | 場所 | 中身 |
 |---|---|
 | `lib/r360/questions.ts` `lib/r360/questions.data.ts` | 設問 111 問・8 区分（自由記述は無い。全社向けの 360 で書く）。`questions.data.ts` は `pnpm questions`（`scripts/build-questions.mjs`）が `ig-360-questions/360度_設問111_v2.md` から作る生成物（手で直さない） |
-| `lib/r360/score.ts` `lib/r360/plan.ts` | 点数（合計と区分ごとだけ。設問ごとの内訳は出さない）の集計（純関数）と割り当て（三人組は `lib/talent/trio.ts` をそのまま使う）。テストは `tests/r360.test.ts` |
-| `lib/r360/data.ts` | DB の読み書き。期を開く（在籍メンバーの写し＋割り当て）・締める（`R360_AUDIENCE=all` のとき同じトランザクションで `review_360` に他者評価の平均を書く）・回答の保存（SQL の条件で評価者本人・未提出・回答中だけ。行を押さえて提出・締めと競らない）・結果（他者評価は締めた期だけ数える。回答中の期の結果は本人だけが開ける） |
-| テーブル `r360_cycles` `r360_cycle_people` `r360_assignments` `r360_answers` | 期 / 開いた時点のメンバーの写し / 割り当て（self・peer）/ 回答（0・1）。CSV の書き出し（`lib/export/tables.ts`）には入れない |
+| `lib/r360/score.ts` `lib/r360/plan.ts` | 点数（合計と区分ごとだけ。設問ごとの内訳は出さない）の集計（純関数）と割り当て（管理者が組んだ評価の組から作る。上長ラインの三人組 `lib/talent/trio.ts` は使わない。回答中の組み替えの差分も）。テストは `tests/r360.test.ts` |
+| `lib/r360/groups.ts` | 評価の組（基本 3 人、2〜4 人。1 人 1 組）の読み書き。組を変えたら回答中の期の割り当てを同じトランザクションでそろえる（未提出は消し、提出済みは残す） |
+| `lib/r360/data.ts` | DB の読み書き。期を開く（評価の組から割り当て）・締める（`R360_AUDIENCE=all` のとき同じトランザクションで `review_360` に他者評価の平均を書く）・回答の保存（SQL の条件で評価者本人・未提出・回答中だけ。行を押さえて提出・締めと競らない）・結果（他者評価は締めた期だけ数える。回答中の期の結果は本人だけが開ける） |
+| テーブル `r360_groups` `r360_group_members` `r360_cycles` `r360_cycle_people` `r360_assignments` `r360_answers` | 評価の組 / 組の顔ぶれ / 期 / その期に割り当てのある人 / 割り当て（self・peer）/ 回答（0・1）。CSV の書き出し（`lib/export/tables.ts`）には入れない |
 | `app/360/` | `/360`（自分の割り当て）・`/360/answer/[assignmentId]`・`/360/results/[cycleId]/[memberId]`。人のページのブロックは `app/[handle]/_components/R360Block.tsx` |
-| `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360度評価（期を作る・開く・締める・再計算して反映・進み具合） |
+| `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360度評価（評価の組・期を作る・開く・締める・再計算して反映・進み具合） |
 
 権限は `lib/authz.ts` の `r360.answer`（評価者本人だけ）/ `r360.viewResult`（`talent.viewDetail` と同じ線）/ `r360.admin`（管理者として見ている管理者）。AUTH_MODE=open では `lib/talent/access.ts` の canAnswerR360 / canViewR360 / canAdminR360 がすべて閉じる。
 

@@ -13,6 +13,8 @@ import * as schema from "@/db/schema";
  */
 export const EXCLUDED_TABLES: readonly string[] = [
   "sessions",
+  "r360_groups",
+  "r360_group_members",
   "r360_cycles",
   "r360_cycle_people",
   "r360_assignments",

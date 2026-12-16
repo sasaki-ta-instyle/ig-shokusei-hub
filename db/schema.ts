@@ -761,7 +761,8 @@ export const leadNotes = pgTable(
 );
 
 // ─── 360度評価（三人組） ──────────────────────────────────────────────
-// r360_cycles（期）→ r360_cycle_people（開いた時点の三人組の写し）→ r360_assignments（誰が誰を評価するか）→ r360_answers（自由記述は持たない。全社向けの 360 で書く）
+// r360_groups / r360_group_members（管理者が組む評価の組。期をまたいで使い、いつでも組み替えられる）
+// r360_cycles（期）→ r360_cycle_people（その期に割り当てのある人）→ r360_assignments（誰が誰を評価するか）→ r360_answers（自由記述は持たない。全社向けの 360 で書く）
 // 割り当ての決め方は lib/r360/plan.ts、読み書きは lib/r360/data.ts、権限は lib/authz の r360.*。
 
 export const r360CycleStatusEnum = pgEnum("r360_cycle_status", ["draft", "open", "closed"]);
@@ -769,7 +770,7 @@ export const r360AssignmentKindEnum = pgEnum("r360_assignment_kind", ["self", "p
 export type R360CycleStatus = (typeof r360CycleStatusEnum.enumValues)[number];
 export type R360AssignmentKind = (typeof r360AssignmentKindEnum.enumValues)[number];
 
-/** 360度評価の期。draft で作り、open で三人組を写して割り当てを作り、closed で締めて review_360 に書く。open は同時に 1 つだけ。 */
+/** 360度評価の期。draft で作り、open で組（r360_groups）から割り当てを作り、closed で締めて review_360 に書く。open は同時に 1 つだけ。 */
 export const r360Cycles = pgTable(
   "r360_cycles",
   {
@@ -789,7 +790,31 @@ export const r360Cycles = pgTable(
   ],
 );
 
-/** 期を開いた時点の三人組の構造（在籍メンバーの上長・in_trio）。開いた後の組織変更はその期に影響しない。 */
+/**
+ * 360度評価の組。管理者が 管理 → 360度評価 で組む（基本 3 人、2〜4 人まで）。上長ライン（lib/talent/trio.ts）とは別で、
+ * 誰と評価し合うかだけを決める。結果を見られる範囲は上長ラインのまま（lib/authz の r360.viewResult）。
+ * 期をまたいで使い、回答中の期があるときに組み替えると、その期の割り当てにもすぐ効く（lib/r360/groups.ts）。
+ */
+export const r360Groups = pgTable("r360_groups", {
+  id: serial("id").primaryKey(),
+  createdAt: createdAt(),
+});
+
+/** 組の顔ぶれ。1 人が入れる組は 1 つだけ（member_id が主キー）。 */
+export const r360GroupMembers = pgTable(
+  "r360_group_members",
+  {
+    memberId: integer("member_id")
+      .primaryKey()
+      .references(() => members.id, { onDelete: "cascade" }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => r360Groups.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("r360_group_members_group_idx").on(t.groupId)],
+);
+
+/** その期に割り当てのある人（割り当ての外部キーの相手）。期を開いたときと、回答中に組を組み替えたときに足す。 */
 export const r360CyclePeople = pgTable(
   "r360_cycle_people",
   {
@@ -799,13 +824,11 @@ export const r360CyclePeople = pgTable(
     memberId: integer("member_id")
       .notNull()
       .references(() => members.id),
-    leadMemberId: integer("lead_member_id").references(() => members.id),
-    inTrio: boolean("in_trio").notNull(),
   },
   (t) => [primaryKey({ columns: [t.cycleId, t.memberId] })],
 );
 
-/** 誰（rater）が誰（ratee）を評価するか。self は本人、peer は三人組の相手。提出後は回答を変えられない。 */
+/** 誰（rater）が誰（ratee）を評価するか。self は本人、peer は同じ組の相手。提出後は回答を変えられない。 */
 export const r360Assignments = pgTable(
   "r360_assignments",
   {
