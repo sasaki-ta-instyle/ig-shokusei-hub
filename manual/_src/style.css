@@ -44,8 +44,6 @@ h1, h2, h3, h4 { font-family: var(--font-display); }
 .sidebar-brand img { height: 14px; width: auto; display: block; }
 .sidebar-brand-label, .toc-title { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-text-muted); }
 .toc-title { margin-bottom: 10px; }
-.sidebar-switch { display: block; margin-bottom: 24px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--color-bg); font-size: 0.8125rem; line-height: 1.5; }
-.sidebar-switch small { display: block; font-size: 0.6875rem; color: var(--color-text-muted); }
 .toc-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .toc-list li { margin: 0; }
 .toc-list a { display: block; padding: 5px 12px; border-radius: var(--r-sm); font-size: 0.8125rem; line-height: 1.5; color: var(--color-text-muted); transition: background var(--transition-fast), color var(--transition-fast); }
