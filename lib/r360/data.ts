@@ -57,7 +57,7 @@ export async function openCycle(id: number): Promise<{ people: number; assignmen
     const [other] = await tx.select({ id: schema.r360Cycles.id }).from(schema.r360Cycles).where(eq(schema.r360Cycles.status, "open")).limit(1);
     if (other) throw new R360Error("回答中の期がほかにあります。先に締めてください");
     const plan = planAssignments(await activeGroups(tx));
-    if (plan.length === 0) throw new R360Error("組がありません。先に「評価の組」で 2 人以上の組を作ってください");
+    if (plan.length === 0) throw new R360Error("組がありません。先に「三人組」で 2 人以上の組を作ってください");
     const people = [...new Set(plan.map((p) => p.raterId))].sort((a, b) => a - b);
     await tx.insert(schema.r360CyclePeople).values(people.map((memberId) => ({ cycleId: id, memberId })));
     await tx.insert(schema.r360Assignments).values(plan.map((p) => ({ cycleId: id, raterId: p.raterId, rateeId: p.rateeId, kind: p.kind })));

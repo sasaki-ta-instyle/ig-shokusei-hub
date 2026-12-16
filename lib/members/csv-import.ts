@@ -48,7 +48,7 @@ export const MEMBER_CSV_HELP: Record<(typeof MEMBER_CSV_HEADER)[number], string>
   is_admin: "管理者なら 1、外すなら 0",
   primary_shokusei: "主な職制（コード pr か名前 PR）",
   extra_shokusei: "兼務（; 区切り。外すときは -）",
-  lead: "上長（三人組の長）のメールか名前。外すときは -",
+  lead: "上長のメールか名前。外すときは -",
   hire_date: "入社日 2026-04-01",
   birth_date: "生年月日 1990-04-01",
   mbti: "INTJ / INTJ-A の形",

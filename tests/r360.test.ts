@@ -93,7 +93,7 @@ describe("r360: 点数", () => {
   });
 });
 
-// ─── 割り当て（三人組は lib/talent/trio.ts をそのまま使う） ─────────────
+// ─── 割り当て（管理者が組んだ三人組から作る） ─────────────
 
 describe("r360: 割り当て", () => {
   // 組は管理者が組む（上長ラインとは別）。[1,2,3] は 3 人組、[4,5] は 2 人組、6 は組に入っていない
@@ -185,7 +185,7 @@ describe("r360: authz", () => {
     ];
     for (const [a, r] of cases) expect(can(a, "r360.viewResult", r), `${a.id}->${r.memberId}`).toBe(can(a, "talent.viewDetail", r));
   });
-  it("本人・三人組の上長・職制長（部下）・管理者は見られる", () => {
+  it("本人・上長・職制長（部下）・管理者は見られる", () => {
     expect(can(m3, "r360.viewResult", R3)).toBe(true);
     expect(can(lead, "r360.viewResult", R3)).toBe(true);
     expect(can(chief, "r360.viewResult", R3)).toBe(true);

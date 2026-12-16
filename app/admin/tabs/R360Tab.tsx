@@ -1,5 +1,5 @@
 /**
- * 管理 → 360度評価：評価の組（管理者が組む。基本 3 人）と、期を作る・開く・締める・再計算して反映、人ごとの進み具合。
+ * 管理 → 360度評価：三人組（管理者が組む。基本 3 人）と、期を作る・開く・締める・再計算して反映、人ごとの進み具合。
  * タブは lib/talent/access の canAdminR360（lib/authz の r360.admin）の人にだけ出す（app/admin/page.tsx）。保存は ../r360-actions.ts。
  * 締めると、提出済みの他者評価が 1 件以上ある人の他者評価の平均（小数 1 桁）がタレント指標 review_360（期の period_key）に入る（R360_AUDIENCE=admin の運用テスト中は、R360_TESTERS で人を足していても入れない）。
  */
@@ -30,7 +30,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
     <div className="flex flex-col gap-8">
       <p className="max-w-3xl text-sm text-muted">
         <Budoux>
-          評価し合う組は下の「評価の組」で管理者が組みます（基本 3 人、端数は 2〜4 人。1 人が入れる組は 1 つ）。上長ラインの三人組とは別で、結果を見られる人（本人・上長・職制長・管理者）は変わりません。期を開くと、その時点の組で割り当てを作ります（組の全員に自己評価、同じ組の相手ごとに他者評価）。回答中に組を組み替えると、その期の割り当てにもすぐ効きます（中途入社の人を入れればその期から答えられ、外した人のまだ提出していない割り当ては消えます。提出済みは残します）。締めると回答・提出はできなくなり、提出済みの他者評価が 1 件以上ある人の他者評価の平均をタレント指標「360度評価」に書きます（管理者だけに出している運用テスト中は書かず、全員に出した後で「再計算して反映」で書きます）。
+          評価し合う組は下の「三人組」で管理者が組みます（基本 3 人、端数は 2〜4 人。1 人が入れる組は 1 つ）。組は人のページにも「三人組」として出ます。結果を見られる人は組ではなく上長ラインで決まります（本人・上長・職制長・管理者）。期を開くと、その時点の組で割り当てを作ります（組の全員に自己評価、同じ組の相手ごとに他者評価）。回答中に組を組み替えると、その期の割り当てにもすぐ効きます（中途入社の人を入れればその期から答えられ、外した人のまだ提出していない割り当ては消えます。提出済みは残します）。締めると回答・提出はできなくなり、提出済みの他者評価が 1 件以上ある人の他者評価の平均をタレント指標「360度評価」に書きます（管理者だけに出している運用テスト中は書かず、全員に出した後で「再計算して反映」で書きます）。
         </Budoux>
       </p>
 
@@ -91,7 +91,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
                         action={openR360Cycle}
                         submitLabel="開く"
                         disabled={hasOpen}
-                        confirmMessage={`「${c.name}」を開きます。今の評価の組で割り当てを作ります。`}
+                        confirmMessage={`「${c.name}」を開きます。今の三人組で割り当てを作ります。`}
                       >
                         <input type="hidden" name="id" value={c.id} />
                       </ActionForm>
@@ -177,7 +177,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
 
 const slots = Array.from({ length: R360_GROUP_MAX }, (_, i) => i);
 
-/** 評価の組：組ごとに顔ぶれを選んで保存・消す。選択肢はほかの組に入っていない在籍メンバー（と、その組の今の人）。 */
+/** 三人組：組ごとに顔ぶれを選んで保存・消す。選択肢はほかの組に入っていない在籍メンバー（と、その組の今の人）。 */
 function GroupsSection({
   groups,
   candidates,
@@ -198,8 +198,8 @@ function GroupsSection({
   };
   const effect = hasOpen ? "回答中の期の割り当てにもすぐ効きます。" : "";
   return (
-    <section aria-label="評価の組">
-      <h4 className="mb-3">評価の組</h4>
+    <section aria-label="三人組">
+      <h4 className="mb-3">三人組</h4>
       <div className="flex flex-col gap-2">
         {groups.length === 0 ? <p className="text-sm text-muted">まだありません。下で組を作ってください</p> : null}
         {groups.map((g, i) => (

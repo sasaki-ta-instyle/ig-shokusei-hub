@@ -422,7 +422,6 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       isAdmin,
       primaryShokuseiId,
       leadMemberId,
-      inTrio: v.bool(fd, "inTrio"),
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
     };
     if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {

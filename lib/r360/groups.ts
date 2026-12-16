@@ -1,5 +1,5 @@
 /**
- * 360度評価の組（r360_groups）の読み書き（サーバ専用）。管理者が 管理 → 360度評価 で組む。
+ * 三人組（r360_groups。360度評価はこの組で評価し合う）の読み書き（サーバ専用）。管理者が 管理 → 360度評価 で組む。
  * 組を変えたら、回答中の期があれば同じトランザクションでその期の割り当てをそろえる（syncOpenCycle）：
  * 中途入社の人を組に入れればその期の回答に加わり、組から外した人のまだ提出していない割り当ては消える（提出済みは残す）。
  */
@@ -143,7 +143,7 @@ export async function groupCandidates(): Promise<{ id: number; name: string }[]>
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
 }
 
-/** その人と同じ評価の組の在籍中の人（本人を除く、並び順）。組に入っていなければ null。人のページの「360度評価の組」用。 */
+/** その人と同じ三人組の在籍中の人（本人を除く、並び順）。組に入っていなければ null。人のページの「三人組」用。 */
 export async function groupPeersOf(memberId: number): Promise<{ id: number; name: string }[] | null> {
   const [mine] = await db
     .select({ groupId: schema.r360GroupMembers.groupId })

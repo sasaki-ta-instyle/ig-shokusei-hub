@@ -25,7 +25,7 @@ export type Actor = {
   primaryShokuseiId: number | null;
   /** 自職制 = primary_shokusei_id ＋ member_shokusei（兼務）。 */
   shokuseiIds: ReadonlySet<number>;
-  /** 三人組の部下（members.lead_member_id が自分のメンバー）。 */
+  /** 部下（members.lead_member_id が自分のメンバー）。 */
   subordinateIds: ReadonlySet<number>;
 };
 
@@ -143,13 +143,13 @@ const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includ
 
 /**
  * 職制長が台帳を見て・ログを承認する相手：自職制の上長。「直属の上長が見る」を上にのばしたもので、メンバー全員の台帳までは見ない。
- * 三人組に入っていない人（上長がいない）と、職制長が上長を兼ねている三人組の人は職制長が見る（design.md §8-8）。
+ * 上長がいない人と、職制長が上長を兼ねている人は職制長が見る（design.md §8-8）。
  */
 const chiefCovers = (a: Actor, r: MemberRef) =>
   r.shokuseiIds.some((id) => inOwnShokusei(a, id)) && (r.role === "lead" || r.leadMemberId === null || r.leadMemberId === a.id);
 
 /**
- * 台帳の範囲：本人と、その人の台帳を見る人（管理者として見ている管理者・職制長（chiefCovers）・三人組の上長）。
+ * 台帳の範囲：本人と、その人の台帳を見る人（管理者として見ている管理者・職制長（chiefCovers）・上長）。
  */
 const ledgerLineCovers = (a: Actor, r: MemberRef): boolean => {
   switch (a.role) {
@@ -165,8 +165,8 @@ const ledgerLineCovers = (a: Actor, r: MemberRef): boolean => {
 };
 
 /**
- * タレントの上長ライン（本人は含まない）：管理者として見ている管理者・三人組の上長・職制長。
- * 台帳と違い、職制長は自職制の全員（三人組のメンバーも含む。ほかの職制長は除く）を見る。
+ * タレントの上長ライン（本人は含まない）：管理者として見ている管理者・上長・職制長。
+ * 台帳と違い、職制長は自職制の全員（上長のいる人も含む。ほかの職制長は除く）を見る。
  * 人を見る線は「上長 → 職制長」と上にたどれるべきで、上長がいるメンバーの事実（遅刻・会議の様子）も職制長に届くようにするため。
  */
 const talentLineCovers = (a: Actor, r: MemberRef): boolean => {
@@ -187,7 +187,7 @@ const isUnderChief = (a: Actor, r: MemberRef): boolean =>
   r.memberId !== a.id && (r.upperLeadIds ?? (r.leadMemberId === null ? [] : [r.leadMemberId])).includes(a.id);
 
 /**
- * メンバーの数値（グレードの履歴・360・line の指標）：管理者・三人組の上長・職制長（部下だけ）。
+ * メンバーの数値（グレードの履歴・360・line の指標）：管理者・上長・職制長（部下だけ）。
  * 職制長が職制の全員ではなく部下だけを見るのは、数値は人を評価する線の上だけに出すため。上長メモは talentLineCovers のまま。
  */
 const talentNumbersCover = (a: Actor, r: MemberRef): boolean => {

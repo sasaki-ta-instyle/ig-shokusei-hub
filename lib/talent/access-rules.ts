@@ -10,7 +10,7 @@ import { r360OpenTo, type R360Scope } from "@/lib/r360/audience";
 export type TalentAccess = {
   /** 名前・職制・入社日（現グレードは talent.viewGrade で別に判定）。 */
   basic: boolean;
-  /** 昇降格の履歴・年齢・360・line の指標。本人・管理者・三人組の上長・職制長（部下だけ）。 */
+  /** 昇降格の履歴・年齢・360・line の指標。本人・管理者・上長・職制長（部下だけ）。 */
   detail: boolean;
   /** 月収・年収・ボーナスとその履歴。本人・管理者・職制長（部下だけ）。 */
   compensation: boolean;

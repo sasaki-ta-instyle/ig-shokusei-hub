@@ -1,5 +1,5 @@
 /**
- * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール（職制・入社日・MBTI。グレード・前回の昇降格・年齢は畳む）→ 三人組 → 360度評価の組（本人のページだけ） → タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
+ * 人のページ（/<handle>、本人の / も同じ）。上から：プロフィール（職制・入社日・MBTI。グレード・前回の昇降格・年齢は畳む）→ 三人組（管理者が組む。360度評価もこの組）→ タレント（報酬・指標・360度評価）→ 上長メモ → ダッシュボード。
  * タレントと個人インフラ（報酬・評価・お金の数字）は既定で畳み、見出しを押すと開く（./Reveal.tsx）。
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
@@ -13,7 +13,7 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canAnswerR360, canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
+import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
 import { latestResultFor } from "@/lib/r360/data";
 import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
@@ -22,7 +22,6 @@ import { RevealAll } from "./RevealAll";
 import { PersonalInfra } from "./PersonalInfra";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
-import { trioGroupsOf } from "@/lib/talent/trio";
 import { MBTI_EXAMPLE } from "@/lib/talent/mbti";
 import {
   comparableValue,
@@ -68,10 +67,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const today = todayIso();
   // 360度評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
   const r360View = canViewR360(viewer, subject.ref);
-  // 360度評価の組（管理者が組む、評価し合う相手）：本人のページだけ。360 を出している人（R360_AUDIENCE / R360_TESTERS）に限る
-  const r360GroupView = self && canAnswerR360(viewer, memberId);
 
-  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360, r360Peers] = await Promise.all([
+  const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360, trioPeers] = await Promise.all([
     loadTalentBasic(memberId),
     loadGradeChanges([memberId]),
     access.detail ? loadPersonalDetail(memberId) : Promise.resolve(null),
@@ -82,7 +79,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     loadTrioMembers(),
     loadPageHandles(),
     r360View ? latestResultFor(memberId, { includeOpen: self }) : Promise.resolve(null),
-    r360GroupView ? groupPeersOf(memberId) : Promise.resolve(null),
+    groupPeersOf(memberId), // 三人組（組に入っていなければ null）
   ]);
   if (!basic) notFound();
 
@@ -149,11 +146,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
         <div className="mb-8" />
       )}
 
-      {/* 三人組（人数は組による） */}
-      <TrioSection memberId={memberId} members={trioMembers} handles={handles} />
-
-      {/* 360度評価の組（本人のページだけ） */}
-      {r360Peers ? <R360GroupSection peers={r360Peers} members={trioMembers} handles={handles} /> : null}
+      {/* 三人組（管理者が組む。組に入っていなければ出さない） */}
+      {trioPeers ? <TrioSection peers={trioPeers} members={trioMembers} handles={handles} /> : null}
 
       {/* タレント：報酬・指標 */}
       {access.detail || access.compensation || metrics.metrics.length > 0 || r360View ? (
@@ -257,7 +251,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                     <Input id="profile-mbti" label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={basic.mbti ?? ""} />
                   </ActionForm>
                   <p className="mt-2 text-xs text-muted">
-                    名前・職制・役割・上長・三人組は <Link href="/admin?tab=members">管理 → メンバー</Link> で直します
+                    名前・職制・役割・上長は <Link href="/admin?tab=members">管理 → メンバー</Link>、三人組は <Link href="/admin?tab=r360">管理 → 360度評価</Link> で直します
                   </p>
                 </EditBlock>
                 <EditBlock title="グレード" how="適用日ごとに履歴へ足します。間違えた行は上の「グレードの履歴」で消してから入れ直します">
@@ -443,53 +437,14 @@ function changeText(unit: TalentUnit, now: HalfSummary, prev: HalfSummary): stri
 
 type TrioMember = Awaited<ReturnType<typeof loadTrioMembers>>[number];
 
-function TrioSection({ memberId, members, handles }: { memberId: number; members: TrioMember[]; handles: Map<number, string> }) {
-  const groups = trioGroupsOf(memberId, members);
-  if (groups.length === 0) return null;
+/** 三人組：管理者が組んだ組（管理 → 360度評価。lib/r360/groups.ts）。360度評価はこの組でお互いを評価する。本人は並べず、人数は本人を含めて出す。 */
+function TrioSection({ peers, members, handles }: { peers: { id: number; name: string }[]; members: TrioMember[]; handles: Map<number, string> }) {
   const byId = new Map(members.map((m) => [m.id, m]));
   return (
     <section className="mb-8" aria-label="三人組">
       <h3 className="mb-3">三人組</h3>
-      <div className="flex flex-col gap-3">
-        {groups.map((g) => {
-          const leader = byId.get(g.leaderId)!;
-          const size = 1 + g.memberIds.length;
-          // 本人は並べない（組の人数は本人を含めて数える）
-          const people = [g.leaderId, ...g.memberIds].filter((id) => id !== memberId).map((id) => byId.get(id)!);
-          return (
-            <div key={g.leaderId} className="rounded-[var(--r)] bg-surface px-4 py-3">
-              <div className="mb-2 text-xs text-muted">
-                {g.leaderId === memberId ? "上長として持っている組" : `上長 ${leader.name} の組`}（{size} 人）
-              </div>
-              <ul className="flex flex-wrap gap-2">
-                {people.map((p) => {
-                  const handle = handles.get(p.id);
-                  return (
-                    <li key={p.id} className="rounded-[var(--r-sm)] bg-surface-2 px-3 py-2">
-                      <div className="text-sm font-semibold">{handle ? <Link href={`/${handle}`}>{p.name}</Link> : p.name}</div>
-                      <div className="text-xs text-muted">
-                        {[p.id === g.leaderId ? "上長" : null, p.primaryShokuseiName].filter(Boolean).join("・")}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-/** 360度評価の組：管理者が組んだ、評価し合う相手（本人は並べない。人数は本人を含めて出す）。上長ラインの三人組とは別。 */
-function R360GroupSection({ peers, members, handles }: { peers: { id: number; name: string }[]; members: TrioMember[]; handles: Map<number, string> }) {
-  const byId = new Map(members.map((m) => [m.id, m]));
-  return (
-    <section className="mb-8" aria-label="360度評価の組">
-      <h3 className="mb-3">360度評価の組</h3>
       <div className="rounded-[var(--r)] bg-surface px-4 py-3">
-        <div className="mb-2 text-xs text-muted">360度評価でお互いを評価する組（{1 + peers.length} 人）。管理者が組みます</div>
+        <div className="mb-2 text-xs text-muted">{1 + peers.length} 人の組。管理者が組み、360度評価はこの組でお互いを評価します</div>
         {peers.length === 0 ? (
           <p className="text-sm text-muted">ほかの人がいません</p>
         ) : (

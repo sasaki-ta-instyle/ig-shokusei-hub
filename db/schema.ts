@@ -300,13 +300,8 @@ export const members = pgTable(
   /** 管理者（マスタ編集・全職制の閲覧）。管理者の人は「管理者として見る ⇄ 役割で見る」を切り替えられる（lib/session.ts）。 */
   isAdmin: boolean("is_admin").notNull().default(false),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
-  /** 上長（ログの承認・台帳とタレントを見る上長ライン。三人組の長もこの人）。 */
+  /** 上長（ログの承認・台帳とタレントを見る上長ライン）。三人組（360度評価の組）とは別。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),
-  /**
-   * 上長の三人組に入っているか。上長がいても三人組には入らない人（上長ラインだけの人）は false。
-   * 三人組の見え方（lib/talent/trio.ts）だけに効き、上長ライン（承認・見られる範囲）は lead_member_id のまま。
-   */
-  inTrio: boolean("in_trio").notNull().default(true),
   passwordHash: text("password_hash").notNull(),
   /** 予定を Google カレンダー等に出す iCal フィードの秘密トークン（/api/calendar/feed/<token>）。null = 未発行。 */
   calendarFeedToken: text("calendar_feed_token").unique(),
@@ -761,7 +756,7 @@ export const leadNotes = pgTable(
 );
 
 // ─── 360度評価（三人組） ──────────────────────────────────────────────
-// r360_groups / r360_group_members（管理者が組む評価の組。期をまたいで使い、いつでも組み替えられる）
+// r360_groups / r360_group_members（管理者が組む三人組。期をまたいで使い、いつでも組み替えられる）
 // r360_cycles（期）→ r360_cycle_people（その期に割り当てのある人）→ r360_assignments（誰が誰を評価するか）→ r360_answers（自由記述は持たない。全社向けの 360 で書く）
 // 割り当ての決め方は lib/r360/plan.ts、読み書きは lib/r360/data.ts、権限は lib/authz の r360.*。
 
@@ -791,7 +786,7 @@ export const r360Cycles = pgTable(
 );
 
 /**
- * 360度評価の組。管理者が 管理 → 360度評価 で組む（基本 3 人、2〜4 人まで）。上長ライン（lib/talent/trio.ts）とは別で、
+ * 三人組（360度評価の組）。管理者が 管理 → 360度評価 で組む（基本 3 人、2〜4 人まで）。上長ライン（lead_member_id）とは別で、
  * 誰と評価し合うかだけを決める。結果を見られる範囲は上長ラインのまま（lib/authz の r360.viewResult）。
  * 期をまたいで使い、回答中の期があるときに組み替えると、その期の割り当てにもすぐ効く（lib/r360/groups.ts）。
  */

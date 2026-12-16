@@ -1,6 +1,6 @@
 /**
  * /360/results/[cycleId]/[memberId] 360度評価の結果：点数（自己評価・他者評価の平均・差・区分ごと）だけ。設問ごとの内訳と自由記述は無い。
- * 締めた期を見られるのは talent.viewDetail と同じ人（lib/authz の r360.viewResult：本人・管理者・三人組の上長・職制長（部下だけ））。
+ * 締めた期を見られるのは talent.viewDetail と同じ人（lib/authz の r360.viewResult：本人・管理者・上長・職制長（部下だけ））。
  * 回答中の期は本人だけ（他者評価は締めた後に出す）。それ以外と AUTH_MODE=open は 403。見られないときは結果を DB から読まない。
  */
 import type { Metadata } from "next";

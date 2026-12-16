@@ -1,6 +1,6 @@
 "use server";
 /**
- * 管理 → 360度評価 の操作：評価の組を作る・組み替える・消す（回答中の期があればその割り当てもそろえる）、
+ * 管理 → 360度評価 の操作：三人組を作る・組み替える・消す（回答中の期があればその割り当てもそろえる）、
  * 期を作る・開く・締める（同じトランザクションで review_360 に書く。R360_AUDIENCE=admin の間は書かない）・再計算して反映。
  * 入口で requireActor → lib/talent/access の canAdminR360（lib/authz の r360.admin＝管理者として見ている管理者。AUTH_MODE=open は閉じる）→ 入力検証。
  */
@@ -62,7 +62,7 @@ export async function recalcR360Cycle(_prev: ActionResult, fd: FormData): Promis
   });
 }
 
-// ─── 評価の組 ─────────────────────────────────────────────────────────
+// ─── 三人組 ───────────────────────────────────────────────────────────
 
 /** 組の欄（name="memberId" の選択欄。空の欄は飛ばす）。重複は groups.ts で理由を付けて止める。 */
 function groupMemberIds(fd: FormData): number[] {

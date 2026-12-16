@@ -145,7 +145,7 @@ describe("authz", () => {
     const prTrioMember = { memberId: 21, shokuseiIds: [PR], leadMemberId: 99, role: "member" as const };
     expect(can(admin, "log.approve", { logShokuseiId: CR, author: sub })).toBe(true);
     expect(can(chief, "log.approve", { logShokuseiId: PR, author: prLead })).toBe(true);
-    // 三人組のメンバーのログは上長が承認する（職制長はメンバー全員までは見ない）
+    // 上長のいるメンバーのログは上長が承認する（職制長はメンバー全員までは見ない）
     expect(can(chief, "log.approve", { logShokuseiId: PR, author: prTrioMember })).toBe(false);
     expect(can(chief, "log.approve", { logShokuseiId: CR, author: sub })).toBe(false);
     expect(can(lead, "log.approve", { logShokuseiId: CR, author: sub })).toBe(true);
@@ -153,7 +153,7 @@ describe("authz", () => {
     expect(can(member, "log.approve", { logShokuseiId: PR, author: prLead })).toBe(false);
   });
 
-  it("台帳：admin 全員、chief は自職制の上長＋上長のいない人、lead 三人組＋自分、member 自分だけ", () => {
+  it("台帳：admin 全員、chief は自職制の上長＋上長のいない人、lead 部下＋自分、member 自分だけ", () => {
     const prLead = { memberId: 22, shokuseiIds: [PR], leadMemberId: null, role: "lead" as const };
     const prTrioMember = { memberId: 20, shokuseiIds: [PR], leadMemberId: 99, role: "member" as const };
     const prNoTrio = { memberId: 23, shokuseiIds: [PR], leadMemberId: null, role: "member" as const };
@@ -161,9 +161,9 @@ describe("authz", () => {
     const self = { memberId: 10, shokuseiIds: [PR], leadMemberId: null, role: "member" as const };
     expect(can(admin, "ledger.view", crSub)).toBe(true);
     expect(can(chief, "ledger.view", prLead)).toBe(true);
-    expect(can(chief, "ledger.view", prNoTrio)).toBe(true); // 三人組に入らない人は職制長が上長の役も持つ（design.md §8-8）
+    expect(can(chief, "ledger.view", prNoTrio)).toBe(true); // 上長のいない人は職制長が上長の役も持つ（design.md §8-8）
     expect(can(chief, "ledger.view", prTrioMember)).toBe(false); // メンバー全員の台帳までは見ない
-    expect(can(chief, "ledger.view", { ...prTrioMember, leadMemberId: chief.id })).toBe(true); // 職制長が上長を兼ねる三人組
+    expect(can(chief, "ledger.view", { ...prTrioMember, leadMemberId: chief.id })).toBe(true); // 職制長が上長を兼ねる人
     expect(can(chief, "ledger.view", crSub)).toBe(false);
     expect(can(lead, "ledger.view", crSub)).toBe(true);
     expect(can(lead, "ledger.view", prTrioMember)).toBe(false);
