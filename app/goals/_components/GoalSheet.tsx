@@ -7,13 +7,17 @@
  * 締めた期・始まっていない期（lib/goals/periods.ts の goalPeriodEditable）は誰にも入力欄を出さない（サーバの保存も同じ判定で断る）。
  * ① VALUE評価の値は 360度評価から出す（lib/goals/value-score.ts）。その人の 360度評価を見られる人（canViewR360）にだけ読んで渡し、
  * 見られない人には管理者が直した値と理由も渡さない。
+ * 評価の対象（入社日から出す）と直属上司（上長の登録から出す）は lib/goals/eligibility.ts で毎回出し、保存しない。
+ * 対象外の期は上に注意を出し、昇格は「対象外」、ボーナスはポイントなし・0 円にする（目標は書けるまま）。
  */
+import type { ReactNode } from "react";
 import { Badge, PageHeader } from "@/components/ui";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { GoalAccess } from "@/lib/goals/access";
-import { loadGoalSheet, type GoalPeriod } from "@/lib/goals/data";
+import { goalPeriodLabel, loadDirectSupervisors, loadGoalSheet, type GoalPeriod } from "@/lib/goals/data";
+import { ELIGIBILITY_WARNING_TEXT, goalEligibility, notEvaluatedNotice } from "@/lib/goals/eligibility";
 import { goalPeriodEditable } from "@/lib/goals/periods";
 import { loadGoalInsights, loadGoalLinkChoices } from "@/lib/goals/link-data";
 import { getPeriod } from "@/lib/pl/queries";
@@ -41,7 +45,12 @@ export async function GoalSheet({
   eyebrow?: string;
 }) {
   const today = todayIso();
-  const [basic, changes, stored] = await Promise.all([loadTalentBasic(subject.id), loadGradeChanges([subject.id]), loadGoalSheet(subject.id, period.code)]);
+  const [basic, changes, stored, supervisors] = await Promise.all([
+    loadTalentBasic(subject.id),
+    loadGradeChanges([subject.id]),
+    loadGoalSheet(subject.id, period.code),
+    loadDirectSupervisors([subject.id]),
+  ]);
   const r360Visible = canViewR360(viewer, subject.ref);
   const valueScore: ValueScoreView = r360Visible
     ? { visible: true, auto: (await loadAutoValueScores([subject.id], period.code)).get(subject.id) ?? null }
@@ -69,6 +78,15 @@ export async function GoalSheet({
   const gradeRows: GradeRow[] = GRADES.map((g) => ({ key: g.key, tier: g.tier, salary: access.compensation ? gradeMonthlySalary(g.key, today) : null }));
   const self = viewer.id === subject.id;
   const hireDate = basic?.hireDate ?? null;
+  // 評価の対象：入社日と期の終わりの日のグレード（グレード I は対象外）。理由のグレードは見られる人にだけ出す
+  const evaluation = goalEligibility({ hireDate, gradeAtPeriodEnd: currentGrade(changes, period.endDate), periodCode: period.code });
+  const supervisor = supervisors.get(subject.id) ?? null;
+  const firstPeriodLabel = evaluation.reason === "notYet" && evaluation.firstPeriod ? await goalPeriodLabel(evaluation.firstPeriod) : null;
+  const notice = notEvaluatedNotice(evaluation, {
+    gradeVisible: can(viewer, "talent.viewGrade", { memberId: subject.id }),
+    hireDateText: hireDate ? formatDate(hireDate, { withYear: true }) : null,
+    firstPeriodLabel,
+  });
 
   return (
     <>
@@ -87,6 +105,10 @@ export async function GoalSheet({
           </div>
         }
       />
+      {notice ? <Notice>{notice}</Notice> : null}
+      {evaluation.warnings.map((w) => (
+        <Notice key={w}>{ELIGIBILITY_WARNING_TEXT[w]}</Notice>
+      ))}
       <section className="mb-6 grid grid-cols-4 gap-3" aria-label="表紙">
         <Fact label="名前" value={basic?.name ?? "—"} />
         <Fact label="職制" value={shokuseiLabel} />
@@ -102,6 +124,8 @@ export async function GoalSheet({
         hints={insights.hints}
         perms={{ self: editable && access.editSelf, lead: editable && access.editLead, mgmt: editable && access.editMgmt }}
         valueScore={valueScore}
+        evaluated={evaluation.evaluated}
+        supervisorName={supervisor?.name ?? null}
         showMoney={access.compensation}
         grade={grade}
         gradeRows={gradeRows}
@@ -113,6 +137,14 @@ export async function GoalSheet({
         }}
       />
     </>
+  );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="mb-4 rounded-[var(--r)] bg-[var(--color-badge-warning-bg)] px-4 py-3 text-sm font-semibold text-[var(--color-badge-warning-fg)]">
+      {children}
+    </p>
   );
 }
 

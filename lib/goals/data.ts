@@ -7,6 +7,7 @@
 import "server-only";
 import { forbidden } from "next/navigation";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db/client";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
@@ -15,7 +16,9 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { currentGrade } from "@/lib/talent/history";
 import { loadGradeChanges } from "@/lib/talent/queries";
 import { canViewR360 } from "@/lib/talent/access";
+import { periodLabel } from "@/lib/talent/metrics";
 import { canCloseGoalPeriod, goalAccess } from "./access";
+import { directSupervisorOf, type DirectSupervisor } from "./eligibility";
 import { editableGroups } from "./access-rules";
 import { loadGoalLinkChoices } from "./link-data";
 import { rejectedLinkRows } from "./links";
@@ -74,6 +77,31 @@ export async function loadGoalPeriods(today: string = todayIso()): Promise<GoalP
 export async function resolveGoalPeriod(raw: string | readonly string[] | null | undefined): Promise<{ periods: GoalPeriod[]; choice: GoalPeriodChoice }> {
   const periods = await loadGoalPeriods();
   return { periods, choice: chooseGoalPeriod(raw, periods) };
+}
+
+/** 期のコードの表示名：periods にあればその label、無ければコードから（'2027H1' → '2027 上期'）。 */
+export async function goalPeriodLabel(code: string): Promise<string> {
+  const [row] = await db.select({ label: schema.periods.label }).from(schema.periods).where(eq(schema.periods.code, code)).limit(1);
+  return row?.label ?? periodLabel(code);
+}
+
+/**
+ * 直属上司（lib/goals/eligibility.ts の directSupervisorOf）。members.lead_member_id の今の値だけを見る。
+ * 上長の登録が無い・上長がアーカイブ済みなら null（不在）。渡した id はどれも Map に入る（メンバーが無ければ不在）。
+ */
+export async function loadDirectSupervisors(memberIds: readonly number[]): Promise<Map<number, DirectSupervisor>> {
+  const out = new Map<number, DirectSupervisor>(memberIds.map((id) => [id, null]));
+  if (memberIds.length === 0) return out;
+  const lead = alias(schema.members, "lead");
+  const rows = await db
+    .select({ id: schema.members.id, leadId: lead.id, leadName: lead.name, leadArchivedAt: lead.archivedAt })
+    .from(schema.members)
+    .leftJoin(lead, eq(lead.id, schema.members.leadMemberId))
+    .where(inArray(schema.members.id, [...memberIds]));
+  for (const r of rows) {
+    out.set(r.id, directSupervisorOf(r.leadId !== null && r.leadName !== null ? { id: r.leadId, name: r.leadName, archived: r.leadArchivedAt !== null } : null));
+  }
+  return out;
 }
 
 export type StoredGoalSheet = { data: GoalSheetData; updatedAt: Date; updatedByName: string | null };
@@ -197,6 +225,7 @@ export async function setGoalPeriodClosed(actor: Actor, periodCode: string, clos
  * その期のシートから lib/goals/overview.ts の buildGoalOverviewRows で 1 行ずつにする。
  * グレードは talent.viewGrade、円は行ごとの talent.viewCompensation（goalAccess の compensation）、
  * 360度評価は行ごとの canViewR360 で出し分ける（見られない人の分は読まない）。
+ * 評価の対象（入社日）と直属上司（上長の登録）はシートと同じ値を使う（lib/goals/eligibility.ts）。
  */
 export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promise<GoalOverviewRow[]> {
   const refs = await loadMemberRefs();
@@ -207,7 +236,7 @@ export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promis
   if (visible.length === 0) return [];
   const ids = visible.map((x) => x.m.id);
   const r360Ids = new Set(visible.filter((x) => canViewR360(actor, x.m.ref)).map((x) => x.m.id));
-  const [people, changes, sheetRows, autoScores] = await Promise.all([
+  const [people, changes, sheetRows, autoScores, supervisors] = await Promise.all([
     db
       .select({
         id: schema.members.id,
@@ -224,6 +253,7 @@ export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promis
       .from(schema.goalSheets)
       .where(and(eq(schema.goalSheets.periodCode, period.code), inArray(schema.goalSheets.memberId, ids))),
     loadAutoValueScores([...r360Ids], period.code),
+    loadDirectSupervisors(ids),
   ]);
   const today = todayIso();
   const personOf = new Map(people.map((p) => [p.id, p]));
@@ -241,12 +271,15 @@ export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promis
           gradeVisible: gradeOk,
           grade: gradeOk ? currentGrade(changes.filter((c) => c.memberId === m.id), today) : null,
           hireDate: p.hireDate,
+          // 評価の対象の判定にだけ使う（行には出さない）。グレード I は対象外
+          gradeAtPeriodEnd: currentGrade(changes.filter((c) => c.memberId === m.id), period.endDate),
+          supervisor: supervisors.get(m.id) ?? null,
           compensation: access.compensation,
           valueScore: r360Ids.has(m.id) ? { visible: true as const, auto: autoScores.get(m.id) ?? null } : { visible: false as const },
         },
       ];
     }),
     new Map(sheetRows.map((r) => [r.memberId, { data: normalizeGoalSheet(r.data).data, updatedAt: r.updatedAt }])),
-    period.endDate,
+    period,
   );
 }

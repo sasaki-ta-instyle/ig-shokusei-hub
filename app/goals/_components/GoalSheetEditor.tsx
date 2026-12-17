@@ -6,6 +6,7 @@
  * 円（グレードの月給・ボーナスの支給額）はサーバが talent.viewCompensation を確かめたときだけ渡す（showMoney / salary）。
  * SMART 目標のつなぐ先の数字（linkViews）と採点の目安（hints）はサーバが見ている人の権限で作ったものを出すだけ（円は入っているときだけ出す）。
  * ① VALUE評価の値（valueScore）はサーバが 360度評価から出したもの。見られない人には visible: false が来て「—」だけを出す。
+ * 評価の対象（evaluated）と直属上司（supervisorName）はサーバが入社日・上長の登録から出したもの。どちらも入力欄にしない。
  */
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -42,6 +43,7 @@ import {
   type ValueScoreView,
 } from "@/lib/goals/score";
 import {
+  BONUS_INTRO,
   BONUS_MGMT,
   BONUS_PHASE1,
   BONUS_PHASE2_AFTER_SUPERVISOR,
@@ -76,6 +78,8 @@ export function GoalSheetEditor({
   salaryAsOf,
   tenure,
   valueScore,
+  evaluated,
+  supervisorName,
   linkChoices,
   linkViews,
   hints,
@@ -96,6 +100,10 @@ export function GoalSheetEditor({
   tenure: TenureInfo;
   /** ① VALUE評価の 360度評価の値（見られない人には visible: false）。 */
   valueScore: ValueScoreView;
+  /** その期に評価するか（lib/goals/eligibility.ts の evaluatedIn。null = 入社日が無く判定できない。対象として数える）。 */
+  evaluated: boolean | null;
+  /** 直属上司の名前。null = 不在（⑥ はブランク、⑪ は 2 倍）。 */
+  supervisorName: string | null;
 }) {
   const [data, setData] = useState<GoalSheetData>(initial);
   const canSave = perms.self || perms.lead || perms.mgmt;
@@ -126,8 +134,17 @@ export function GoalSheetEditor({
         editable={perms.self}
         onChange={(k, v) => setData((d) => ({ ...d, gradeExpectations: { ...d.gradeExpectations, [k]: v } }))}
       />
-      <PromotionSection memberId={memberId} data={data.promotion} tenure={tenure} valueScore={valueScore} perms={perms} set={setPromotion} hints={hints} />
-      <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} set={setBonus} hints={hints} />
+      <PromotionSection
+        memberId={memberId}
+        data={data.promotion}
+        tenure={tenure}
+        valueScore={valueScore}
+        evaluated={evaluated}
+        perms={perms}
+        set={setPromotion}
+        hints={hints}
+      />
+      <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} evaluated={evaluated} supervisorName={supervisorName} set={setBonus} hints={hints} />
 
       {canSave ? (
         <div className="sticky bottom-0 z-10 -mx-2 rounded-[var(--r)] bg-surface-2 px-4 py-3">
@@ -663,7 +680,6 @@ function GradeSection({
                 ) : null}
                 <Td className="text-center whitespace-nowrap">
                   {single ? <span className="text-xs">社長</span> : r.key}
-                  {selected ? <Badge tone="info">今</Badge> : null}
                 </Td>
                 {showMoney ? <Td num className="whitespace-nowrap">{r.salary !== null ? r.salary.toLocaleString("ja-JP") : "—"}</Td> : null}
                 {showExpectation ? (
@@ -694,6 +710,7 @@ function PromotionSection({
   data,
   tenure,
   valueScore,
+  evaluated,
   perms,
   set,
   hints,
@@ -702,12 +719,13 @@ function PromotionSection({
   data: GoalSheetData["promotion"];
   tenure: TenureInfo;
   valueScore: ValueScoreView;
+  evaluated: boolean | null;
   perms: GoalPerms;
   set: <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) => void;
   hints: GoalHints;
 }) {
   const score = visibleValueScore(valueScore, data);
-  const judgement = promotionJudgement(data, tenure.point, score);
+  const judgement = promotionJudgement(data, tenure.point, score, evaluated);
   const editableOf = (key: (typeof PROMOTION_ITEMS)[number]["key"]) => perms[goalFieldGroup("promotion", key)];
   return (
     <Card title="昇格・昇給 採点シート">
@@ -854,19 +872,24 @@ function BonusSection({
   data,
   perms,
   showMoney,
+  evaluated,
+  supervisorName,
   set,
   hints,
 }: {
   data: Bonus;
   perms: GoalPerms;
   showMoney: boolean;
+  evaluated: boolean | null;
+  supervisorName: string | null;
   set: <K extends keyof Bonus>(k: K, v: Bonus[K]) => void;
   hints: GoalHints;
 }) {
-  const s = bonusScore(data);
+  const noSupervisor = supervisorName === null;
+  const s = bonusScore(data, { noSupervisor, evaluated });
   return (
     <Card title="ボーナス評価 採点シート">
-      <Help>評価期間において所属4ヶ月以上が対象。各項目をクリックして採点してください。</Help>
+      <Help>{BONUS_INTRO}</Help>
 
       <div className="mb-4 rounded-[var(--r)] bg-surface-2 px-4 py-4">
         <p className="mb-1 text-sm font-bold">Phase 1：財務ゲート</p>
@@ -899,19 +922,12 @@ function BonusSection({
               hint={t.key === "deptKpiAchieved" ? deptKpiHint(hints) : undefined}
             />
           ))}
-          {data.noSupervisor ? (
+          <p className="px-4 py-1 text-sm text-muted">{noSupervisor ? "直属上司：不在（⑥ は空欄、⑪ は 2 倍）" : `直属上司：${supervisorName}`}</p>
+          {noSupervisor ? (
             <div className="rounded-[var(--r)] bg-surface px-4 py-3 text-sm text-muted">⑥ 直属上司評価 ― 上司不在のためブランク（⑪に重み 2 倍として加算）</div>
           ) : (
             <Toggle value={data.supervisorEval} editable={perms.lead} onChange={(v) => set("supervisorEval", v)} label={BONUS_SUPERVISOR.label} desc={BONUS_SUPERVISOR.desc} />
           )}
-          {perms.lead ? (
-            <label className="flex cursor-pointer items-center gap-2 px-4 py-1 text-sm text-muted">
-              <input type="checkbox" checked={data.noSupervisor} onChange={(e) => set("noSupervisor", e.target.checked)} />
-              直属上司が不在（⑥はブランク、⑪を重み2倍で計算）
-            </label>
-          ) : data.noSupervisor ? (
-            <p className="px-4 py-1 text-sm text-muted">直属上司が不在（⑥はブランク、⑪を重み2倍で計算）</p>
-          ) : null}
           {BONUS_PHASE2_AFTER_SUPERVISOR.map((t) => (
             <Toggle key={t.key} value={data[t.key]} editable={perms[goalFieldGroup("bonus", t.key)]} onChange={(v) => set(t.key, v)} label={t.label} desc={t.desc} />
           ))}
@@ -919,7 +935,7 @@ function BonusSection({
             value={data.mgmtEval}
             editable={perms.mgmt}
             onChange={(v) => set("mgmtEval", v)}
-            label={`${BONUS_MGMT.label}${data.noSupervisor ? "（上司不在のため重み2倍）" : ""}`}
+            label={`${BONUS_MGMT.label}${noSupervisor ? "（上司不在のため重み2倍）" : ""}`}
             desc={BONUS_MGMT.desc}
           />
         </div>
@@ -941,7 +957,11 @@ function BonusSection({
             </>
           ) : null}
         </div>
-        {!s.phase1Pass ? <p className="mt-2 text-sm text-error">Phase 1を通過していないためボーナスは0円です。</p> : null}
+        {!s.evaluated ? (
+          <p className="mt-2 text-sm text-error">この期は評価の対象外のため、ボーナスは0円です。</p>
+        ) : !s.phase1Pass ? (
+          <p className="mt-2 text-sm text-error">Phase 1を通過していないためボーナスは0円です。</p>
+        ) : null}
       </div>
     </Card>
   );

@@ -19,7 +19,7 @@ import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
 import { GoalBlock } from "./GoalBlock";
 import { goalAccess } from "@/lib/goals/access";
-import { getCurrentGoalPeriod, loadGoalSheet } from "@/lib/goals/data";
+import { getCurrentGoalPeriod, loadDirectSupervisors, loadGoalSheet } from "@/lib/goals/data";
 import type { ValueScoreView } from "@/lib/goals/score";
 import { loadAutoValueScores } from "@/lib/goals/value-score";
 import { Reveal } from "./Reveal";
@@ -95,6 +95,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   ]);
   const goalPeriod = goalView ? await getCurrentGoalPeriod() : null;
   const goalSheet = goalPeriod ? await loadGoalSheet(memberId, goalPeriod.code) : null;
+  // 目標シートのボーナス ⑥⑪ に使う直属上司（上長の登録の今の値。null = 不在）
+  const goalSupervisor = goalPeriod ? ((await loadDirectSupervisors([memberId])).get(memberId) ?? null) : null;
   // 目標シートの ① VALUE評価（360度評価の値）は、360度評価を見られる人の分だけ読む
   const goalValueScore: ValueScoreView =
     goalSheet && goalPeriod && r360View
@@ -312,7 +314,9 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       {/* 目標シート（今の期）。オーナーには開いて出す */}
       {goalView ? (
         <Reveal title="目標シート" note="今期の状態・昇格とボーナスのポイント" defaultOpen={ownerView}>
-          <GoalBlock memberId={memberId} period={goalPeriod} sheet={goalSheet} hireDate={basic.hireDate} valueScore={goalValueScore} />
+          <GoalBlock memberId={memberId} period={goalPeriod} sheet={goalSheet} hireDate={basic.hireDate}
+            gradeAtPeriodEnd={goalPeriod ? currentGrade(changes, goalPeriod.endDate) : null}
+            supervisor={goalSupervisor} valueScore={goalValueScore} />
         </Reveal>
       ) : null}
 

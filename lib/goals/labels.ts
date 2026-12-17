@@ -2,6 +2,7 @@
  * 目標シートの見出し・選択肢・説明（目標シート ig-goal-sheet-2026-10-v2 の各フォームの文言を移したもの）。
  * 画面（app/goals/_components/GoalSheetEditor.tsx）からだけ使う。文言を直すときはここだけを直す。
  */
+import { EVALUATION_START_RULE } from "./eligibility";
 import type { Bonus, GradeExpectationKey, Promotion, SlLevel, SmartGoalRow } from "./sheet";
 
 export const SMART_FIELDS: readonly { key: Exclude<keyof SmartGoalRow, "link" | "note">; letter: string; label: string; placeholder: string }[] = [
@@ -105,7 +106,7 @@ export const PROMOTION_ITEMS: readonly {
   },
 ];
 
-type BonusToggleKey = Exclude<keyof Bonus, "noSupervisor">;
+type BonusToggleKey = keyof Bonus;
 
 /** ボーナス Phase 1（財務ゲート）。 */
 export const BONUS_PHASE1: readonly { key: BonusToggleKey; label: string; desc: string }[] = [
@@ -114,7 +115,7 @@ export const BONUS_PHASE1: readonly { key: BonusToggleKey; label: string; desc: 
   { key: "futureProfit", label: "③ 将来も利益が出る見込みがある", desc: "受注・事業構造・契約状況から継続的利益が合理的に見込める" },
 ];
 
-/** ボーナス Phase 2（個人評価）。⑥ と ⑪ は上司不在の扱いがあるので画面側で組み立てる。 */
+/** ボーナス Phase 2（個人評価）。⑥ と ⑪ は上司不在（上長の登録から出す）の扱いがあるので画面側で組み立てる。 */
 export const BONUS_PHASE2_BEFORE_SUPERVISOR: readonly { key: BonusToggleKey; label: string; desc: string }[] = [
   { key: "deptKpiAchieved", label: "④ 部署KPI達成", desc: "期初設定・合意した主要KPIを達成している" },
   { key: "personalKpiAchieved", label: "⑤ 個人KPI達成", desc: "個人KPI達成、または未達でもそれを補う明確な成果あり" },
@@ -131,3 +132,6 @@ export const BONUS_MGMT = {
   label: "⑪ 経営評価（上長会）",
   desc: "①〜⑩踏まえ、ボーナス支給が会社・組織・将来にとって妥当か、上長会で議論して決める。⑥（直属上司評価）が存在しない場合、本項目は重み2倍として扱う",
 } as const;
+
+/** ボーナスの説明（対象は評価の対象期の決まりから出す。lib/goals/eligibility.ts）。 */
+export const BONUS_INTRO = `評価期間に4ヶ月以上いる人が対象です。${EVALUATION_START_RULE}。各項目をクリックして採点してください。`;

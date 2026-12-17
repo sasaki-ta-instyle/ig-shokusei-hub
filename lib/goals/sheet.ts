@@ -68,7 +68,6 @@ export type Bonus = {
   deptKpiAchieved: number;
   personalKpiAchieved: number;
   supervisorEval: number;
-  noSupervisor: boolean;
   valueEval: number;
   reproducibility: number;
   roleAchievement: number;
@@ -113,7 +112,7 @@ const BONUS_TOGGLES = [
   "roleAchievement",
   "difficulty",
   "mgmtEval",
-] as const satisfies readonly Exclude<keyof Bonus, "noSupervisor">[];
+] as const satisfies readonly (keyof Bonus)[];
 
 // ─── 初期値 ───────────────────────────────────────────────────────────
 
@@ -146,7 +145,6 @@ export function createDefaultGoalSheet(): GoalSheetData {
       deptKpiAchieved: 0,
       personalKpiAchieved: 0,
       supervisorEval: 0,
-      noSupervisor: false,
       valueEval: 0,
       reproducibility: 0,
       roleAchievement: 0,
@@ -243,14 +241,10 @@ export function normalizeGoalSheet(raw: unknown): NormalizeResult {
 
   // bonus
   const b = asObject(get(root, "bonus"), "bonus", note);
-  unknownKeys(b, [...BONUS_TOGGLES, "noSupervisor"], "bonus", note);
+  // 直属上司が不在かはシートに持たず、上長の登録から出す（lib/goals/eligibility.ts）。送られても知らないキーとして捨てる
+  unknownKeys(b, BONUS_TOGGLES, "bonus", note);
   const bonus = { ...def.bonus };
   for (const k of BONUS_TOGGLES) bonus[k] = intIn(get(b, k), 0, 1, `bonus.${k}`, note, 0);
-  const ns = get(b, "noSupervisor");
-  if (ns !== undefined) {
-    if (typeof ns === "boolean") bonus.noSupervisor = ns;
-    else note("bonus.noSupervisor");
-  }
 
   return { data: { personal, gradeExpectations, promotion, bonus }, issues };
 }
@@ -349,7 +343,7 @@ export const GOAL_FIELDS: Record<GoalFieldGroup, readonly FieldPath[]> = {
     ...f("promotion", ["deptGrowthPoint", "personalKpiPoint", "nurturingPoint"]),
     ...f("bonus", ["deptKpiAchieved", "personalKpiAchieved", "valueEval", "reproducibility", "roleAchievement", "difficulty"]),
   ],
-  lead: [...f("personal", ["supervisorComment"]), ...f("promotion", ["supervisorPoint"]), ...f("bonus", ["supervisorEval", "noSupervisor"])],
+  lead: [...f("personal", ["supervisorComment"]), ...f("promotion", ["supervisorPoint"]), ...f("bonus", ["supervisorEval"])],
   // 財務ゲート ①〜③（会社にお金と利益があるか）は会社の判断なので経営評価と同じ組
   // ① VALUE評価を直した値と理由も、上長会で決めることなので経営評価の組（ふだんの値は 360度評価から出し、誰も書かない）
   mgmt: [

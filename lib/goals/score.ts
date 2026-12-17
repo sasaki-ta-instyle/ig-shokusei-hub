@@ -3,7 +3,9 @@
  * - 昇格・昇給：②〜⑦ の合計。① VALUE評価（360度評価の他者評価の平均。111問中78問以上）がゲートで、通過かつ 11pt 以上で対象。
  *   ① の値はシートに書かず、職制ハブの 360度評価から出す（lib/goals/value-score.ts）。管理者が直した値があればそちらを使う
  * - ボーナス：Phase 1（財務ゲート ①〜③）が 3 未満なら 0。通れば (Phase 1 + Phase 2) × 11万円。
- *   直属上司が不在なら ⑥ はブランク（0）、⑪ を重み 2 倍
+ *   直属上司が不在なら ⑥ はブランク（0）、⑪ を重み 2 倍。不在かはシートに書かず、上長の登録から出す（lib/goals/eligibility.ts）
+ * - その期が評価の対象外（入社日から出す。lib/goals/eligibility.ts）なら、昇格は「対象外」、ボーナスはポイントなし・0 円。
+ *   シートは書けるまま（目標は書ける）。変わるのは判定と支給額だけ
  */
 import { tenure } from "@/lib/talent/history";
 import { isValueOverride, R360_QUESTION_COUNT, type Bonus, type Promotion } from "./sheet";
@@ -33,6 +35,8 @@ export function promotionTotal(p: Promotion, tenure: 0 | 1 | null): number {
 }
 
 export type PromotionJudgement =
+  /** その期は評価の対象外（入社日から出す）。合計は出すが判定しない。 */
+  | { kind: "notEvaluated"; total: number }
   /** ゲート通過・11pt 以上：昇格・昇給対象。 */
   | { kind: "eligible"; total: number }
   /** 360度評価が 78 問未満：昇格不可。 */
@@ -100,9 +104,13 @@ export function visibleValueScore(view: ValueScoreView, p: Pick<Promotion, "valu
   return view.visible ? effectiveValueScore(view.auto?.score ?? null, p) : null;
 }
 
-/** score = ① に使う値（effectiveValueScore。見られない・無いなら null）。tenure は tenurePoint の値。 */
-export function promotionJudgement(p: Promotion, tenure: 0 | 1 | null, score: number | null): PromotionJudgement {
+/**
+ * score = ① に使う値（effectiveValueScore。見られない・無いなら null）。tenure は tenurePoint の値。
+ * evaluated = その期に評価するか（lib/goals/eligibility.ts の goalEligibility）。false なら対象外、null（判定できない）は対象として判定する。
+ */
+export function promotionJudgement(p: Promotion, tenure: 0 | 1 | null, score: number | null, evaluated: boolean | null): PromotionJudgement {
   const total = promotionTotal(p, tenure);
+  if (evaluated === false) return { kind: "notEvaluated", total };
   const gate = promotionGate(score);
   if (gate.pass && total >= PROMOTION_MIN_POINTS) return { kind: "eligible", total };
   if (gate.known && !gate.pass) return { kind: "gateFailed", total };
@@ -113,6 +121,8 @@ export function promotionJudgement(p: Promotion, tenure: 0 | 1 | null, score: nu
 /** 判定の一文（元のシートの文言）。 */
 export function promotionJudgementText(j: PromotionJudgement): string {
   switch (j.kind) {
+    case "notEvaluated":
+      return "この期は評価の対象外です";
     case "eligible":
       return "昇格・昇給対象（11pt以上 ＋ ゲート通過）";
     case "gateFailed":
@@ -124,9 +134,11 @@ export function promotionJudgementText(j: PromotionJudgement): string {
   }
 }
 
-/** 一覧（上長会）に出す短い判定：対象 / 不可 / あと◯pt / 360待ち。 */
+/** 一覧（上長会）に出す短い判定：対象 / 不可 / あと◯pt / 360待ち / 対象外。 */
 export function promotionJudgementShort(j: PromotionJudgement): string {
   switch (j.kind) {
+    case "notEvaluated":
+      return "対象外";
     case "eligible":
       return "対象";
     case "gateFailed":
@@ -139,6 +151,8 @@ export function promotionJudgementShort(j: PromotionJudgement): string {
 }
 
 export type BonusScore = {
+  /** その期に評価するか（evaluated が false のときだけ false）。false ならポイントなし・0 円。 */
+  evaluated: boolean;
   phase1: number;
   phase1Pass: boolean;
   /** ⑥（上司不在なら 0）。 */
@@ -146,28 +160,39 @@ export type BonusScore = {
   /** ⑪（上司不在なら 2 倍）。 */
   mgmtPoints: number;
   phase2: number;
-  /** 獲得ポイント（Phase 1 + Phase 2）。Phase 1 を通らなければ null（「—」）。 */
+  /** 獲得ポイント（Phase 1 + Phase 2）。Phase 1 を通らない・評価の対象外なら null（「—」）。 */
   points: number | null;
-  /** 支給額（円）。Phase 1 を通らなければ 0。 */
+  /** 支給額（円）。Phase 1 を通らない・評価の対象外なら 0。 */
   amount: number;
 };
 
-export function bonusScore(b: Bonus): BonusScore {
+/** ボーナスの計算に使うシートの外の値（どちらも保存せず、開くたびに出す。lib/goals/eligibility.ts）。 */
+export type BonusContext = {
+  /** 直属上司が不在（上長の登録が無い・上長がアーカイブ済み）。 */
+  noSupervisor: boolean;
+  /** その期に評価するか（goalEligibility）。false は対象外、null（入社日・グレードが未登録）は対象として数える。 */
+  evaluated: boolean | null;
+};
+
+export function bonusScore(b: Bonus, ctx: BonusContext): BonusScore {
+  const evaluated = ctx.evaluated !== false;
   const phase1 = b.canAfford + b.hasProfit + b.futureProfit;
-  const supervisorPoints = b.noSupervisor ? 0 : b.supervisorEval;
-  const mgmtPoints = b.mgmtEval * (b.noSupervisor ? 2 : 1);
+  const supervisorPoints = ctx.noSupervisor ? 0 : b.supervisorEval;
+  const mgmtPoints = b.mgmtEval * (ctx.noSupervisor ? 2 : 1);
   const phase2 =
     b.deptKpiAchieved + b.personalKpiAchieved + supervisorPoints + b.valueEval + b.reproducibility + b.roleAchievement + b.difficulty + mgmtPoints;
   const phase1Pass = phase1 >= BONUS_GATE_POINTS;
   const total = phase1 + phase2;
+  const paid = evaluated && phase1Pass;
   return {
+    evaluated,
     phase1,
     phase1Pass,
     supervisorPoints,
     mgmtPoints,
     phase2,
-    points: phase1Pass ? total : null,
-    amount: phase1Pass ? total * BONUS_YEN_PER_POINT : 0,
+    points: paid ? total : null,
+    amount: paid ? total * BONUS_YEN_PER_POINT : 0,
   };
 }
 
