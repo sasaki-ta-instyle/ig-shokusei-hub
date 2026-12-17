@@ -4,11 +4,26 @@
  * 「保存」で全体を JSON にして Server Action（app/goals/actions.ts）へ送る。サーバは書ける組の項目だけを保存する。
  * 書けない項目は入力欄を出さず、値を文字で出す（オーナーは全部が文字になる）。
  * 円（グレードの月給・ボーナスの支給額）はサーバが talent.viewCompensation を確かめたときだけ渡す（showMoney / salary）。
+ * SMART 目標のつなぐ先の数字（linkViews）と採点の目安（hints）はサーバが見ている人の権限で作ったものを出すだけ（円は入っているときだけ出す）。
  */
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { ArrowSquareOut, CheckSquare, Square } from "@phosphor-icons/react";
 import { ActionForm, Badge, Card, Input, Table, Td, Textarea, Th } from "@/components/ui";
-import { CURRENT_STATUS_LABELS, LONG_TEXT_MAX, SHORT_TEXT_MAX, URL_MAX, goalFieldGroup, isHttpUrl, type Bonus, type GoalSheetData } from "@/lib/goals/sheet";
+import { formatManAuto } from "@/lib/format";
+import type { GoalHints, GoalLinkView, LinkChoices } from "@/lib/goals/links";
+import {
+  CURRENT_STATUS_LABELS,
+  LONG_TEXT_MAX,
+  URL_MAX,
+  goalFieldGroup,
+  goalLinkKey,
+  isHttpUrl,
+  parseGoalLinkKey,
+  type Bonus,
+  type GoalLink,
+  type GoalSheetData,
+} from "@/lib/goals/sheet";
 import {
   BONUS_GATE_POINTS,
   BONUS_YEN_PER_POINT,
@@ -17,6 +32,7 @@ import {
   promotionGate,
   promotionJudgement,
   promotionJudgementText,
+  type PlanAchievement,
   type TenurePointValue,
 } from "@/lib/goals/score";
 import {
@@ -53,10 +69,18 @@ export function GoalSheetEditor({
   gradeRows,
   salaryAsOf,
   tenure,
+  linkChoices,
+  linkViews,
+  hints,
 }: {
   memberId: number;
   periodCode: string;
   initial: GoalSheetData;
+  /** 選べるつなぐ先。本人の欄を書けるときだけ（ほかは null）。 */
+  linkChoices: LinkChoices | null;
+  /** 保存されているつなぐ先の今の数字（行の順）。 */
+  linkViews: GoalLinkView[];
+  hints: GoalHints;
   perms: GoalPerms;
   showMoney: boolean;
   grade: string | null;
@@ -77,7 +101,13 @@ export function GoalSheetEditor({
 
   return (
     <div className="flex flex-col gap-6">
-      <PersonalSection data={data.personal} self={perms.self} lead={perms.lead} set={setPersonal} />
+      <PersonalSection
+        data={data.personal}
+        self={perms.self}
+        lead={perms.lead}
+        set={setPersonal}
+        links={{ choices: linkChoices, views: linkViews, saved: initial.personal.smartGoals.map((g) => goalLinkKey(g.link)) }}
+      />
       <GradeSection
         grade={grade}
         rows={gradeRows}
@@ -87,8 +117,8 @@ export function GoalSheetEditor({
         editable={perms.self}
         onChange={(k, v) => setData((d) => ({ ...d, gradeExpectations: { ...d.gradeExpectations, [k]: v } }))}
       />
-      <PromotionSection data={data.promotion} tenure={tenure} perms={perms} set={setPromotion} />
-      <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} set={setBonus} />
+      <PromotionSection data={data.promotion} tenure={tenure} perms={perms} set={setPromotion} hints={hints} />
+      <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} set={setBonus} hints={hints} />
 
       {canSave ? (
         <div className="sticky bottom-0 z-10 -mx-2 rounded-[var(--r)] bg-surface-2 px-4 py-3">
@@ -179,7 +209,22 @@ function PointSelector({ value, options, editable, onChange, label }: { value: n
 }
 
 /** 0 / 1 の項目（ボーナス）。 */
-function Toggle({ value, editable, onChange, label, desc }: { value: number; editable: boolean; onChange: (v: number) => void; label: string; desc?: string }) {
+function Toggle({
+  value,
+  editable,
+  onChange,
+  label,
+  desc,
+  hint,
+}: {
+  value: number;
+  editable: boolean;
+  onChange: (v: number) => void;
+  label: string;
+  desc?: string;
+  /** 採点の目安（保存しない）。 */
+  hint?: ReactNode;
+}) {
   const on = value === 1;
   const body = (
     <>
@@ -187,6 +232,7 @@ function Toggle({ value, editable, onChange, label, desc }: { value: number; edi
       <span className="min-w-0 flex-1">
         <span className={`block text-sm ${on ? "font-semibold" : ""}`}>{label}</span>
         {desc ? <span className="mt-1 block text-xs text-muted">{desc}</span> : null}
+        {hint ? <span className="mt-1 block text-xs text-muted">{hint}</span> : null}
       </span>
       <span className={`tabular-nums shrink-0 text-xs font-semibold ${on ? "" : "text-muted"}`}>{on ? "1pt" : "0pt"}</span>
     </>
@@ -200,7 +246,7 @@ function Toggle({ value, editable, onChange, label, desc }: { value: number; edi
   );
 }
 
-function ItemBox({ title, range, help, children }: { title: string; range?: string; help?: string; children: ReactNode }) {
+function ItemBox({ title, range, help, hint, children }: { title: string; range?: string; help?: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="rounded-[var(--r)] bg-surface-2 px-4 py-3">
       <p className="mb-2 text-sm font-semibold">
@@ -209,6 +255,7 @@ function ItemBox({ title, range, help, children }: { title: string; range?: stri
       </p>
       {help ? <p className="mb-3 text-xs text-muted">{help}</p> : null}
       {children}
+      {hint ? <p className="mt-2 text-xs text-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -220,11 +267,14 @@ function PersonalSection({
   self,
   lead,
   set,
+  links,
 }: {
   data: GoalSheetData["personal"];
   self: boolean;
   lead: boolean;
   set: <K extends keyof GoalSheetData["personal"]>(k: K, v: GoalSheetData["personal"][K]) => void;
+  /** saved = 保存されているつなぐ先（goalLinkKey。views と同じ行の順）。 */
+  links: { choices: LinkChoices | null; views: GoalLinkView[]; saved: string[] };
 }) {
   return (
     <Card title="個人目標 記入シート">
@@ -251,13 +301,23 @@ function PersonalSection({
       <SubHeading link={{ href: SMART_URL, label: "SMARTの法則とは" }}>② SMART個人目標</SubHeading>
       <div className="mb-6 flex flex-col gap-4">
         {data.smartGoals.map((row, i) => {
-          const update = (k: keyof typeof row, v: string) => set("smartGoals", data.smartGoals.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+          const update = <K extends keyof typeof row>(k: K, v: (typeof row)[K]) =>
+            set("smartGoals", data.smartGoals.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+          const view = links.views[i] ?? { kind: "none" };
+          const savedKey = links.saved[i] ?? "";
           return (
             <div key={i} className="rounded-[var(--r)] bg-surface-2 px-4 py-4">
               <p className="mb-3 text-xs font-semibold text-muted">目標 {i + 1}</p>
               <div className="flex flex-col gap-2">
-                <FieldRow label="該当する部署KPI">
-                  <TextValue editable={self} multiline={false} max={SHORT_TEXT_MAX} label="該当する部署KPI" value={row.relatedKpi} placeholder="該当する部署KPIがある場合に記入" onChange={(v) => update("relatedKpi", v)} />
+                <FieldRow label="つなぐ先">
+                  <LinkField
+                    editable={self && links.choices !== null}
+                    choices={links.choices}
+                    value={row.link}
+                    savedKey={savedKey}
+                    savedView={view}
+                    onChange={(v) => update("link", v)}
+                  />
                 </FieldRow>
                 {SMART_FIELDS.map((fld) => (
                   <FieldRow
@@ -276,6 +336,7 @@ function PersonalSection({
                   <TextValue editable={self} rows={1} label="備考・補足など" value={row.note} placeholder="備考・補足など" onChange={(v) => update("note", v)} />
                 </FieldRow>
               </div>
+              <LinkResult view={goalLinkKey(row.link) === savedKey ? view : null} changed={goalLinkKey(row.link) !== savedKey} />
             </div>
           );
         })}
@@ -341,6 +402,188 @@ function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }
       <div className="min-w-0">{children}</div>
     </div>
   );
+}
+
+// ─── つなぐ先 ─────────────────────────────────────────────────────────
+
+const STALE_LABEL = "選べなくなった項目";
+
+const ACHIEVEMENT: Record<PlanAchievement, { label: string; tone: "success" | "warning" | "muted" }> = {
+  achieved: { label: "達成", tone: "success" },
+  missed: { label: "未達", tone: "warning" },
+  noPlan: { label: "目標未確定", tone: "muted" },
+};
+
+const formatGrowth = (pct: number) => `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${Math.abs(pct).toLocaleString("ja-JP", { maximumFractionDigits: 1 })}%`;
+const formatRate = (rate: number) => `${Math.round(rate * 100)}%`;
+
+/** つないだ先の名前（選択肢・読むだけの表示）。 */
+function linkViewName(view: GoalLinkView): string {
+  switch (view.kind) {
+    case "none":
+      return "選ばない";
+    case "shokusei":
+      return `職制PL：${view.name}`;
+    case "project":
+      return view.name;
+    case "hiddenProject":
+      return "見られないプロジェクト";
+    case "missing":
+      return "見つからない項目";
+  }
+}
+
+/** つなぐ先。本人は選ぶ（人を率いる人は職制PLとプロジェクト、メンバーはプロジェクトだけ）。ほかの人は名前を読むだけ。 */
+function LinkField({
+  editable,
+  choices,
+  value,
+  savedKey,
+  savedView,
+  onChange,
+}: {
+  editable: boolean;
+  choices: LinkChoices | null;
+  value: GoalLink;
+  savedKey: string;
+  savedView: GoalLinkView;
+  onChange: (v: GoalLink) => void;
+}) {
+  const stale = savedView.kind !== "none" && !savedView.selectable;
+  if (!editable || !choices) {
+    if (value === null) return <p className="pt-2 text-sm">—</p>;
+    return (
+      <p className="pt-2 text-sm">
+        {linkViewName(savedView)}
+        {stale ? <span className="ml-2 text-xs text-muted">{STALE_LABEL}</span> : null}
+      </p>
+    );
+  }
+  return (
+    <select
+      className="select"
+      aria-label="つなぐ先"
+      value={goalLinkKey(value)}
+      onChange={(e) => {
+        const link = parseGoalLinkKey(e.target.value);
+        if (link !== undefined) onChange(link);
+      }}
+    >
+      <option value="">選ばない</option>
+      {stale && savedKey !== "" ? <option value={savedKey}>{`${linkViewName(savedView)}（${STALE_LABEL}）`}</option> : null}
+      {choices.shokusei.length > 0 ? (
+        <optgroup label="職制PL">
+          {choices.shokusei.map((c) => (
+            <option key={c.id} value={goalLinkKey({ kind: "shokusei", shokuseiId: c.id })}>
+              {c.name}
+            </option>
+          ))}
+        </optgroup>
+      ) : null}
+      <optgroup label="プロジェクト">
+        {choices.projects.length > 0 ? (
+          choices.projects.map((c) => (
+            <option key={c.id} value={goalLinkKey({ kind: "project", projectId: c.id })}>
+              {c.name}
+            </option>
+          ))
+        ) : (
+          <option value="none" disabled>
+            選べるプロジェクトがありません
+          </option>
+        )}
+      </optgroup>
+    </select>
+  );
+}
+
+/** つないだ先の今の数字（保存されているつなぐ先の分。選び直したら保存するまで出さない）。 */
+function LinkResult({ view, changed }: { view: GoalLinkView | null; changed: boolean }) {
+  if (changed) return <p className="mt-3 text-xs text-muted">保存すると、つないだ先の今の数字が出ます</p>;
+  if (!view || view.kind === "none") return null;
+  const stale = !view.selectable ? <Badge tone="muted">{STALE_LABEL}</Badge> : null;
+  const box = "mt-3 flex flex-col gap-1 rounded-[var(--r)] bg-surface px-4 py-3 text-sm";
+  switch (view.kind) {
+    case "shokusei": {
+      const a = ACHIEVEMENT[view.achievement];
+      return (
+        <div className={box} aria-label="つないだ先の今の数字">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">職制PL　{view.name}</span>
+            <Badge tone={a.tone}>{a.label}</Badge>
+            {stale}
+          </div>
+          {view.actualProfit !== null ? (
+            <p className="tabular-nums text-xs text-muted">
+              期初目標の利益 {view.planProfit !== null ? formatManAuto(view.planProfit) : "—"}　今の実績の利益 {formatManAuto(view.actualProfit)}
+            </p>
+          ) : null}
+          <p className="tabular-nums text-xs text-muted">{view.growthPct !== null ? `前年同期比 ${formatGrowth(view.growthPct)}` : "前年の実績が無いため前年同期比は出せません"}</p>
+        </div>
+      );
+    }
+    case "project":
+      return (
+        <div className={box} aria-label="つないだ先の今の数字">
+          <div className="flex flex-wrap items-center gap-2">
+            {view.canOpen ? (
+              <Link href={`/p/${view.id}`} className="font-semibold underline underline-offset-4">
+                {view.name}
+              </Link>
+            ) : (
+              <span className="font-semibold">{view.name}</span>
+            )}
+            {stale}
+          </div>
+          <p className="text-xs text-muted">KGI：{view.kgi?.trim() ? view.kgi : "未記入"}</p>
+          <p className="text-xs text-muted">KGIの結果：{view.kgiResult?.trim() ? view.kgiResult : "未記入"}</p>
+          <p className="tabular-nums text-xs text-muted">
+            KPI達成率：{view.kpiRate !== null ? `${formatRate(view.kpiRate)}（判定 ${view.kpiJudged} 件）` : "判定なし"}
+          </p>
+        </div>
+      );
+    case "hiddenProject":
+      return (
+        <div className={box}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted">見られないプロジェクト</span>
+            {stale}
+          </div>
+        </div>
+      );
+    case "missing":
+      return (
+        <div className={box}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted">つないだ先が見つかりません</span>
+            {stale}
+          </div>
+        </div>
+      );
+  }
+}
+
+// ─── 採点の目安（保存しない） ───────────────────────────────────────────
+
+function growthHint(h: GoalHints): string {
+  if (!h.growth) return "目安：所属の職制が無いため出せません";
+  const g = h.growth;
+  if (g.pct === null || g.band === null) return "目安：前年の実績が無いため出せません";
+  const yen = g.currentProfit !== null && g.lastYearProfit !== null ? `（今期 ${formatManAuto(g.currentProfit)}・前年 ${formatManAuto(g.lastYearProfit)}）` : "";
+  const label = PROMOTION_ITEMS.find((i) => i.key === "deptGrowthPoint")?.options.find((o) => o.pt === g.band)?.label ?? "";
+  return `目安：${h.shokuseiName ?? ""} 前年同期比 ${formatGrowth(g.pct)}${yen} → ${g.band}pt ${label}`;
+}
+
+function personalKpiHint(h: GoalHints): string {
+  const k = h.personalKpi;
+  return k.rate !== null ? `目安：タスクのKPI達成率 ${formatRate(k.rate)}（判定 ${k.judged} 件）` : "目安：判定済みのタスクがありません";
+}
+
+function deptKpiHint(h: GoalHints): string {
+  if (!h.deptKpi) return "目安：所属の職制が無いため出せません";
+  const d = h.deptKpi;
+  const yen = d.actualProfit !== null ? `（期初目標の利益 ${d.planProfit !== null ? formatManAuto(d.planProfit) : "—"}・今の実績 ${formatManAuto(d.actualProfit)}）` : "";
+  return `目安：${ACHIEVEMENT[d.achievement].label}${yen}`;
 }
 
 // ─── グレード表 ───────────────────────────────────────────────────────
@@ -442,11 +685,13 @@ function PromotionSection({
   tenure,
   perms,
   set,
+  hints,
 }: {
   data: GoalSheetData["promotion"];
   tenure: TenureInfo;
   perms: GoalPerms;
   set: <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) => void;
+  hints: GoalHints;
 }) {
   const gate = promotionGate(data);
   const judgement = promotionJudgement(data, tenure.point);
@@ -522,7 +767,13 @@ function PromotionSection({
           </p>
         </ItemBox>
         {PROMOTION_ITEMS.map((item) => (
-          <ItemBox key={item.key} title={item.title} range={item.range} help={item.help}>
+          <ItemBox
+            key={item.key}
+            title={item.title}
+            range={item.range}
+            help={item.help}
+            hint={item.key === "deptGrowthPoint" ? growthHint(hints) : item.key === "personalKpiPoint" ? personalKpiHint(hints) : undefined}
+          >
             <PointSelector label={item.title} value={data[item.key]} options={item.options} editable={editableOf(item.key)} onChange={(v) => set(item.key, v)} />
           </ItemBox>
         ))}
@@ -544,7 +795,19 @@ function PromotionSection({
 
 // ─── ボーナス査定 ─────────────────────────────────────────────────────
 
-function BonusSection({ data, perms, showMoney, set }: { data: Bonus; perms: GoalPerms; showMoney: boolean; set: <K extends keyof Bonus>(k: K, v: Bonus[K]) => void }) {
+function BonusSection({
+  data,
+  perms,
+  showMoney,
+  set,
+  hints,
+}: {
+  data: Bonus;
+  perms: GoalPerms;
+  showMoney: boolean;
+  set: <K extends keyof Bonus>(k: K, v: Bonus[K]) => void;
+  hints: GoalHints;
+}) {
   const s = bonusScore(data);
   return (
     <Card title="ボーナス評価 採点シート">
@@ -571,7 +834,15 @@ function BonusSection({ data, perms, showMoney, set }: { data: Bonus; perms: Goa
         <Help>各項目 0または1。迷ったら0。</Help>
         <div className="flex flex-col gap-2">
           {BONUS_PHASE2_BEFORE_SUPERVISOR.map((t) => (
-            <Toggle key={t.key} value={data[t.key]} editable={perms[goalFieldGroup("bonus", t.key)]} onChange={(v) => set(t.key, v)} label={t.label} desc={t.desc} />
+            <Toggle
+              key={t.key}
+              value={data[t.key]}
+              editable={perms[goalFieldGroup("bonus", t.key)]}
+              onChange={(v) => set(t.key, v)}
+              label={t.label}
+              desc={t.desc}
+              hint={t.key === "deptKpiAchieved" ? deptKpiHint(hints) : undefined}
+            />
           ))}
           {data.noSupervisor ? (
             <div className="rounded-[var(--r)] bg-surface px-4 py-3 text-sm text-muted">⑥ 直属上司評価 ― 上司不在のためブランク（⑪に重み 2 倍として加算）</div>

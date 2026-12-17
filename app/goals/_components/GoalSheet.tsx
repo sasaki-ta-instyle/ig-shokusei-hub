@@ -2,6 +2,8 @@
  * 1 人分の目標シート（サーバ）。見出し（名前・職制・今のグレード・期）と 4 つの章（GoalSheetEditor）。
  * 見られるか・どの組を書けるか・円を出すかは lib/goals/access で決め、円は見られるときだけクライアントへ渡す。
  * 表紙の項目（名前・職制・グレード・期）は保存しない：名前と職制はメンバー、グレードは grade_changes、期は periods から出す。
+ * SMART 目標のつなぐ先の数字と採点の目安は lib/goals/link-data で見ている人の権限に合わせて作り、円は見られるときだけ渡す。
+ * 選べるつなぐ先（本人のプロジェクト名など）は本人の欄を書ける人（本人）にだけ渡す。
  */
 import { Badge, PageHeader } from "@/components/ui";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
@@ -9,6 +11,8 @@ import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { GoalAccess } from "@/lib/goals/access";
 import { loadGoalSheet, type GoalPeriod } from "@/lib/goals/data";
+import { loadGoalInsights, loadGoalLinkChoices } from "@/lib/goals/link-data";
+import { getPeriod } from "@/lib/pl/queries";
 import { tenurePoint } from "@/lib/goals/score";
 import { createDefaultGoalSheet } from "@/lib/goals/sheet";
 import { GRADES, gradeMonthlySalary } from "@/lib/talent/grades";
@@ -31,6 +35,16 @@ export async function GoalSheet({
 }) {
   const today = todayIso();
   const [basic, changes, stored] = await Promise.all([loadTalentBasic(subject.id), loadGradeChanges([subject.id]), loadGoalSheet(subject.id, period.code)]);
+  const sheet = stored?.data ?? createDefaultGoalSheet();
+  const [choices, periodRow] = await Promise.all([loadGoalLinkChoices(subject.id, period.startDate), getPeriod(period.id)]);
+  const insights = await loadGoalInsights({
+    viewer,
+    subjectId: subject.id,
+    primaryShokuseiId: basic?.primaryShokuseiId ?? null,
+    period: periodRow,
+    links: sheet.personal.smartGoals.map((g) => g.link),
+    choices,
+  });
   const grade = can(viewer, "talent.viewGrade", { memberId: subject.id }) ? currentGrade(changes, today) : null;
   const shokuseiLabel = basic ? [basic.primaryShokuseiName, ...basic.extraShokuseiNames].filter(Boolean).join("・") || "—" : "—";
   // 月給はその人の報酬が見られるときだけ渡す（今のグレードと並べると月給が分かるため）
@@ -63,7 +77,10 @@ export async function GoalSheet({
       <GoalSheetEditor
         memberId={subject.id}
         periodCode={period.code}
-        initial={stored?.data ?? createDefaultGoalSheet()}
+        initial={sheet}
+        linkChoices={access.editSelf ? choices : null}
+        linkViews={insights.linkViews}
+        hints={insights.hints}
         perms={{ self: access.editSelf, lead: access.editLead, mgmt: access.editMgmt }}
         showMoney={access.compensation}
         grade={grade}

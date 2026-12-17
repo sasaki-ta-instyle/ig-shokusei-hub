@@ -15,7 +15,18 @@ import {
   type GoalFieldGroup,
   type GoalSheetData,
 } from "@/lib/goals/sheet";
-import { bonusScore, promotionJudgement, promotionJudgementText, promotionTotal, tenurePoint } from "@/lib/goals/score";
+import {
+  bonusScore,
+  growthBand,
+  growthPct,
+  planAchievement,
+  promotionJudgement,
+  promotionJudgementText,
+  promotionTotal,
+  tenurePoint,
+} from "@/lib/goals/score";
+import { goalLinkChoices, isGoalLeader, linkAllowed, rejectedLinkRows, type LinkChoiceProjectIn } from "@/lib/goals/links";
+import { goalLinkKey, parseGoalLinkKey } from "@/lib/goals/sheet";
 import { expectationKeyOf } from "@/lib/goals/labels";
 import { GRADES } from "@/lib/talent/grades";
 
@@ -96,6 +107,140 @@ describe("normalizeGoalSheet", () => {
     for (const v of ["5.01", "-1", "3.555", "abc", "1e1"]) expect(normalizeGoalSheet({ promotion: { valueScore: v } }).issues).toEqual(["promotion.valueScore"]);
     expect(normalizeGoalSheet({ promotion: { valueScoreUrl: "https://example.com/x" } }).issues).toEqual([]);
     expect(normalizeGoalSheet({ promotion: { valueScoreUrl: "data:text/html,x" } }).issues).toEqual(["promotion.valueScoreUrl"]);
+  });
+});
+
+describe("SMART 目標のつなぐ先（link）の正規化", () => {
+  const linkOf = (link: unknown) => normalizeGoalSheet({ personal: { smartGoals: [{ link }] } });
+  it("職制PL・プロジェクト・null は通る", () => {
+    expect(linkOf({ kind: "shokusei", shokuseiId: 2 }).data.personal.smartGoals[0].link).toEqual({ kind: "shokusei", shokuseiId: 2 });
+    expect(linkOf({ kind: "project", projectId: 7 }).data.personal.smartGoals[0].link).toEqual({ kind: "project", projectId: 7 });
+    expect(linkOf(null).issues).toEqual([]);
+    expect(linkOf(null).data.personal.smartGoals[0].link).toBeNull();
+    expect(createDefaultGoalSheet().personal.smartGoals.every((g) => g.link === null)).toBe(true);
+  });
+  it("知らない kind は issue にして null", () => {
+    for (const v of [{ kind: "company", companyId: 1 }, { kind: "Shokusei", shokuseiId: 1 }, "shokusei:1", 1, []]) {
+      const r = linkOf(v);
+      expect(r.data.personal.smartGoals[0].link).toBeNull();
+      expect(r.issues).toEqual(["personal.smartGoals.0.link"]);
+    }
+  });
+  it("id が正の整数でなければ issue にして null（kind と id の組み合わせ違いも）", () => {
+    for (const v of [
+      { kind: "shokusei", shokuseiId: 0 },
+      { kind: "shokusei", shokuseiId: -1 },
+      { kind: "shokusei", shokuseiId: 1.5 },
+      { kind: "shokusei", shokuseiId: "1" },
+      { kind: "project", projectId: Number.MAX_SAFE_INTEGER + 1 },
+      { kind: "project", shokuseiId: 1 },
+      { kind: "project" },
+    ]) {
+      expect(linkOf(v).data.personal.smartGoals[0].link).toBeNull();
+      expect(linkOf(v).issues).toEqual(["personal.smartGoals.0.link"]);
+    }
+  });
+  it("余計なキーがあれば issue にして null", () => {
+    const r = linkOf({ kind: "project", projectId: 1, name: "x" });
+    expect(r.data.personal.smartGoals[0].link).toBeNull();
+    expect(r.issues).toEqual(["personal.smartGoals.0.link"]);
+  });
+  it("前の形の relatedKpi は知らないキー", () => {
+    expect(normalizeGoalSheet({ personal: { smartGoals: [{ relatedKpi: "CVR" }] } }).issues).toEqual(["personal.smartGoals.0.relatedKpi"]);
+  });
+  it("選択肢の value とつなぐ先を行き来できる（形が違えば undefined）", () => {
+    for (const l of [null, { kind: "shokusei", shokuseiId: 3 } as const, { kind: "project", projectId: 12 } as const]) expect(parseGoalLinkKey(goalLinkKey(l))).toEqual(l);
+    for (const k of ["project:0", "project:-1", "company:1", "project:1x", "shokusei:"]) expect(parseGoalLinkKey(k)).toBeUndefined();
+  });
+});
+
+describe("つなぐ先として選べるもの（goalLinkChoices）", () => {
+  const project = (over: Partial<LinkChoiceProjectIn> & { id: number }): LinkChoiceProjectIn => ({
+    name: `P${over.id}`,
+    status: "progress",
+    archivedAt: null,
+    endDate: null,
+    ownerMemberId: null,
+    memberIds: [],
+    ...over,
+  });
+  const shokusei = [
+    { id: 1, name: "クリエイティブ", archived: false },
+    { id: 2, name: "PR", archived: false },
+    { id: 3, name: "旧職制", archived: true },
+  ];
+  const projects = [
+    project({ id: 1, memberIds: [11] }),
+    project({ id: 2, ownerMemberId: 11 }),
+    project({ id: 3, memberIds: [12] }), // ほかの人のプロジェクト
+    project({ id: 4, memberIds: [11], status: "archived" }),
+    project({ id: 5, memberIds: [11], archivedAt: new Date("2026-11-01") }),
+    project({ id: 6, memberIds: [11], endDate: "2026-09-30" }), // 今の期の始まりより前に終わった
+    project({ id: 7, memberIds: [11], endDate: "2026-10-01" }), // 始まりの日に終わる（まだ今の期）
+  ];
+  const base = { subjectId: 11, shokusei, projects, periodStart: "2026-10-01" };
+
+  it("人を率いる人は、役割が職制長・上長か、だれかの上長", () => {
+    expect(isGoalLeader("chief", false)).toBe(true);
+    expect(isGoalLeader("lead", false)).toBe(true);
+    expect(isGoalLeader("member", true)).toBe(true);
+    expect(isGoalLeader("member", false)).toBe(false);
+  });
+  it("人を率いる人：自分の職制（アーカイブを除く）とプロジェクト", () => {
+    const c = goalLinkChoices({ ...base, leader: true });
+    expect(c.shokusei.map((s) => s.id)).toEqual([1, 2]);
+    expect(c.projects.map((p) => p.id)).toEqual([1, 2, 7]);
+  });
+  it("メンバー：プロジェクトだけ（職制PL は選べない）", () => {
+    const c = goalLinkChoices({ ...base, leader: false });
+    expect(c.shokusei).toEqual([]);
+    expect(c.projects.map((p) => p.id)).toEqual([1, 2, 7]);
+  });
+  it("does not offer archived projects or projects that ended before the period", () => {
+    const ids = goalLinkChoices({ ...base, leader: true }).projects.map((p) => p.id);
+    for (const id of [3, 4, 5, 6]) expect(ids).not.toContain(id);
+  });
+  it("選べるかの判定と、保存で弾く行（新しく付けた選べないものだけ）", () => {
+    const member = goalLinkChoices({ ...base, leader: false });
+    expect(linkAllowed(null, member)).toBe(true);
+    expect(linkAllowed({ kind: "project", projectId: 1 }, member)).toBe(true);
+    expect(linkAllowed({ kind: "project", projectId: 3 }, member)).toBe(false);
+    expect(linkAllowed({ kind: "shokusei", shokuseiId: 2 }, member)).toBe(false);
+    const incoming = [{ kind: "shokusei", shokuseiId: 2 } as const, { kind: "project", projectId: 4 } as const, { kind: "project", projectId: 1 } as const];
+    // 行 1 のアーカイブしたプロジェクトは保存済みと同じなので残せる。行 0 の職制PL はメンバーには新しく付けられない
+    expect(rejectedLinkRows(incoming, [null, { kind: "project", projectId: 4 }, null], member)).toEqual([0]);
+    expect(rejectedLinkRows(incoming, [null, null, null], member)).toEqual([0, 1]);
+    expect(rejectedLinkRows([null, null, null], [{ kind: "project", projectId: 4 }, null, null], member)).toEqual([]);
+  });
+});
+
+describe("採点の目安（保存しない）", () => {
+  it("前年同期比：前年が無い・前年の利益が 0 以下なら null", () => {
+    expect(growthPct(110, 100)).toBeCloseTo(10);
+    expect(growthPct(90, 100)).toBeCloseTo(-10);
+    expect(growthPct(100, null)).toBeNull();
+    expect(growthPct(100, 0)).toBeNull();
+    expect(growthPct(100, -50)).toBeNull();
+  });
+  it("③ の点の帯（成長なし / 〜+11%未満 / 〜+22%未満 / 〜+33%未満 / +33%以上）", () => {
+    expect(growthBand(null)).toBeNull();
+    expect(growthBand(Number.NaN)).toBeNull();
+    expect(growthBand(-5)).toBe(1);
+    expect(growthBand(0)).toBe(1);
+    expect(growthBand(0.1)).toBe(2);
+    expect(growthBand(10.99)).toBe(2);
+    expect(growthBand(11)).toBe(3);
+    expect(growthBand(21.99)).toBe(3);
+    expect(growthBand(22)).toBe(4);
+    expect(growthBand(32.99)).toBe(4);
+    expect(growthBand(33)).toBe(5);
+    expect(growthBand(200)).toBe(5);
+  });
+  it("期初目標の利益と実績：目標が無ければ目標未確定、届けば達成", () => {
+    expect(planAchievement(null, 100)).toBe("noPlan");
+    expect(planAchievement(100, 100)).toBe("achieved");
+    expect(planAchievement(100, 99)).toBe("missed");
+    expect(planAchievement(-50, -10)).toBe("achieved");
   });
 });
 

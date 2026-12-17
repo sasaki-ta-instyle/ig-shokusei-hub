@@ -101,3 +101,33 @@ export function bonusScore(b: Bonus): BonusScore {
     amount: phase1Pass ? total * BONUS_YEN_PER_POINT : 0,
   };
 }
+
+/**
+ * 前年同期比（%）：今の期の利益と、12 か月前に始まった期の利益を比べる。
+ * 前年が無い・前年の利益が 0 以下なら null（割合にならない）。
+ */
+export function growthPct(current: number, lastYear: number | null): number | null {
+  if (lastYear === null || lastYear <= 0) return null;
+  return ((current - lastYear) / lastYear) * 100;
+}
+
+/**
+ * ③ 所属部署の成長度の目安：前年同期比を点の帯（成長なし / 〜+11%未満 / 〜+22%未満 / 〜+33%未満 / +33%以上 → 1〜5）に当てる。
+ * 割合が出せなければ null。点を決めるのは人（目安として出すだけ）。
+ */
+export function growthBand(pct: number | null): 1 | 2 | 3 | 4 | 5 | null {
+  if (pct === null || !Number.isFinite(pct)) return null;
+  if (pct <= 0) return 1;
+  if (pct < 11) return 2;
+  if (pct < 22) return 3;
+  if (pct < 33) return 4;
+  return 5;
+}
+
+/** 期初の目標の利益と今の実績の利益の比べ。目標（確定した計画）が無ければ noPlan。 */
+export type PlanAchievement = "achieved" | "missed" | "noPlan";
+
+export function planAchievement(planProfit: number | null, actualProfit: number): PlanAchievement {
+  if (planProfit === null) return "noPlan";
+  return actualProfit >= planProfit ? "achieved" : "missed";
+}

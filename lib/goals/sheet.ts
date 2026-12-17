@@ -10,7 +10,13 @@
 
 // ─── 型 ──────────────────────────────────────────────────────────────
 
-export type SmartGoalRow = { relatedKpi: string; s: string; m: string; a: string; r: string; t: string; note: string };
+/**
+ * SMART 目標の「つなぐ先」：職制ハブがもう測っている数字。職制 PL（その職制の利益）か、プロジェクト（KGI と KPI 達成率）。
+ * null = 選ばない。何を選べるかは本人の役割で決まる（lib/goals/links.ts の goalLinkChoices）。
+ */
+export type GoalLink = { kind: "shokusei"; shokuseiId: number } | { kind: "project"; projectId: number } | null;
+
+export type SmartGoalRow = { link: GoalLink; s: string; m: string; a: string; r: string; t: string; note: string };
 
 export const SL_LEVELS = ["S1", "S2", "S3", "S4"] as const;
 export type SlLevel = "" | (typeof SL_LEVELS)[number];
@@ -73,8 +79,6 @@ export type GoalSheetData = {
 export const CURRENT_STATUS_LABELS = ["前回面談で指摘された課題", "それを受けてどう行動したか", "今期の役割・期待（自己認識）"] as const;
 export const SMART_GOAL_COUNT = 3;
 
-/** 1 行の入力（該当する部署 KPI など）。 */
-export const SHORT_TEXT_MAX = 200;
 /** 複数行の入力。 */
 export const LONG_TEXT_MAX = 2000;
 export const URL_MAX = 500;
@@ -103,7 +107,7 @@ const BONUS_TOGGLES = [
 
 // ─── 初期値 ───────────────────────────────────────────────────────────
 
-const emptySmartGoal = (): SmartGoalRow => ({ relatedKpi: "", s: "", m: "", a: "", r: "", t: "", note: "" });
+const emptySmartGoal = (): SmartGoalRow => ({ link: null, s: "", m: "", a: "", r: "", t: "", note: "" });
 
 export function createDefaultGoalSheet(): GoalSheetData {
   return {
@@ -180,9 +184,9 @@ export function normalizeGoalSheet(raw: unknown): NormalizeResult {
     if (rowIn === undefined) return d;
     const path = `personal.smartGoals.${i}`;
     const row = asObject(rowIn, path, note);
-    unknownKeys(row, ["relatedKpi", "s", "m", "a", "r", "t", "note"], path, note);
+    unknownKeys(row, ["link", "s", "m", "a", "r", "t", "note"], path, note);
     return {
-      relatedKpi: str(get(row, "relatedKpi"), SHORT_TEXT_MAX, `${path}.relatedKpi`, note, ""),
+      link: goalLink(get(row, "link"), `${path}.link`, note),
       s: str(get(row, "s"), LONG_TEXT_MAX, `${path}.s`, note, ""),
       m: str(get(row, "m"), LONG_TEXT_MAX, `${path}.m`, note, ""),
       a: str(get(row, "a"), LONG_TEXT_MAX, `${path}.a`, note, ""),
@@ -258,6 +262,37 @@ export function isHttpUrl(s: string): boolean {
   } catch {
     return false;
   }
+}
+
+const isPositiveId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+
+/** つなぐ先。無い・null は null。形が合わない（知らない kind・id が正の整数でない・余計なキー）は issue にして null。 */
+function goalLink(v: unknown, path: string, note: (p: string) => void): GoalLink {
+  if (v === undefined || v === null) return null;
+  if (isObj(v)) {
+    const keys = Object.keys(v);
+    const kind = get(v, "kind");
+    if (kind === "shokusei" && keys.length === 2 && isPositiveId(get(v, "shokuseiId"))) return { kind, shokuseiId: get(v, "shokuseiId") as number };
+    if (kind === "project" && keys.length === 2 && isPositiveId(get(v, "projectId"))) return { kind, projectId: get(v, "projectId") as number };
+  }
+  note(path);
+  return null;
+}
+
+/** つなぐ先を 1 つの文字にする（選択肢の value・同じかどうかの比べ）。null は ""。 */
+export function goalLinkKey(link: GoalLink): string {
+  if (link === null) return "";
+  return link.kind === "shokusei" ? `shokusei:${link.shokuseiId}` : `project:${link.projectId}`;
+}
+
+/** goalLinkKey の逆。"" は null。形が合わなければ undefined。 */
+export function parseGoalLinkKey(key: string): GoalLink | undefined {
+  if (key === "") return null;
+  const m = /^(shokusei|project):([1-9]\d{0,9})$/.exec(key);
+  if (!m) return undefined;
+  const id = Number(m[2]);
+  if (!Number.isSafeInteger(id)) return undefined;
+  return m[1] === "shokusei" ? { kind: "shokusei", shokuseiId: id } : { kind: "project", projectId: id };
 }
 
 function get(o: Obj, key: string): unknown {

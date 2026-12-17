@@ -4,7 +4,7 @@
  */
 import type { Bonus, GradeExpectationKey, Promotion, SlLevel, SmartGoalRow } from "./sheet";
 
-export const SMART_FIELDS: readonly { key: Exclude<keyof SmartGoalRow, "relatedKpi" | "note">; letter: string; label: string; placeholder: string }[] = [
+export const SMART_FIELDS: readonly { key: Exclude<keyof SmartGoalRow, "link" | "note">; letter: string; label: string; placeholder: string }[] = [
   { key: "s", letter: "S", label: "Specific（具体的）", placeholder: "何を達成するか、具体的に" },
   { key: "m", letter: "M", label: "Measurable（測定可能）", placeholder: "達成度を測る数値・指標" },
   { key: "a", letter: "A", label: "Achievable（達成可能）", placeholder: "現実的に到達可能な水準か" },

@@ -12,15 +12,17 @@ import { ValidationError } from "@/lib/validate";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { goalAccess } from "./access";
 import { editableGroups } from "./access-rules";
+import { loadGoalLinkChoices } from "./link-data";
+import { rejectedLinkRows } from "./links";
 import { createDefaultGoalSheet, mergeGoalSheet, normalizeGoalSheet, type GoalSheetData } from "./sheet";
 
-/** endDate = 期の終わりの日（'YYYY-MM-DD'。② 在籍期間はこの日で数える）。 */
-export type GoalPeriod = { code: string; label: string; endDate: string };
+/** startDate / endDate = 期の始まり・終わりの日（'YYYY-MM-DD'。② 在籍期間は終わりの日で数え、つなぐ先のプロジェクトは始まりの日より後に終わるものだけ）。 */
+export type GoalPeriod = { id: number; code: string; label: string; startDate: string; endDate: string };
 
 /** 今の期（periods.is_current）。無ければ null。 */
 export async function getCurrentGoalPeriod(): Promise<GoalPeriod | null> {
   const [p] = await db
-    .select({ code: schema.periods.code, label: schema.periods.label, endDate: schema.periods.endDate })
+    .select({ id: schema.periods.id, code: schema.periods.code, label: schema.periods.label, startDate: schema.periods.startDate, endDate: schema.periods.endDate })
     .from(schema.periods)
     .where(eq(schema.periods.isCurrent, true))
     .limit(1);
@@ -59,6 +61,8 @@ const RAW_MAX = 200_000;
  * 1. 対象が在籍中か・期が今の期か  2. 書ける組を lib/goals/access で決め（無ければ 403）
  * 3. 入力を正規化（知らないキー・型違い・長すぎる文字があれば保存しない）
  * 4. 行を押さえ、今の値に書ける組の項目だけを重ねて、もう一度正規化して保存
+ * 5. 本人の欄を書くとき：SMART 目標のつなぐ先が本人の選べるもの（lib/goals/links.ts）か確かめる。
+ *    選べないものを新しく付けていれば保存しない。今の値と同じもの（あとで選べなくなったもの）はそのまま残す
  */
 export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCode: string, raw: string): Promise<void> {
   const [subject] = await loadMemberRefs([memberId]);
@@ -81,6 +85,8 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
   }
   const incoming = normalizeGoalSheet(parsed);
   if (incoming.issues.length > 0) throw new ValidationError("入力の形が正しくありません（長すぎる項目や選べない値があります）");
+  // つなぐ先を書くのは本人の欄だけ（editSelf = 本人）。選べるものは本人の役割・職制・プロジェクトで決まる
+  const linkChoices = allowed.has("self") ? await loadGoalLinkChoices(memberId, period.startDate) : null;
 
   await db.transaction(async (tx) => {
     // 行が無ければ初期値で作ってから押さえる（同時に保存しても片方の項目を消さない）
@@ -94,6 +100,14 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
       .where(and(eq(schema.goalSheets.memberId, memberId), eq(schema.goalSheets.periodCode, periodCode)))
       .for("update");
     const stored = normalizeGoalSheet(row.data).data;
+    if (linkChoices) {
+      const rejected = rejectedLinkRows(
+        incoming.data.personal.smartGoals.map((g) => g.link),
+        stored.personal.smartGoals.map((g) => g.link),
+        linkChoices,
+      );
+      if (rejected.length > 0) throw new ValidationError(`目標 ${rejected.map((i) => i + 1).join("・")} のつなぐ先は選べません。選び直してください`);
+    }
     const merged = normalizeGoalSheet(mergeGoalSheet(stored, incoming.data, allowed)).data;
     await tx
       .update(schema.goalSheets)
