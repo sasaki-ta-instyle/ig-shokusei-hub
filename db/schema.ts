@@ -64,8 +64,8 @@ export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed
 /** 職制の予算の出し方。ratio = 売上予算 × 一般比率、labor = 今の人件費（法定福利費込み）÷ 人件費の割合（design.md §4-8 の仮説）。 */
 export const budgetBasisEnum = pgEnum("budget_basis", ["ratio", "labor"]);
 /** タレント指標の単位・数える区切り・見られる範囲（表示名と判定は lib/talent/metrics.ts）。 */
-export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days", "hours"]);
-export const talentGranularityEnum = pgEnum("talent_granularity", ["month", "half"]);
+export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days", "hours", "ratio"]);
+export const talentGranularityEnum = pgEnum("talent_granularity", ["month", "half", "year"]);
 export const talentVisibilityEnum = pgEnum("talent_visibility", ["all", "line", "lead_only"]);
 
 export type BusinessType = (typeof businessTypeEnum.enumValues)[number];
@@ -717,7 +717,7 @@ export const talentMetrics = pgTable(
   (t) => [check("talent_metrics_key_format", sql`${t.key} ~ '^[a-z][a-z0-9_]*$'`)],
 );
 
-/** 指標の値。period_key は month なら 'YYYY-MM'、half なら 'YYYYH1'（4〜9 月）/ 'YYYYH2'（10〜3 月）。 */
+/** 指標の値。period_key は month なら 'YYYY-MM'、half なら 'YYYYH1'（4〜9 月）/ 'YYYYH2'（10〜3 月）、year なら 'YYYY'。 */
 export const talentMetricValues = pgTable(
   "talent_metric_values",
   {
@@ -730,6 +730,8 @@ export const talentMetricValues = pgTable(
       .references(() => talentMetrics.id, { onDelete: "cascade" }),
     periodKey: text("period_key").notNull(),
     value: numeric("value", { precision: 10, scale: 2 }).notNull(),
+    /** 単位 ratio の分母（有休の付与日数など）。null はまだ決まっていない。ratio 以外は常に null。 */
+    total: numeric("total", { precision: 10, scale: 2 }),
     note: text("note"),
     enteredBy: integer("entered_by")
       .notNull()

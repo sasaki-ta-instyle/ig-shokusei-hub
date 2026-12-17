@@ -232,6 +232,13 @@
       "when": 1797405481853,
       "tag": "0032_member_is_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797503708069,
+      "tag": "0033_paid_leave_ratio",
+      "breakpoints": true
     }
   ]
 }

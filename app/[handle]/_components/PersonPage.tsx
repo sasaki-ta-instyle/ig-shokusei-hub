@@ -26,13 +26,16 @@ import { MBTI_EXAMPLE } from "@/lib/talent/mbti";
 import {
   comparableValue,
   formatMetricValue,
+  latestYearKey,
   periodKeyOf,
   periodLabel,
-  previousHalfKey,
+  previousPeriodKey,
   summarizeHalf,
   visibleLevels,
   type HalfSummary,
 } from "@/lib/talent/metrics";
+import { totalCaption, withShownTotals } from "@/lib/talent/metric-totals";
+import { PAID_LEAVE_METRIC_KEY, paidLeaveTerm } from "@/lib/talent/paid-leave";
 import type { TalentGranularity, TalentUnit, TalentVisibility } from "@/db/schema";
 import {
   loadCompensation,
@@ -97,7 +100,6 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   );
   const t = tenure(basic.hireDate, today);
   const age = personal ? ageOn(personal.birthDate, today) : null;
-  const currentHalf = periodKeyOf("half", today);
   const gradeView = can(viewer, "talent.viewGrade", { memberId });
   const shokuseiLabel = [basic.primaryShokuseiName, ...basic.extraShokuseiNames].filter(Boolean).join("・") || "—";
 
@@ -174,8 +176,13 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                   memberId={memberId}
                   editable={access.edit}
                   metric={m}
-                  values={metrics.values.filter((x) => x.metricId === m.id)}
-                  currentHalf={currentHalf}
+                  values={withShownTotals(
+                    m.key,
+                    metrics.values.filter((x) => x.metricId === m.id),
+                    { hireDate: basic.hireDate, gradeChanges: changes },
+                  )}
+                  today={today}
+                  hireDate={basic.hireDate}
                 />
               ))}
             </div>
@@ -351,43 +358,65 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   );
 }
 
-type MetricDef = { id: number; label: string; unit: TalentUnit; granularity: TalentGranularity; visibility: TalentVisibility; comparePrevious: boolean };
-type MetricValue = { id: number; periodKey: string; value: number; note: string | null };
+type MetricDef = { id: number; key: string; label: string; unit: TalentUnit; granularity: TalentGranularity; visibility: TalentVisibility; comparePrevious: boolean };
+/** total は保存した分母、shownTotal は画面に出す分母（有休は付与表から。lib/talent/paid-leave.ts）。 */
+type MetricValue = { id: number; periodKey: string; value: number; total: number | null; shownTotal: number | null; note: string | null };
 
-/** 指標カード：今期の値。comparePrevious なら前期と並べて差を出す。過去の値は「これまでの値」に畳み、管理者はそこで 1 つずつ直す・消す。 */
+/**
+ * 指標カード：今期の値。comparePrevious なら前期と並べて差を出す。過去の値は「これまでの値」に畳み、管理者はそこで 1 つずつ直す・消す。
+ * 年ごとの指標は人ごとに基準日が違うので、値の入っている最新の年を出す（有休は基準日と有効期限を添える）。
+ */
 function MetricCard({
   memberId,
   metric,
   values,
-  currentHalf,
+  today,
+  hireDate,
   editable,
 }: {
   memberId: number;
   metric: MetricDef;
   values: readonly MetricValue[];
-  currentHalf: string;
+  today: string;
+  hireDate: string | null;
   editable: boolean;
 }) {
-  const prevHalf = previousHalfKey(currentHalf);
-  const now = summarizeHalf(metric, values, currentHalf);
-  const prev = metric.comparePrevious ? summarizeHalf(metric, values, prevHalf) : null;
+  const yearly = metric.granularity === "year";
+  const current = yearly ? latestYearKey(values, periodKeyOf("year", today)) : periodKeyOf("half", today);
+  const previous = previousPeriodKey(current);
+  // 分母は表示用（shownTotal）でまとめる
+  const shown = values.map((x) => ({ ...x, total: x.shownTotal }));
+  const now = summarizeHalf(metric, shown, current);
+  const prev = metric.comparePrevious ? summarizeHalf(metric, shown, previous) : null;
+  const caption = metric.unit === "ratio" ? totalCaption(metric.key) : null;
+  const term = metric.key === PAID_LEAVE_METRIC_KEY ? paidLeaveTerm(hireDate, current) : null;
+  const nowTitle = yearly ? periodLabel(current) : `今期（${periodLabel(current)}）`;
+  const prevTitle = yearly ? periodLabel(previous) : `前期（${periodLabel(previous)}）`;
   return (
     <Card className="!p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <div className="text-xs text-muted">{metric.label}</div>
+        <div className="text-xs text-muted">
+          {metric.label}
+          {caption ? <span className="ml-2">{caption}</span> : null}
+        </div>
         {metric.visibility === "lead_only" ? <Badge tone="warning">上長ラインだけ</Badge> : null}
       </div>
       {metric.comparePrevious ? (
         <>
           <div className="mt-1 grid grid-cols-2 gap-3">
-            <HalfValue title={`今期（${periodLabel(currentHalf)}）`} unit={metric.unit} summary={now} strong />
-            <HalfValue title={`前期（${periodLabel(prevHalf)}）`} unit={metric.unit} summary={prev} />
+            <HalfValue title={nowTitle} unit={metric.unit} summary={now} strong />
+            <HalfValue title={prevTitle} unit={metric.unit} summary={prev} />
           </div>
           {now && prev ? <div className="mt-2 text-xs text-muted">{changeText(metric.unit, now, prev)}</div> : null}
         </>
       ) : (
-        <HalfValue title={`今期（${periodLabel(currentHalf)}）`} unit={metric.unit} summary={now} strong />
+        <HalfValue title={nowTitle} unit={metric.unit} summary={now} strong />
       )}
+      {term ? (
+        <div className="mt-1 text-xs text-muted">
+          基準日 {formatDate(term.grantedOn, { withYear: true })}・{formatDate(term.expiresOn, { withYear: true })} まで有効
+        </div>
+      ) : null}
       {values.length > 0 ? (
         <details className="mt-3">
           <summary className="cursor-pointer text-xs text-muted">これまでの値（{values.length}）</summary>
@@ -408,10 +437,9 @@ function HalfValue({ title, unit, summary, strong }: { title: string; unit: Tale
       <div className="mt-1 text-xs text-muted">{title}</div>
       {summary ? (
         <>
-          <div className={`tabular-nums font-display font-semibold ${strong ? "text-2xl" : "text-xl text-muted"}`}>{formatMetricValue(unit, summary.value)}</div>
+          <div className={`tabular-nums font-display font-semibold ${strong ? "text-2xl" : "text-xl text-muted"}`}>{formatMetricValue(unit, summary.value, summary.total)}</div>
           <div className="text-xs text-muted">
-            {summaryNote(unit, summary)}
-            {summary.note ? `・${summary.note}` : ""}
+            {[summaryNote(unit, summary), summary.note].filter(Boolean).join("・")}
           </div>
         </>
       ) : (
@@ -425,6 +453,7 @@ function HalfValue({ title, unit, summary, strong }: { title: string; unit: Tale
 function summaryNote(unit: TalentUnit, s: HalfSummary): string {
   if (s.months <= 1 && !s.summed) return "";
   if (s.summed && s.months === 1) return "1 か月分";
+  if (s.summed && unit === "ratio") return `${s.months} か月の合計`;
   if (s.summed) return `${s.months} か月の合計・月平均 ${formatMetricValue(unit, s.value / s.months)}`;
   return `${s.months} か月の平均`;
 }
@@ -434,8 +463,9 @@ function changeText(unit: TalentUnit, now: HalfSummary, prev: HalfSummary): stri
   const diff = comparableValue(now) - comparableValue(prev);
   const basis = now.summed ? "月平均で" : "";
   if (Math.abs(diff) < 0.005) return `前期と${basis}同じ`;
-  const word = now.summed || unit === "count" || unit === "days" || unit === "hours" ? (diff > 0 ? "多い" : "少ない") : diff > 0 ? "高い" : "低い";
-  return `前期より${basis} ${formatMetricValue(unit, Math.abs(diff))} ${word}`;
+  const word = now.summed || unit === "count" || unit === "days" || unit === "hours" || unit === "ratio" ? (diff > 0 ? "多い" : "少ない") : diff > 0 ? "高い" : "低い";
+  // ◯/◯ は分子（使った回数）どうしで比べる
+  return `前期より${basis} ${formatMetricValue(unit === "ratio" ? "count" : unit, Math.abs(diff))} ${word}`;
 }
 
 type TrioMember = Awaited<ReturnType<typeof loadTrioMembers>>[number];

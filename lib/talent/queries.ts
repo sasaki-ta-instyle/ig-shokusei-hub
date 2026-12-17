@@ -225,6 +225,7 @@ export async function loadMetricsFor(memberId: number, levels: readonly TalentVi
       metricId: schema.talentMetricValues.metricId,
       periodKey: schema.talentMetricValues.periodKey,
       value: schema.talentMetricValues.value,
+      total: schema.talentMetricValues.total,
       note: schema.talentMetricValues.note,
     })
     .from(schema.talentMetricValues)
@@ -238,7 +239,7 @@ export async function loadMetricsFor(memberId: number, levels: readonly TalentVi
       ),
     )
     .orderBy(desc(schema.talentMetricValues.periodKey));
-  return { metrics, values: values.map((v) => ({ ...v, value: Number(v.value) })) };
+  return { metrics, values: values.map((v) => ({ ...v, value: Number(v.value), total: v.total === null ? null : Number(v.total) })) };
 }
 
 // ─── 上長メモ（notes のときだけ呼ぶ） ─────────────────────────────────

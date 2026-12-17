@@ -13,7 +13,7 @@ import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { assertTalent, canEditInfra, canEditLeadNote, canEditTalent, talentAccess } from "@/lib/talent/access";
 import { isGrade } from "@/lib/talent/grades";
-import { isPeriodKey, parseMetricValue } from "@/lib/talent/metrics";
+import { isPeriodKey, parseMetricValue, periodFormatError } from "@/lib/talent/metrics";
 import { parseMbti } from "@/lib/talent/mbti";
 import { todayIso } from "@/lib/dates";
 
@@ -236,18 +236,16 @@ export async function saveMetricValue(_prev: ActionResult, fd: FormData): Promis
       .limit(1);
     if (!metric) throw new v.ValidationError("指標が見つかりません");
     const periodKey = v.text(fd, "periodKey", "期間", { max: 7 });
-    if (!isPeriodKey(metric.granularity, periodKey)) {
-      throw new v.ValidationError(metric.granularity === "month" ? "期間は 2026-11 の形で入れてください" : "期間は 2026H2 の形で入れてください");
-    }
-    const parsed = parseMetricValue(metric.unit, v.text(fd, "value", "値", { max: 12 }));
+    if (!isPeriodKey(metric.granularity, periodKey)) throw new v.ValidationError(periodFormatError(metric.granularity));
+    const parsed = parseMetricValue(metric.unit, v.text(fd, "value", "値", { max: 16 }));
     if (!parsed.ok) throw new v.ValidationError(`${metric.label}は${parsed.error}`);
     const note = v.optionalText(fd, "note", "メモ", { max: NOTE_MAX });
     await db
       .insert(schema.talentMetricValues)
-      .values({ memberId, metricId, periodKey, value: parsed.value, note, enteredBy: actor.id })
+      .values({ memberId, metricId, periodKey, value: parsed.value, total: parsed.total, note, enteredBy: actor.id })
       .onConflictDoUpdate({
         target: [schema.talentMetricValues.memberId, schema.talentMetricValues.metricId, schema.talentMetricValues.periodKey],
-        set: { value: parsed.value, note, enteredBy: actor.id, updatedAt: new Date() },
+        set: { value: parsed.value, total: parsed.total, note, enteredBy: actor.id, updatedAt: new Date() },
       });
     return `${metric.label}を保存しました`;
   });

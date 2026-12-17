@@ -20,10 +20,15 @@ import {
   parseMetricValue,
   periodKeyOf,
   periodLabel,
+  latestYearKey,
   previousHalfKey,
+  previousPeriodKey,
   summarizeHalf,
   visibleLevels,
 } from "@/lib/talent/metrics";
+import { totalCaption, withShownTotals } from "@/lib/talent/metric-totals";
+import { paidLeaveGrantDays, paidLeaveTerm } from "@/lib/talent/paid-leave";
+import { monthlyTickets } from "@/lib/talent/tickets";
 
 const PR = 2;
 const CR = 1;
@@ -213,14 +218,14 @@ describe("talent: metrics", () => {
   });
 
   it("値の検証：percent 0〜100、count・days は 0 以上の整数、score 0〜5 で小数 2 桁まで", () => {
-    expect(parseMetricValue("percent", "85.5")).toEqual({ ok: true, value: "85.5" });
-    expect(parseMetricValue("percent", "100")).toEqual({ ok: true, value: "100" });
+    expect(parseMetricValue("percent", "85.5")).toEqual({ ok: true, value: "85.5", total: null });
+    expect(parseMetricValue("percent", "100")).toEqual({ ok: true, value: "100", total: null });
     expect(parseMetricValue("percent", "100.01").ok).toBe(false);
     expect(parseMetricValue("percent", "-1").ok).toBe(false);
-    expect(parseMetricValue("count", "3")).toEqual({ ok: true, value: "3" });
+    expect(parseMetricValue("count", "3")).toEqual({ ok: true, value: "3", total: null });
     expect(parseMetricValue("count", "1.5").ok).toBe(false);
     expect(parseMetricValue("days", "-2").ok).toBe(false);
-    expect(parseMetricValue("score", "3.75")).toEqual({ ok: true, value: "3.75" });
+    expect(parseMetricValue("score", "3.75")).toEqual({ ok: true, value: "3.75", total: null });
     expect(parseMetricValue("score", "3.755").ok).toBe(false);
     expect(parseMetricValue("score", "5.01").ok).toBe(false);
     expect(parseMetricValue("score", "").ok).toBe(false);
@@ -272,9 +277,9 @@ describe("talent: csv", () => {
     expect(r).toEqual({
       ok: true,
       rows: [
-        { memberId: 13, metricId: 1, periodKey: "2026H1", value: "3.5", note: null },
-        { memberId: 14, metricId: 2, periodKey: "2026-11", value: "80", note: "2 回中 1 回欠席で再計算" },
-        { memberId: 13, metricId: 3, periodKey: "2026-11", value: "0", note: null },
+        { memberId: 13, metricId: 1, periodKey: "2026H1", value: "3.5", total: null, note: null },
+        { memberId: 14, metricId: 2, periodKey: "2026-11", value: "80", total: null, note: "2 回中 1 回欠席で再計算" },
+        { memberId: 13, metricId: 3, periodKey: "2026-11", value: "0", total: null, note: null },
       ],
     });
   });
@@ -525,22 +530,22 @@ describe("talent: 今期・前期のまとめ", () => {
   it("月ごとの回数は半期の月を合計し、比べるときは月平均（下期は 10 月〜翌 3 月）", () => {
     const vals = [v("2026-12", 1), v("2026-11", 0), v("2026-10", 2), v("2026-09", 3), v("2026-04", 3), v("2027-03", 1)];
     const now = summarizeHalf(late, vals, "2026H2");
-    expect(now).toEqual({ value: 4, months: 4, summed: true, note: null });
+    expect(now).toEqual({ value: 4, total: null, months: 4, summed: true, note: null });
     const prev = summarizeHalf(late, vals, "2026H1");
-    expect(prev).toEqual({ value: 6, months: 2, summed: true, note: null });
+    expect(prev).toEqual({ value: 6, total: null, months: 2, summed: true, note: null });
     expect(comparableValue(now!)).toBe(1);
     expect(comparableValue(prev!)).toBe(3);
   });
 
   it("月ごとの％は平均、半期ごとはその半期の値。無ければ null", () => {
-    expect(summarizeHalf(dinner, [v("2026-10", 80), v("2026-11", 100)], "2026H2")).toEqual({ value: 90, months: 2, summed: false, note: null });
-    expect(summarizeHalf(leave, [v("2026H1", 40), v("2026H2", 55)], "2026H2")).toEqual({ value: 55, months: 1, summed: false, note: null });
+    expect(summarizeHalf(dinner, [v("2026-10", 80), v("2026-11", 100)], "2026H2")).toEqual({ value: 90, total: null, months: 2, summed: false, note: null });
+    expect(summarizeHalf(leave, [v("2026H1", 40), v("2026H2", 55)], "2026H2")).toEqual({ value: 55, total: null, months: 1, summed: false, note: null });
     expect(summarizeHalf(leave, [v("2026H1", 40)], "2026H2")).toBeNull();
     expect(summarizeHalf(late, [], "2026H2")).toBeNull();
   });
 
   it("時間：小数 2 桁まで、表示は「時間」", () => {
-    expect(parseMetricValue("hours", "12.5")).toEqual({ ok: true, value: "12.5" });
+    expect(parseMetricValue("hours", "12.5")).toEqual({ ok: true, value: "12.5", total: null });
     expect(parseMetricValue("hours", "-1").ok).toBe(false);
     expect(parseMetricValue("hours", "1.234").ok).toBe(false);
     expect(formatMetricValue("hours", 12.5)).toBe("12.5 時間");
@@ -575,5 +580,81 @@ describe("bonusPeriodKey（ボーナスは期で表記）", () => {
   });
   it("2027/6 支給は 2026 下期", () => {
     expect(bonusPeriodKey("2027-06-25")).toBe("2026H2");
+  });
+});
+
+describe("◯/◯ の指標（有休・チケット）", () => {
+  it("parseMetricValue ratio：「分子/分母」か分子だけ。小数 2 桁まで", () => {
+    expect(parseMetricValue("ratio", "10.5/12")).toEqual({ ok: true, value: "10.5", total: "12" });
+    expect(parseMetricValue("ratio", " 3 / 9 ")).toEqual({ ok: true, value: "3", total: "9" });
+    expect(parseMetricValue("ratio", "0.5")).toEqual({ ok: true, value: "0.5", total: null });
+    expect(parseMetricValue("ratio", "3/")).toEqual({ ok: true, value: "3", total: null });
+    for (const bad of ["", "/12", "a/3", "1/2/3", "-1/3", "1.234/3", "1/3.333"]) expect(parseMetricValue("ratio", bad).ok).toBe(false);
+  });
+
+  it("formatMetricValue ratio：分母が無ければ —", () => {
+    expect(formatMetricValue("ratio", 10.5, 12)).toBe("10.5/12");
+    expect(formatMetricValue("ratio", 3)).toBe("3/—");
+  });
+
+  it("年ごとの期間キー：'YYYY'、表示は 'YYYY年'、前の年、最新の年", () => {
+    expect(isPeriodKey("year", "2026")).toBe(true);
+    expect(isPeriodKey("year", "2026H2")).toBe(false);
+    expect(isPeriodKey("half", "2026")).toBe(false);
+    expect(periodKeyOf("year", "2026-12-17")).toBe("2026");
+    expect(periodLabel("2026")).toBe("2026年");
+    expect(previousPeriodKey("2026")).toBe("2025");
+    expect(previousPeriodKey("2026H1")).toBe("2025H2");
+    expect(latestYearKey([{ periodKey: "2025" }, { periodKey: "2026" }], "2027")).toBe("2026");
+    expect(latestYearKey([], "2027")).toBe("2027");
+  });
+
+  it("有休の付与日数：入社年 10 日、勤続 1〜5 年 11/12/14/16/18 日、6 年〜 20 日。入社前・入社日なしは null", () => {
+    const hire = "2020-05-16";
+    expect([2020, 2021, 2022, 2023, 2024, 2025, 2026, 2030].map((y) => paidLeaveGrantDays(hire, String(y)))).toEqual([10, 11, 12, 14, 16, 18, 20, 20]);
+    expect(paidLeaveGrantDays(hire, "2019")).toBeNull();
+    expect(paidLeaveGrantDays(null, "2026")).toBeNull();
+    // 本番の値（基準日・付与）と合う：2024-01-01 入社は 2026 年に 12 日、2022-05-16 入社は 16 日
+    expect(paidLeaveGrantDays("2024-01-01", "2026")).toBe(12);
+    expect(paidLeaveGrantDays("2022-05-16", "2026")).toBe(16);
+  });
+
+  it("有休の基準日と有効期限（付与日から 2 年）。2/29 入社はうるう年でない年は 2/28", () => {
+    expect(paidLeaveTerm("2022-05-16", "2026")).toEqual({ grantedOn: "2026-05-16", expiresOn: "2028-05-15" });
+    expect(paidLeaveTerm("2024-02-29", "2025")).toEqual({ grantedOn: "2025-02-28", expiresOn: "2027-02-27" });
+    expect(paidLeaveTerm(null, "2026")).toBeNull();
+  });
+
+  it("チケットのひと月の枚数：グレードで決まり ' は同じ。I・グレードなしは null", () => {
+    const want: Record<string, number> = { N: 11, n: 10, S: 9, s: 8, T: 7, t: 6, Y: 5, y: 4, L: 3, l: 2, E: 1, e: 0 };
+    for (const g of GRADES) {
+      if (g.key === "I") continue;
+      expect(monthlyTickets(g.key)).toBe(want[g.key.replace(/'$/, "")]);
+    }
+    expect(monthlyTickets("I")).toBeNull();
+    expect(monthlyTickets(null)).toBeNull();
+  });
+
+  it("withShownTotals：保存した分母を優先し、無ければ決まりから（チケットはその月の 1 日のグレード）", () => {
+    const ctx = { hireDate: "2024-01-01", gradeChanges: [{ effectiveOn: "2025-04-01", grade: "s'" }, { effectiveOn: "2026-10-01", grade: "S" }] };
+    const tickets = withShownTotals("flex_ticket_count", [
+      { periodKey: "2026-09", total: null },
+      { periodKey: "2026-10", total: null },
+      { periodKey: "2026-11", total: 3 },
+      { periodKey: "2025-03", total: null },
+    ], ctx);
+    expect(tickets.map((x) => x.shownTotal)).toEqual([8, 9, 3, null]);
+    expect(withShownTotals("paid_leave_usage", [{ periodKey: "2026", total: null }], ctx)[0].shownTotal).toBe(12);
+    expect(withShownTotals("late_count", [{ periodKey: "2026-11", total: null }], ctx)[0].shownTotal).toBeNull();
+    expect(totalCaption("telework_ticket_count")).toBe("使用/所持（枚）");
+    expect(totalCaption("late_count")).toBeNull();
+  });
+
+  it("月ごとの ◯/◯ は半期の月の分子と分母をそれぞれ足す。分母が 1 つでも無ければ分母は null", () => {
+    const m = { unit: "ratio", granularity: "month" } as const;
+    expect(summarizeHalf(m, [{ periodKey: "2026-10", value: 2, total: 9 }, { periodKey: "2026-11", value: 1, total: 9 }], "2026H2")).toEqual({ value: 3, total: 18, months: 2, summed: true, note: null });
+    expect(summarizeHalf(m, [{ periodKey: "2026-10", value: 2, total: 9 }, { periodKey: "2026-11", value: 1, total: null }], "2026H2")?.total).toBeNull();
+    const y = { unit: "ratio", granularity: "year" } as const;
+    expect(summarizeHalf(y, [{ periodKey: "2026", value: 10.5, total: 12 }], "2026")).toEqual({ value: 10.5, total: 12, months: 1, summed: false, note: null });
   });
 });

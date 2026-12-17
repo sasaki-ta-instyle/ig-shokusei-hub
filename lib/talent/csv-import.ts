@@ -13,7 +13,7 @@ import { parseCsv } from "@/lib/csv";
 import { isIsoDate } from "@/lib/dates";
 import { isGrade, isPayUndisclosed } from "./grades";
 import { parseMbti } from "./mbti";
-import { isPeriodKey, parseMetricValue } from "./metrics";
+import { isPeriodKey, parseMetricValue, periodFormatError } from "./metrics";
 
 export const CSV_KINDS = ["metrics", "basic"] as const;
 export type CsvKind = (typeof CSV_KINDS)[number];
@@ -31,7 +31,8 @@ export type ImportContext = {
   metrics: readonly { id: number; key: string; unit: TalentUnit; granularity: TalentGranularity; archived: boolean }[];
 };
 
-export type MetricRow = { memberId: number; metricId: number; periodKey: string; value: string; note: string | null };
+/** total は単位 ratio の分母（それ以外は null）。 */
+export type MetricRow = { memberId: number; metricId: number; periodKey: string; value: string; total: string | null; note: string | null };
 export type BasicRow = {
   memberId: number;
   hireDate: string | null;
@@ -114,7 +115,7 @@ export function parseMetricsCsv(text: string, ctx: ImportContext): ImportResult<
       continue;
     }
     if (!isPeriodKey(metric.granularity, period)) {
-      errors.push(`${at}：期間は ${metric.granularity === "month" ? "2026-11 の形（月ごと）" : "2026H2 の形（半期ごと）"}で入れてください`);
+      errors.push(`${at}：${periodFormatError(metric.granularity)}`);
       continue;
     }
     const v = parseMetricValue(metric.unit, value);
@@ -132,7 +133,7 @@ export function parseMetricsCsv(text: string, ctx: ImportContext): ImportResult<
       continue;
     }
     seen.add(dupKey);
-    rows.push({ memberId: mid, metricId: metric.id, periodKey: period, value: v.value, note: note === "" ? null : note });
+    rows.push({ memberId: mid, metricId: metric.id, periodKey: period, value: v.value, total: v.total, note: note === "" ? null : note });
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, rows };
 }

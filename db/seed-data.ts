@@ -195,9 +195,9 @@ export const SEED_TALENT_METRICS: readonly {
   { key: "review_360", label: "360度評価", unit: "score", granularity: "half", visibility: "line", comparePrevious: false },
   { key: "overtime_hours", label: "残業時間", unit: "hours", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "late_count", label: "遅刻回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
-  { key: "flex_ticket_count", label: "フレックスチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
-  { key: "telework_ticket_count", label: "テレワークチケットの使用回数", unit: "count", granularity: "half", visibility: "line", comparePrevious: false },
-  { key: "paid_leave_usage", label: "有休消化率", unit: "percent", granularity: "half", visibility: "line", comparePrevious: false },
+  { key: "flex_ticket_count", label: "フレックスチケットの使用回数", unit: "ratio", granularity: "month", visibility: "line", comparePrevious: true },
+  { key: "telework_ticket_count", label: "テレワークチケットの使用回数", unit: "ratio", granularity: "month", visibility: "line", comparePrevious: true },
+  { key: "paid_leave_usage", label: "有休消化率", unit: "ratio", granularity: "year", visibility: "line", comparePrevious: false },
   // 値はサンクスカードのシステムから出す予定
   { key: "thanks_sent_count", label: "ありがとうを送った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },
   { key: "thanks_received_count", label: "ありがとうを貰った回数", unit: "count", granularity: "month", visibility: "line", comparePrevious: true },

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
 import { formatDate, formatYen } from "@/lib/format";
 import { GRADES, gradeMonthlySalary, isPayUndisclosed } from "@/lib/talent/grades";
-import { GRANULARITY_LABEL, UNIT_LABEL, formatMetricValue, periodLabel } from "@/lib/talent/metrics";
+import { GRANULARITY_LABEL, PERIOD_EXAMPLE, UNIT_LABEL, formatMetricValue, periodLabel } from "@/lib/talent/metrics";
 import { bonusPeriodKey } from "@/lib/talent/history";
 import type { TalentGranularity, TalentUnit } from "@/db/schema";
 import { DATE_INPUT_MAX } from "@/lib/dates";
@@ -310,7 +310,8 @@ export function MetricValueItem({
 }: {
   memberId: number;
   metric: { id: number; unit: TalentUnit };
-  value: { id: number; periodKey: string; value: number; note: string | null };
+  /** total は保存した分母、shownTotal は画面に出す分母（有休は付与表から出す。lib/talent/paid-leave.ts）。 */
+  value: { id: number; periodKey: string; value: number; total: number | null; shownTotal: number | null; note: string | null };
   editable: boolean;
 }) {
   const [editing, setEditing] = useState(false);
@@ -320,7 +321,7 @@ export function MetricValueItem({
       <div className="flex items-center justify-between gap-2">
         <span className="text-muted">{periodLabel(value.periodKey)}</span>
         <span className="flex items-center gap-2">
-          <span className="tabular-nums">{formatMetricValue(metric.unit, value.value)}</span>
+          <span className="tabular-nums">{formatMetricValue(metric.unit, value.value, value.shownTotal)}</span>
           {editable ? (
             <button type="button" className="btn btn-sm btn-ghost" aria-expanded={editing} onClick={() => setEditing((x) => !x)}>
               {editing ? "閉じる" : "直す"}
@@ -334,7 +335,16 @@ export function MetricValueItem({
             <input type="hidden" name="memberId" value={memberId} />
             <input type="hidden" name="metricId" value={metric.id} />
             <input type="hidden" name="periodKey" value={value.periodKey} />
-            <Input id={`${f}-value`} label={`値（${UNIT_LABEL[metric.unit]}）`} name="value" inputMode="decimal" defaultValue={String(value.value)} required className="w-24 text-right" />
+            <Input
+              id={`${f}-value`}
+              label={`値（${UNIT_LABEL[metric.unit]}）`}
+              name="value"
+              inputMode="decimal"
+              defaultValue={metric.unit === "ratio" && value.total !== null ? `${value.value}/${value.total}` : String(value.value)}
+              placeholder={metric.unit === "ratio" ? RATIO_EXAMPLE : undefined}
+              required
+              className="w-24 text-right"
+            />
             <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={value.note ?? ""} className="w-36" />
           </ActionForm>
           <ActionForm action={deleteMetricValue} submitLabel="この値を消す" submitVariant="danger" confirmMessage={`${periodLabel(value.periodKey)}の値を消します。よろしいですか？`}>
@@ -346,6 +356,9 @@ export function MetricValueItem({
     </li>
   );
 }
+
+/** ◯/◯ の入れ方の例（消化/付与）。付与を省くと、有休は付与表の日数で出す（lib/talent/paid-leave.ts）。 */
+const RATIO_EXAMPLE = "3/10";
 
 export type MetricOption ={ id: number; label: string; unit: TalentUnit; granularity: TalentGranularity; currentKey: string };
 
@@ -370,11 +383,11 @@ export function MetricValueForm({ memberId, metrics }: { memberId: number; metri
         label={`期間（${GRANULARITY_LABEL[m.granularity]}）`}
         name="periodKey"
         defaultValue={m.currentKey}
-        placeholder={m.granularity === "month" ? "2026-11" : "2026H2"}
+        placeholder={PERIOD_EXAMPLE[m.granularity]}
         required
         className="w-28"
       />
-      <Input key={`${m.id}-value`} id="metric-value" label={`値（${UNIT_LABEL[m.unit]}）`} name="value" inputMode="decimal" required className="w-28 text-right" />
+      <Input key={`${m.id}-value`} id="metric-value" label={`値（${UNIT_LABEL[m.unit]}）`} name="value" inputMode="decimal" placeholder={m.unit === "ratio" ? RATIO_EXAMPLE : undefined} required className="w-28 text-right" />
       {/* 指標を切り替えたら前の指標のメモを持ち越さない */}
       <Input key={`${m.id}-note`} id="metric-note" label="メモ（任意）" name="note" className="w-48" />
     </ActionForm>

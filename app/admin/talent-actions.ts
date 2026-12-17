@@ -99,7 +99,7 @@ export async function importTalentCsv(_prev: ImportResultState, fd: FormData): P
           .values({ ...row, enteredBy: actor.id })
           .onConflictDoUpdate({
             target: [schema.talentMetricValues.memberId, schema.talentMetricValues.metricId, schema.talentMetricValues.periodKey],
-            set: { value: row.value, note: row.note, enteredBy: actor.id, updatedAt: new Date() },
+            set: { value: row.value, total: row.total, note: row.note, enteredBy: actor.id, updatedAt: new Date() },
           });
       }
     });
