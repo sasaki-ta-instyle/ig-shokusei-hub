@@ -1,13 +1,16 @@
 /**
  * 目標シートの計算（純関数）。目標シート（ig-goal-sheet-2026-10-v2）の PromotionForm / BonusForm / PdfDocument の式と数をそのまま移したもの。
- * - 昇格・昇給：②〜⑦ の合計。360度スコア 3.50 以上（ゲート）かつ 11pt 以上で対象
+ * - 昇格・昇給：②〜⑦ の合計。① VALUE評価（360度評価の他者評価の平均。111問中78問以上）がゲートで、通過かつ 11pt 以上で対象。
+ *   ① の値はシートに書かず、職制ハブの 360度評価から出す（lib/goals/value-score.ts）。管理者が直した値があればそちらを使う
  * - ボーナス：Phase 1（財務ゲート ①〜③）が 3 未満なら 0。通れば (Phase 1 + Phase 2) × 11万円。
  *   直属上司が不在なら ⑥ はブランク（0）、⑪ を重み 2 倍
  */
 import { tenure } from "@/lib/talent/history";
-import type { Bonus, Promotion } from "./sheet";
+import { isValueOverride, R360_QUESTION_COUNT, type Bonus, type Promotion } from "./sheet";
 
-export const PROMOTION_GATE_SCORE = 3.5;
+export { R360_QUESTION_COUNT };
+/** ① VALUE評価のゲート：360度評価（他者評価の平均）が 111 問中この数以上。 */
+export const PROMOTION_GATE_YES = 78;
 export const PROMOTION_MIN_POINTS = 11;
 export const BONUS_GATE_POINTS = 3;
 export const BONUS_YEN_PER_POINT = 110_000;
@@ -32,23 +35,75 @@ export function promotionTotal(p: Promotion, tenure: 0 | 1 | null): number {
 export type PromotionJudgement =
   /** ゲート通過・11pt 以上：昇格・昇給対象。 */
   | { kind: "eligible"; total: number }
-  /** 360度スコアが 3.50 未満：昇格不可。 */
+  /** 360度評価が 78 問未満：昇格不可。 */
   | { kind: "gateFailed"; total: number }
-  /** ゲート通過か未入力で、11pt に届かない（あと remaining pt）。 */
+  /** ゲート通過か値なしで、11pt に届かない（あと remaining pt）。 */
   | { kind: "short"; total: number; remaining: number }
-  /** スコア未入力で 11pt 以上（元のシートでは何も出ない状態）。 */
+  /** 360度評価の値が無い（締めた期が無い・見られない）で 11pt 以上。 */
   | { kind: "gateUnknown"; total: number };
 
-/** ① VALUE評価（ゲート）。known = スコアが入っている、pass = 3.50 以上。 */
-export function promotionGate(p: Promotion): { known: boolean; pass: boolean } {
-  const known = p.valueScore !== "";
-  const n = parseFloat(p.valueScore);
-  return { known, pass: known && !Number.isNaN(n) && n >= PROMOTION_GATE_SCORE };
+/**
+ * ① VALUE評価（ゲート）。score = 使う値（effectiveValueScore。値が無い・見る人が 360度評価を見られないときは null）。
+ * known = 値がある、pass = 78 以上。null は通過にも不可にもしない（見られない人に結果を漏らさない）。
+ */
+export function promotionGate(score: number | null): { known: boolean; pass: boolean } {
+  if (score === null || !Number.isFinite(score)) return { known: false, pass: false };
+  return { known: true, pass: score >= PROMOTION_GATE_YES };
 }
 
-export function promotionJudgement(p: Promotion, tenure: 0 | 1 | null): PromotionJudgement {
+/** 管理者が直した値（数）。直していない・形が違うなら null。 */
+export function valueOverrideOf(p: Pick<Promotion, "valueOverride">): number | null {
+  const v = p.valueOverride.trim();
+  return v !== "" && isValueOverride(v) ? Number(v) : null;
+}
+
+/** ① VALUE評価に使う値：管理者が直した値があればそれ、無ければ 360度評価から出した値（auto。無ければ null）。 */
+export function effectiveValueScore(auto: number | null, p: Pick<Promotion, "valueOverride">): number | null {
+  return valueOverrideOf(p) ?? auto;
+}
+
+/**
+ * 直した値と理由はそろって入れる（保存のときに確かめる）。片方だけなら理由を返す。
+ * 理由の無い値は誰がなぜ直したかを残せず、値の無い理由は意味を持たないので、どちらも保存しない。
+ */
+export function valueOverrideError(p: Pick<Promotion, "valueOverride" | "valueOverrideNote">): string | null {
+  const hasValue = p.valueOverride.trim() !== "";
+  const hasNote = p.valueOverrideNote.trim() !== "";
+  if (hasValue && !hasNote) return "① VALUE評価を直すときは理由を入れてください";
+  if (!hasValue && hasNote) return "① VALUE評価の理由だけは保存できません。直した値も入れてください";
+  return null;
+}
+
+/** 360度評価の値の書き方（「75 / 111」。整数はそのまま、ほかは小数 1 桁）。 */
+export function formatValueScore(n: number): string {
+  return `${Number.isInteger(n) ? String(n) : n.toFixed(1)} / ${R360_QUESTION_COUNT}`;
+}
+
+/** 360度評価から出した値（その期の締めた 360度評価の、他者評価の平均。lib/goals/value-score.ts）。 */
+export type AutoValueScore = {
+  /** 他者評価の平均（結果の画面と同じく小数 1 桁に丸めた値。0〜111）。 */
+  score: number;
+  /** 提出した他者の人数。 */
+  peerCount: number;
+  /** 使った 360度評価の期（結果のページ /360/results/[cycleId]/[memberId] へのリンクに使う）。 */
+  cycleId: number;
+};
+
+/**
+ * 見る人に出す ① の材料。visible = 見る人がその人の 360度評価の結果を見られる（canViewR360）。
+ * 見られない人には値も直した値も出さず、ゲートは「値なし」として判定する（通過・不可を漏らさない）。
+ */
+export type ValueScoreView = { visible: false } | { visible: true; auto: AutoValueScore | null };
+
+/** 見る人にとっての ① の値（見られない・無いなら null）。 */
+export function visibleValueScore(view: ValueScoreView, p: Pick<Promotion, "valueOverride">): number | null {
+  return view.visible ? effectiveValueScore(view.auto?.score ?? null, p) : null;
+}
+
+/** score = ① に使う値（effectiveValueScore。見られない・無いなら null）。tenure は tenurePoint の値。 */
+export function promotionJudgement(p: Promotion, tenure: 0 | 1 | null, score: number | null): PromotionJudgement {
   const total = promotionTotal(p, tenure);
-  const gate = promotionGate(p);
+  const gate = promotionGate(score);
   if (gate.pass && total >= PROMOTION_MIN_POINTS) return { kind: "eligible", total };
   if (gate.known && !gate.pass) return { kind: "gateFailed", total };
   if (total < PROMOTION_MIN_POINTS) return { kind: "short", total, remaining: PROMOTION_MIN_POINTS - total };
@@ -61,15 +116,15 @@ export function promotionJudgementText(j: PromotionJudgement): string {
     case "eligible":
       return "昇格・昇給対象（11pt以上 ＋ ゲート通過）";
     case "gateFailed":
-      return "昇格不可（VALUEスコアが3.50未満）";
+      return `昇格不可（360度評価が${PROMOTION_GATE_YES}問未満）`;
     case "short":
       return `昇格・昇給には合計11pt以上が必要です（あと${j.remaining}pt）`;
     case "gateUnknown":
-      return "360度スコアを入れると判定します";
+      return "360度評価を締めると判定します";
   }
 }
 
-/** 一覧（上長会）に出す短い判定：対象 / 不可 / あと◯pt / スコア待ち。 */
+/** 一覧（上長会）に出す短い判定：対象 / 不可 / あと◯pt / 360待ち。 */
 export function promotionJudgementShort(j: PromotionJudgement): string {
   switch (j.kind) {
     case "eligible":
@@ -79,7 +134,7 @@ export function promotionJudgementShort(j: PromotionJudgement): string {
     case "short":
       return `あと${j.remaining}pt`;
     case "gateUnknown":
-      return "スコア待ち";
+      return "360待ち";
   }
 }
 

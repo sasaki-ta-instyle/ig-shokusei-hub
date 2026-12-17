@@ -14,13 +14,16 @@ import { ValidationError } from "@/lib/validate";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { currentGrade } from "@/lib/talent/history";
 import { loadGradeChanges } from "@/lib/talent/queries";
+import { canViewR360 } from "@/lib/talent/access";
 import { canCloseGoalPeriod, goalAccess } from "./access";
 import { editableGroups } from "./access-rules";
 import { loadGoalLinkChoices } from "./link-data";
 import { rejectedLinkRows } from "./links";
 import { buildGoalOverviewRows, type GoalOverviewRow } from "./overview";
 import { chooseGoalPeriod, goalPeriodEditable, selectableGoalPeriods, type GoalPeriod, type GoalPeriodChoice } from "./periods";
+import { valueOverrideError } from "./score";
 import { createDefaultGoalSheet, mergeGoalSheet, normalizeGoalSheet, type GoalSheetData } from "./sheet";
+import { loadAutoValueScores } from "./value-score";
 
 export type { GoalPeriod } from "./periods";
 
@@ -97,6 +100,8 @@ const RAW_MAX = 200_000;
  * 4. 行を押さえ、今の値に書ける組の項目だけを重ねて、もう一度正規化して保存
  * 5. 本人の欄を書くとき：SMART 目標のつなぐ先が本人の選べるもの（lib/goals/links.ts）か確かめる。
  *    選べないものを新しく付けていれば保存しない。今の値と同じもの（あとで選べなくなったもの）はそのまま残す
+ * 6. ① VALUE評価を直した値と理由（経営評価の組）は、そろっていなければ保存しない（valueOverrideError）。
+ *    その人の 360度評価を見られない人の送った値は使わない（画面には出していないので、今の値のまま残す）
  */
 export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCode: string, raw: string): Promise<void> {
   const [subject] = await loadMemberRefs([memberId]);
@@ -121,6 +126,7 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
   if (incoming.issues.length > 0) throw new ValidationError("入力の形が正しくありません（長すぎる項目や選べない値があります）");
   // つなぐ先を書くのは本人の欄だけ（editSelf = 本人）。選べるものは本人の役割・職制・プロジェクトで決まる
   const linkChoices = allowed.has("self") ? await loadGoalLinkChoices(memberId, period.startDate) : null;
+  const r360Visible = canViewR360(actor, subject.ref);
 
   await db.transaction(async (tx) => {
     // 期の行を共有で押さえてから、締めていないかを確かめ直す（締めは排他で押さえるので、ここと同時には走らない）
@@ -149,7 +155,13 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
       );
       if (rejected.length > 0) throw new ValidationError(`目標 ${rejected.map((i) => i + 1).join("・")} のつなぐ先は選べません。選び直してください`);
     }
+    if (!r360Visible) {
+      incoming.data.promotion.valueOverride = stored.promotion.valueOverride;
+      incoming.data.promotion.valueOverrideNote = stored.promotion.valueOverrideNote;
+    }
     const merged = normalizeGoalSheet(mergeGoalSheet(stored, incoming.data, allowed)).data;
+    const overrideError = valueOverrideError(merged.promotion);
+    if (overrideError) throw new ValidationError(overrideError);
     await tx
       .update(schema.goalSheets)
       .set({ data: merged, updatedBy: actor.id, updatedAt: sql`now()` })
@@ -183,7 +195,8 @@ export async function setGoalPeriodClosed(actor: Actor, periodCode: string, clos
 /**
  * 上長会の一覧の行（画面と CSV で同じ）。見られる人（goal.view と出す範囲。在籍中だけ。オーナー本人は除く）を、
  * その期のシートから lib/goals/overview.ts の buildGoalOverviewRows で 1 行ずつにする。
- * グレードは talent.viewGrade、円は行ごとの talent.viewCompensation（goalAccess の compensation）で出し分ける。
+ * グレードは talent.viewGrade、円は行ごとの talent.viewCompensation（goalAccess の compensation）、
+ * 360度評価は行ごとの canViewR360 で出し分ける（見られない人の分は読まない）。
  */
 export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promise<GoalOverviewRow[]> {
   const refs = await loadMemberRefs();
@@ -193,7 +206,8 @@ export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promis
     .filter((x) => x.access.view);
   if (visible.length === 0) return [];
   const ids = visible.map((x) => x.m.id);
-  const [people, changes, sheetRows] = await Promise.all([
+  const r360Ids = new Set(visible.filter((x) => canViewR360(actor, x.m.ref)).map((x) => x.m.id));
+  const [people, changes, sheetRows, autoScores] = await Promise.all([
     db
       .select({
         id: schema.members.id,
@@ -209,6 +223,7 @@ export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promis
       .select({ memberId: schema.goalSheets.memberId, data: schema.goalSheets.data, updatedAt: schema.goalSheets.updatedAt })
       .from(schema.goalSheets)
       .where(and(eq(schema.goalSheets.periodCode, period.code), inArray(schema.goalSheets.memberId, ids))),
+    loadAutoValueScores([...r360Ids], period.code),
   ]);
   const today = todayIso();
   const personOf = new Map(people.map((p) => [p.id, p]));
@@ -227,6 +242,7 @@ export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promis
           grade: gradeOk ? currentGrade(changes.filter((c) => c.memberId === m.id), today) : null,
           hireDate: p.hireDate,
           compensation: access.compensation,
+          valueScore: r360Ids.has(m.id) ? { visible: true as const, auto: autoScores.get(m.id) ?? null } : { visible: false as const },
         },
       ];
     }),

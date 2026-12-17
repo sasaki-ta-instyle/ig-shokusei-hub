@@ -5,6 +5,8 @@
  * SMART 目標のつなぐ先の数字と採点の目安は lib/goals/link-data で見ている人の権限に合わせて作り、円は見られるときだけ渡す。
  * 選べるつなぐ先（本人のプロジェクト名など）は本人の欄を書ける人（本人）にだけ渡す。
  * 締めた期・始まっていない期（lib/goals/periods.ts の goalPeriodEditable）は誰にも入力欄を出さない（サーバの保存も同じ判定で断る）。
+ * ① VALUE評価の値は 360度評価から出す（lib/goals/value-score.ts）。その人の 360度評価を見られる人（canViewR360）にだけ読んで渡し、
+ * 見られない人には管理者が直した値と理由も渡さない。
  */
 import { Badge, PageHeader } from "@/components/ui";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
@@ -17,6 +19,9 @@ import { loadGoalInsights, loadGoalLinkChoices } from "@/lib/goals/link-data";
 import { getPeriod } from "@/lib/pl/queries";
 import { tenurePoint } from "@/lib/goals/score";
 import { createDefaultGoalSheet } from "@/lib/goals/sheet";
+import type { ValueScoreView } from "@/lib/goals/score";
+import { loadAutoValueScores } from "@/lib/goals/value-score";
+import { canViewR360 } from "@/lib/talent/access";
 import { GRADES, gradeMonthlySalary } from "@/lib/talent/grades";
 import { currentGrade } from "@/lib/talent/history";
 import { loadGradeChanges, loadTalentBasic } from "@/lib/talent/queries";
@@ -37,7 +42,16 @@ export async function GoalSheet({
 }) {
   const today = todayIso();
   const [basic, changes, stored] = await Promise.all([loadTalentBasic(subject.id), loadGradeChanges([subject.id]), loadGoalSheet(subject.id, period.code)]);
-  const sheet = stored?.data ?? createDefaultGoalSheet();
+  const r360Visible = canViewR360(viewer, subject.ref);
+  const valueScore: ValueScoreView = r360Visible
+    ? { visible: true, auto: (await loadAutoValueScores([subject.id], period.code)).get(subject.id) ?? null }
+    : { visible: false };
+  const sheet = structuredClone(stored?.data ?? createDefaultGoalSheet());
+  if (!r360Visible) {
+    // 直した値も 360度評価の値なので、見られない人には渡さない
+    sheet.promotion.valueOverride = "";
+    sheet.promotion.valueOverrideNote = "";
+  }
   // 締めた期・始まっていない期は誰も書けない（オーナー・本人・管理者も）
   const editable = goalPeriodEditable(period, today);
   const [choices, periodRow] = await Promise.all([loadGoalLinkChoices(subject.id, period.startDate), getPeriod(period.id)]);
@@ -87,6 +101,7 @@ export async function GoalSheet({
         linkViews={insights.linkViews}
         hints={insights.hints}
         perms={{ self: editable && access.editSelf, lead: editable && access.editLead, mgmt: editable && access.editMgmt }}
+        valueScore={valueScore}
         showMoney={access.compensation}
         grade={grade}
         gradeRows={gradeRows}

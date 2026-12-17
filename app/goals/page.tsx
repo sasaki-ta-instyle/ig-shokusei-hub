@@ -1,7 +1,7 @@
 /**
- * /goals 目標シート。上に期の切り替え（?period=。無ければ今の期）、その下に上長会の一覧（見られる人の記入・360度スコア・昇格・ボーナス）、
+ * /goals 目標シート。上に期の切り替え（?period=。無ければ今の期）、その下に上長会の一覧（見られる人の記入・360度評価・昇格・ボーナス）、
  * いちばん下に自分のその期のシート。オーナーは自分のシートを持たず、一覧だけ（ふだんは人のページから開く）。
- * 一覧は見られるほかの人がいるときだけ出し、自分の行も入れる。円（ボーナス支給額）は行ごとに報酬を見られるときだけ。
+ * 一覧は見られるほかの人がいるときだけ出し、自分の行も入れる。円（ボーナス支給額）は行ごとに報酬を見られるときだけ、360度評価は行ごとに見られるときだけ。
  * 管理者として見ている管理者には「この期を締める」「締めを外す」、管理者とオーナーには CSV を出す。
  * GOAL_AUDIENCE=admin（運用テスト中）は管理者とオーナーにだけ開く（lib/goals/audience.ts）。AUTH_MODE=open は案内だけを出す。
  * 知らない ?period= は 404（今の期に黙って戻さない）。
@@ -16,6 +16,7 @@ import { requireActorPage } from "@/lib/session";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { withBasePath } from "@/lib/base-path";
 import { formatDateTime, formatYen } from "@/lib/format";
+import { formatValueScore } from "@/lib/goals/score";
 import { getAuthMode } from "@/lib/auth-mode";
 import { canCloseGoalPeriod, canExportGoalCsv, goalAccess, goalPageOpen } from "@/lib/goals/access";
 import { loadGoalOverview, resolveGoalPeriod } from "@/lib/goals/data";
@@ -144,7 +145,7 @@ function OverviewTable({ rows, period, showGrade, showMoney }: { rows: GoalOverv
           <Th>職制</Th>
           {showGrade ? <Th>グレード</Th> : null}
           <Th>記入</Th>
-          <Th num>360度スコア</Th>
+          <Th num>360度評価</Th>
           <Th num>昇格 合計</Th>
           <Th>判定</Th>
           <Th num>ボーナス</Th>
@@ -165,7 +166,16 @@ function OverviewTable({ rows, period, showGrade, showMoney }: { rows: GoalOverv
               {r.updatedAt ? <span className="tabular-nums text-xs text-muted">{formatDateTime(r.updatedAt)}</span> : null}
             </div>
           </Td>
-          <Td num>{r.valueScore ?? dash}</Td>
+          <Td num>
+            {r.valueScore === null ? (
+              dash
+            ) : (
+              <span className="inline-flex items-center gap-2">
+                {r.valueOverridden ? <Badge tone="warning">直した値</Badge> : null}
+                {formatValueScore(r.valueScore)}
+              </span>
+            )}
+          </Td>
           <Td num>{r.promotionTotal === null ? dash : `${r.promotionTotal}pt`}</Td>
           <Td>{r.judgement ?? dash}</Td>
           <Td num>{r.bonusPoints === null ? dash : `${r.bonusPoints}pt`}</Td>

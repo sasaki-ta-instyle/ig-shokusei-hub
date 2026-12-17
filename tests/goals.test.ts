@@ -11,6 +11,8 @@ import {
   GOAL_FIELDS,
   GRADE_EXPECTATION_KEYS,
   LONG_TEXT_MAX,
+  R360_QUESTION_COUNT,
+  VALUE_OVERRIDE_NOTE_MAX,
   createDefaultGoalSheet,
   mergeGoalSheet,
   normalizeGoalSheet,
@@ -18,15 +20,23 @@ import {
   type GoalSheetData,
 } from "@/lib/goals/sheet";
 import {
+  PROMOTION_GATE_YES,
   bonusScore,
+  effectiveValueScore,
+  formatValueScore,
   growthBand,
   growthPct,
   planAchievement,
+  promotionGate,
   promotionJudgement,
+  promotionJudgementShort,
   promotionJudgementText,
   promotionTotal,
   tenurePoint,
+  valueOverrideError,
+  visibleValueScore,
 } from "@/lib/goals/score";
+import { QUESTION_COUNT } from "@/lib/r360/questions";
 import { goalLinkChoices, isGoalLeader, linkAllowed, rejectedLinkRows, type LinkChoiceProjectIn } from "@/lib/goals/links";
 import { goalLinkKey, parseGoalLinkKey } from "@/lib/goals/sheet";
 import { expectationKeyOf } from "@/lib/goals/labels";
@@ -104,11 +114,29 @@ describe("normalizeGoalSheet", () => {
     expect(r.issues).toEqual(["personal.smartGoals"]);
   });
 
-  it("360度スコアは 0〜5・小数 2 桁まで、リンクは http(s) だけ", () => {
-    for (const v of ["", "0", "3.5", "4.20", "5"]) expect(normalizeGoalSheet({ promotion: { valueScore: v } }).issues).toEqual([]);
-    for (const v of ["5.01", "-1", "3.555", "abc", "1e1"]) expect(normalizeGoalSheet({ promotion: { valueScore: v } }).issues).toEqual(["promotion.valueScore"]);
-    expect(normalizeGoalSheet({ promotion: { valueScoreUrl: "https://example.com/x" } }).issues).toEqual([]);
-    expect(normalizeGoalSheet({ promotion: { valueScoreUrl: "data:text/html,x" } }).issues).toEqual(["promotion.valueScoreUrl"]);
+  it("does not keep a self-entered 360 score or link (valueScore / valueScoreUrl は知らないキー)", () => {
+    const r = normalizeGoalSheet({ promotion: { valueScore: "4.20", valueScoreUrl: "https://example.com/x" } });
+    expect(r.issues).toEqual(["promotion.valueScore", "promotion.valueScoreUrl"]);
+    expect(r.data.promotion).toEqual(createDefaultGoalSheet().promotion);
+    expect(Object.keys(r.data.promotion)).not.toContain("valueScore");
+  });
+
+  it("直した値は 0〜111 の整数か小数 1 桁、理由は 200 文字まで", () => {
+    for (const v of ["", "0", "78", "77.9", "111", " 80 "]) expect(normalizeGoalSheet({ promotion: { valueOverride: v } }).issues).toEqual([]);
+    expect(normalizeGoalSheet({ promotion: { valueOverride: " 80 " } }).data.promotion.valueOverride).toBe("80");
+    for (const v of ["111.1", "112", "-1", "3.55", "abc", "1e1", "0x10", 80]) {
+      const r = normalizeGoalSheet({ promotion: { valueOverride: v } });
+      expect(r.issues).toEqual(["promotion.valueOverride"]);
+      expect(r.data.promotion.valueOverride).toBe("");
+    }
+    expect(normalizeGoalSheet({ promotion: { valueOverrideNote: "あ".repeat(VALUE_OVERRIDE_NOTE_MAX) } }).issues).toEqual([]);
+    const long = normalizeGoalSheet({ promotion: { valueOverrideNote: "あ".repeat(VALUE_OVERRIDE_NOTE_MAX + 1) } });
+    expect(long.issues).toEqual(["promotion.valueOverrideNote"]);
+    expect(long.data.promotion.valueOverrideNote).toBe("");
+  });
+
+  it("360度評価の設問数は lib/r360 と同じ", () => {
+    expect(R360_QUESTION_COUNT).toBe(QUESTION_COUNT);
   });
 });
 
@@ -261,7 +289,7 @@ describe("誰がどの項目を書くか（GOAL_FIELDS / mergeGoalSheet）", () 
     );
     // 財務ゲート ①〜③ は会社の判断なので経営評価の組
     expect(GOAL_FIELDS.mgmt.map((p) => `${p.section}.${p.key}`).sort()).toEqual(
-      ["bonus.canAfford", "bonus.futureProfit", "bonus.hasProfit", "bonus.mgmtEval", "promotion.mgmtPoint"].sort(),
+      ["bonus.canAfford", "bonus.futureProfit", "bonus.hasProfit", "bonus.mgmtEval", "promotion.mgmtPoint", "promotion.valueOverride", "promotion.valueOverrideNote"].sort(),
     );
   });
 
@@ -327,18 +355,58 @@ describe("昇格・昇給の計算（目標シートの PromotionForm と同じ�
     expect(promotionTotal(p(), null)).toBe(5);
     expect(promotionTotal(p({ deptGrowthPoint: 5, personalKpiPoint: 5, supervisorPoint: 5, nurturingPoint: 5, mgmtPoint: 5 }), 1)).toBe(26);
   });
-  it("ゲート 3.50 以上かつ 11pt 以上で対象", () => {
-    const ten = { deptGrowthPoint: 2, personalKpiPoint: 2, supervisorPoint: 2, nurturingPoint: 2, mgmtPoint: 2 };
-    expect(promotionJudgement(p({ ...ten, valueScore: "3.50" }), 1)).toEqual({ kind: "eligible", total: 11 });
-    expect(promotionJudgement(p({ ...ten, valueScore: "3.50" }), 0)).toEqual({ kind: "short", total: 10, remaining: 1 });
-    expect(promotionJudgement(p({ ...ten, valueScore: "3.49" }), 1)).toEqual({ kind: "gateFailed", total: 11 });
-    expect(promotionJudgement(p({ valueScore: "4" }), 0)).toEqual({ kind: "short", total: 5, remaining: 6 });
-    expect(promotionJudgement(p(), null)).toEqual({ kind: "short", total: 5, remaining: 6 });
-    expect(promotionJudgement(p(ten), 1)).toEqual({ kind: "gateUnknown", total: 11 });
+  it("ゲートは 111 問中 78 問以上（77.9 は不可・値なしは判定しない）", () => {
+    expect(PROMOTION_GATE_YES).toBe(78);
+    expect(promotionGate(78)).toEqual({ known: true, pass: true });
+    expect(promotionGate(111)).toEqual({ known: true, pass: true });
+    expect(promotionGate(77.9)).toEqual({ known: true, pass: false });
+    expect(promotionGate(0)).toEqual({ known: true, pass: false });
+    expect(promotionGate(null)).toEqual({ known: false, pass: false });
+    expect(promotionGate(Number.NaN)).toEqual({ known: false, pass: false });
   });
-  it("文言は元のシートのまま", () => {
+  it("ゲート通過かつ 11pt 以上で対象", () => {
+    const ten = { deptGrowthPoint: 2, personalKpiPoint: 2, supervisorPoint: 2, nurturingPoint: 2, mgmtPoint: 2 };
+    expect(promotionJudgement(p(ten), 1, 78)).toEqual({ kind: "eligible", total: 11 });
+    expect(promotionJudgement(p(ten), 0, 78)).toEqual({ kind: "short", total: 10, remaining: 1 });
+    expect(promotionJudgement(p(ten), 1, 77.9)).toEqual({ kind: "gateFailed", total: 11 });
+    expect(promotionJudgement(p(), 0, 90)).toEqual({ kind: "short", total: 5, remaining: 6 });
+    expect(promotionJudgement(p(), null, null)).toEqual({ kind: "short", total: 5, remaining: 6 });
+  });
+  it("値なし（締めた 360 が無い・見られない）は不可にも対象にもしない", () => {
+    const ten = { deptGrowthPoint: 2, personalKpiPoint: 2, supervisorPoint: 2, nurturingPoint: 2, mgmtPoint: 2 };
+    expect(promotionJudgement(p(ten), 1, null)).toEqual({ kind: "gateUnknown", total: 11 });
+    expect(promotionJudgementShort({ kind: "gateUnknown", total: 11 })).toBe("360待ち");
+    expect(promotionJudgementText({ kind: "gateUnknown", total: 11 })).toBe("360度評価を締めると判定します");
+  });
+  it("管理者が直した値があればそちらを使う（無ければ 360度評価の値）", () => {
+    expect(effectiveValueScore(75, p())).toBe(75);
+    expect(effectiveValueScore(75, p({ valueOverride: "80" }))).toBe(80);
+    expect(effectiveValueScore(null, p({ valueOverride: "80.5" }))).toBe(80.5);
+    expect(effectiveValueScore(null, p())).toBeNull();
+    expect(effectiveValueScore(75, p({ valueOverride: "abc" }))).toBe(75); // 形の違う値は使わない
+    const ten = { deptGrowthPoint: 2, personalKpiPoint: 2, supervisorPoint: 2, nurturingPoint: 2, mgmtPoint: 2, valueOverride: "80", valueOverrideNote: "面談で確認" };
+    expect(promotionJudgement(p(ten), 1, effectiveValueScore(75, p(ten)))).toEqual({ kind: "eligible", total: 11 });
+  });
+  it("does not reveal the gate to viewers who cannot see the 360 result (直した値も出さない)", () => {
+    const over = p({ valueOverride: "80", valueOverrideNote: "x" });
+    expect(visibleValueScore({ visible: false }, over)).toBeNull();
+    expect(visibleValueScore({ visible: true, auto: { score: 75, peerCount: 2, cycleId: 1 } }, p())).toBe(75);
+    expect(visibleValueScore({ visible: true, auto: null }, over)).toBe(80);
+  });
+  it("直した値と理由はそろって入れる（片方だけは保存しない）", () => {
+    expect(valueOverrideError(p())).toBeNull();
+    expect(valueOverrideError(p({ valueOverride: "80", valueOverrideNote: "面談で確認" }))).toBeNull();
+    expect(valueOverrideError(p({ valueOverride: "80" }))).toBe("① VALUE評価を直すときは理由を入れてください");
+    expect(valueOverrideError(p({ valueOverride: "80", valueOverrideNote: "   " }))).toBe("① VALUE評価を直すときは理由を入れてください");
+    expect(valueOverrideError(p({ valueOverrideNote: "理由だけ" }))).toBe("① VALUE評価の理由だけは保存できません。直した値も入れてください");
+  });
+  it("値の書き方は「◯ / 111」", () => {
+    expect(formatValueScore(75)).toBe("75 / 111");
+    expect(formatValueScore(77.9)).toBe("77.9 / 111");
+  });
+  it("文言", () => {
     expect(promotionJudgementText({ kind: "eligible", total: 11 })).toBe("昇格・昇給対象（11pt以上 ＋ ゲート通過）");
-    expect(promotionJudgementText({ kind: "gateFailed", total: 3 })).toBe("昇格不可（VALUEスコアが3.50未満）");
+    expect(promotionJudgementText({ kind: "gateFailed", total: 3 })).toBe("昇格不可（360度評価が78問未満）");
     expect(promotionJudgementText({ kind: "short", total: 5, remaining: 6 })).toBe("昇格・昇給には合計11pt以上が必要です（あと6pt）");
   });
 });
@@ -544,17 +612,18 @@ describe("上長会の一覧（buildGoalOverviewRows）", () => {
     grade: "N",
     hireDate: "2020-04-01",
     compensation: true,
+    valueScore: { visible: true, auto: { score: 80, peerCount: 2, cycleId: 9 } },
     ...over,
   });
   const filled = (): GoalSheetData => {
     const d = createDefaultGoalSheet();
-    d.promotion = { ...d.promotion, valueScore: "3.80", deptGrowthPoint: 3, personalKpiPoint: 3, supervisorPoint: 2, mgmtPoint: 1, nurturingPoint: 1 };
+    d.promotion = { ...d.promotion, deptGrowthPoint: 3, personalKpiPoint: 3, supervisorPoint: 2, mgmtPoint: 1, nurturingPoint: 1 };
     d.bonus = { ...d.bonus, canAfford: 1, hasProfit: 1, futureProfit: 1, deptKpiAchieved: 1, valueEval: 1 };
     return d;
   };
   const at = new Date("2026-12-01T01:00:00Z");
 
-  it("記入中の人は 360度スコア・昇格・ボーナスを出し、未記入の人も行に出す（数字は null）", () => {
+  it("記入中の人は 360度評価・昇格・ボーナスを出し、未記入の人も行に出す（360度評価の値だけは出す）", () => {
     const rows = buildGoalOverviewRows([person({ id: 1 }), person({ id: 2, name: "B" })], new Map([[1, { data: filled(), updatedAt: at }]]), "2027-03-31");
     expect(rows[0]).toEqual({
       memberId: 1,
@@ -565,13 +634,14 @@ describe("上長会の一覧（buildGoalOverviewRows）", () => {
       compensation: true,
       filled: true,
       updatedAt: at,
-      valueScore: "3.80",
+      valueScore: 80,
+      valueOverridden: false,
       promotionTotal: 11,
       judgement: "対象",
       bonusPoints: 5,
       bonusAmount: 550_000,
     });
-    expect(rows[1]).toMatchObject({ memberId: 2, filled: false, updatedAt: null, valueScore: null, promotionTotal: null, judgement: null, bonusPoints: null, bonusAmount: null });
+    expect(rows[1]).toMatchObject({ memberId: 2, filled: false, updatedAt: null, valueScore: 80, valueOverridden: false, promotionTotal: null, judgement: null, bonusPoints: null, bonusAmount: null });
   });
 
   it("does not show the bonus amount on rows whose pay the viewer cannot see（行ごとに出し分ける）", () => {
@@ -592,12 +662,41 @@ describe("上長会の一覧（buildGoalOverviewRows）", () => {
     const d = filled();
     const rows = buildGoalOverviewRows([person({ hireDate: "2026-06-01" })], new Map([[1, { data: d, updatedAt: at }]]), "2027-03-31");
     expect(rows[0]).toMatchObject({ promotionTotal: 10, judgement: "あと1pt" });
-    const noScore = filled();
-    noScore.promotion.valueScore = "";
-    expect(buildGoalOverviewRows([person({})], new Map([[1, { data: noScore, updatedAt: at }]]), "2027-03-31")[0]).toMatchObject({ valueScore: null, judgement: "スコア待ち" });
+    const sheets = new Map([[1, { data: filled(), updatedAt: at }]]);
+    expect(buildGoalOverviewRows([person({ valueScore: { visible: true, auto: null } })], sheets, "2027-03-31")[0]).toMatchObject({
+      valueScore: null,
+      valueOverridden: null,
+      judgement: "360待ち",
+    });
+    const low = person({ valueScore: { visible: true, auto: { score: 77.9, peerCount: 3, cycleId: 9 } } });
+    expect(buildGoalOverviewRows([low], sheets, "2027-03-31")[0]).toMatchObject({ valueScore: 77.9, judgement: "不可" });
+  });
+
+  it("管理者が直した値があればそちらで判定し、直した値と分かるようにする", () => {
+    const d = filled();
+    d.promotion.valueOverride = "70";
+    d.promotion.valueOverrideNote = "面談で確認";
+    const [r] = buildGoalOverviewRows([person({})], new Map([[1, { data: d, updatedAt: at }]]), "2027-03-31");
+    expect(r).toMatchObject({ valueScore: 70, valueOverridden: true, judgement: "不可" });
+    expect(goalOverviewCsvRow(r, () => "x").slice(5, 7)).toEqual(["70 / 111", "管理者が直した値"]);
+  });
+
+  it("does not show the 360 value or the gate result on rows whose 360 result the viewer cannot see（行ごと）", () => {
     const low = filled();
-    low.promotion.valueScore = "3.10";
-    expect(buildGoalOverviewRows([person({})], new Map([[1, { data: low, updatedAt: at }]]), "2027-03-31")[0].judgement).toBe("不可");
+    low.promotion.valueOverride = "10";
+    low.promotion.valueOverrideNote = "x";
+    const rows = buildGoalOverviewRows(
+      [person({ id: 1, valueScore: { visible: true, auto: { score: 50, peerCount: 2, cycleId: 9 } } }), person({ id: 2, name: "B", valueScore: { visible: false } })],
+      new Map([
+        [1, { data: filled(), updatedAt: at }],
+        [2, { data: low, updatedAt: at }],
+      ]),
+      "2027-03-31",
+    );
+    expect(rows[0]).toMatchObject({ valueScore: 50, valueOverridden: false, judgement: "不可" });
+    // 見られない行は値も直した値かどうかも出さず、11pt あっても「不可」にしない
+    expect(rows[1]).toMatchObject({ valueScore: null, valueOverridden: null, promotionTotal: 11, judgement: "360待ち" });
+    expect(goalOverviewCsvRow(rows[1], () => "x").slice(5, 7)).toEqual([null, null]);
   });
 
   it("財務ゲートを通らなければボーナスのポイントは null、支給額は 0", () => {
@@ -624,6 +723,6 @@ describe("上長会の一覧（buildGoalOverviewRows）", () => {
     const [r] = buildGoalOverviewRows([person({ compensation: false, gradeVisible: false })], new Map(), "2027-03-31");
     const row = goalOverviewCsvRow(r, () => "x");
     expect(row).toHaveLength(GOAL_OVERVIEW_CSV_HEADER.length);
-    expect(row).toEqual(["A", "PR", null, "未記入", null, null, null, null, null, null]);
+    expect(row).toEqual(["A", "PR", null, "未記入", null, "80 / 111", "自動", null, null, null, null]);
   });
 });

@@ -53,7 +53,7 @@ export const TENURE_ITEM = { title: "② 在籍期間", range: "0〜1pt", help: 
 
 /** 昇格・昇給 ③〜⑦（画面の並び順。② は TENURE_ITEM）。 */
 export const PROMOTION_ITEMS: readonly {
-  key: Exclude<keyof Promotion, "valueScore" | "valueScoreUrl">;
+  key: Exclude<keyof Promotion, "valueOverride" | "valueOverrideNote">;
   title: string;
   range: string;
   help?: string;

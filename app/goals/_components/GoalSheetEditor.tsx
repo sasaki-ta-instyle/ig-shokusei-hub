@@ -5,20 +5,20 @@
  * 書けない項目は入力欄を出さず、値を文字で出す（オーナーは全部が文字になる）。
  * 円（グレードの月給・ボーナスの支給額）はサーバが talent.viewCompensation を確かめたときだけ渡す（showMoney / salary）。
  * SMART 目標のつなぐ先の数字（linkViews）と採点の目安（hints）はサーバが見ている人の権限で作ったものを出すだけ（円は入っているときだけ出す）。
+ * ① VALUE評価の値（valueScore）はサーバが 360度評価から出したもの。見られない人には visible: false が来て「—」だけを出す。
  */
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowSquareOut, CheckSquare, Square } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, CheckSquare, Square } from "@phosphor-icons/react";
 import { ActionForm, Badge, Card, Input, Table, Td, Textarea, Th } from "@/components/ui";
 import { formatManAuto } from "@/lib/format";
 import type { GoalHints, GoalLinkView, LinkChoices } from "@/lib/goals/links";
 import {
   CURRENT_STATUS_LABELS,
   LONG_TEXT_MAX,
-  URL_MAX,
+  VALUE_OVERRIDE_NOTE_MAX,
   goalFieldGroup,
   goalLinkKey,
-  isHttpUrl,
   parseGoalLinkKey,
   type Bonus,
   type GoalLink,
@@ -27,13 +27,19 @@ import {
 import {
   BONUS_GATE_POINTS,
   BONUS_YEN_PER_POINT,
-  PROMOTION_GATE_SCORE,
+  PROMOTION_GATE_YES,
+  R360_QUESTION_COUNT,
   bonusScore,
+  formatValueScore,
   promotionGate,
   promotionJudgement,
   promotionJudgementText,
+  valueOverrideError,
+  valueOverrideOf,
+  visibleValueScore,
   type PlanAchievement,
   type TenurePointValue,
+  type ValueScoreView,
 } from "@/lib/goals/score";
 import {
   BONUS_MGMT,
@@ -69,6 +75,7 @@ export function GoalSheetEditor({
   gradeRows,
   salaryAsOf,
   tenure,
+  valueScore,
   linkChoices,
   linkViews,
   hints,
@@ -87,6 +94,8 @@ export function GoalSheetEditor({
   gradeRows: GradeRow[];
   salaryAsOf: string;
   tenure: TenureInfo;
+  /** ① VALUE評価の 360度評価の値（見られない人には visible: false）。 */
+  valueScore: ValueScoreView;
 }) {
   const [data, setData] = useState<GoalSheetData>(initial);
   const canSave = perms.self || perms.lead || perms.mgmt;
@@ -117,7 +126,7 @@ export function GoalSheetEditor({
         editable={perms.self}
         onChange={(k, v) => setData((d) => ({ ...d, gradeExpectations: { ...d.gradeExpectations, [k]: v } }))}
       />
-      <PromotionSection data={data.promotion} tenure={tenure} perms={perms} set={setPromotion} hints={hints} />
+      <PromotionSection memberId={memberId} data={data.promotion} tenure={tenure} valueScore={valueScore} perms={perms} set={setPromotion} hints={hints} />
       <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} set={setBonus} hints={hints} />
 
       {canSave ? (
@@ -681,77 +690,46 @@ function GradeSection({
 // ─── 昇格評価 ─────────────────────────────────────────────────────────
 
 function PromotionSection({
+  memberId,
   data,
   tenure,
+  valueScore,
   perms,
   set,
   hints,
 }: {
+  memberId: number;
   data: GoalSheetData["promotion"];
   tenure: TenureInfo;
+  valueScore: ValueScoreView;
   perms: GoalPerms;
   set: <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) => void;
   hints: GoalHints;
 }) {
-  const gate = promotionGate(data);
-  const judgement = promotionJudgement(data, tenure.point);
+  const score = visibleValueScore(valueScore, data);
+  const judgement = promotionJudgement(data, tenure.point, score);
   const editableOf = (key: (typeof PROMOTION_ITEMS)[number]["key"]) => perms[goalFieldGroup("promotion", key)];
   return (
     <Card title="昇格・昇給 採点シート">
       <Help>評価期間ごとに実施。合計11ポイント以上で昇格・昇給対象。</Help>
 
       <div className="mb-4">
-        <ItemBox title="① VALUE評価（ゲート条件）" help={`360度スコアが${PROMOTION_GATE_SCORE.toFixed(2)}以上のみ昇格可。${PROMOTION_GATE_SCORE.toFixed(2)}未満は昇格不可で終了。`}>
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="w-40">
-              {perms.self ? (
-                <Input
-                  label="360度スコア（0.00〜5.00）"
-                  id="goal-valueScore"
-                  type="number"
-                  min="0"
-                  max="5"
-                  step="0.01"
-                  value={data.valueScore}
-                  placeholder="例: 4.20"
-                  onChange={(e) => set("valueScore", e.target.value)}
-                />
-              ) : (
-                <>
-                  <div className="field-label">360度スコア（0.00〜5.00）</div>
-                  <p className="tabular-nums text-sm">{data.valueScore || "—"}</p>
-                </>
-              )}
-            </div>
-            {gate.known ? <Badge tone={gate.pass ? "success" : "error"}>{gate.pass ? "ゲート通過" : "昇格不可（3.50未満）"}</Badge> : null}
-          </div>
-          <div className="mt-4">
-            {perms.self ? (
-              <Input
-                label="360度評価結果のリンク（本人入力）"
-                id="goal-valueScoreUrl"
-                type="url"
-                inputMode="url"
-                maxLength={URL_MAX}
-                value={data.valueScoreUrl}
-                placeholder="https://..."
-                hint="貼ったリンクは別ウィンドウで開きます"
-                onChange={(e) => set("valueScoreUrl", e.target.value)}
-              />
-            ) : (
-              <>
-                <div className="field-label">360度評価結果のリンク（本人入力）</div>
-                {isHttpUrl(data.valueScoreUrl) ? (
-                  <a href={data.valueScoreUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm break-all">
-                    {data.valueScoreUrl}
-                    <ArrowSquareOut size={14} aria-hidden />
-                  </a>
-                ) : (
-                  <p className="text-sm">—</p>
-                )}
-              </>
-            )}
-          </div>
+        <ItemBox
+          title="① VALUE評価（ゲート条件）"
+          help={`360度評価（他者評価の平均）が${R360_QUESTION_COUNT}問中${PROMOTION_GATE_YES}問以上のみ昇格可。${PROMOTION_GATE_YES}問未満は昇格不可で終了。`}
+        >
+          {valueScore.visible ? (
+            <ValueScoreField
+              memberId={memberId}
+              view={valueScore}
+              data={data}
+              score={score}
+              editable={perms[goalFieldGroup("promotion", "valueOverride")]}
+              set={set}
+            />
+          ) : (
+            <p className="text-sm">—</p>
+          )}
         </ItemBox>
       </div>
 
@@ -790,6 +768,83 @@ function PromotionSection({
         <Badge tone={judgement.kind === "eligible" ? "success" : judgement.kind === "gateFailed" ? "error" : "muted"}>{promotionJudgementText(judgement)}</Badge>
       </div>
     </Card>
+  );
+}
+
+/** ① の値（360度評価・管理者が直した値）と、管理者が直す欄。見られる人にだけ出す。 */
+function ValueScoreField({
+  memberId,
+  view,
+  data,
+  score,
+  editable,
+  set,
+}: {
+  memberId: number;
+  view: Extract<ValueScoreView, { visible: true }>;
+  data: GoalSheetData["promotion"];
+  score: number | null;
+  editable: boolean;
+  set: <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) => void;
+}) {
+  const auto = view.auto;
+  const overridden = valueOverrideOf(data) !== null;
+  const gate = promotionGate(score);
+  const autoText = auto ? `${formatValueScore(auto.score)}（他者 ${auto.peerCount} 人）` : "なし";
+  const error = editable ? valueOverrideError(data) : null;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        {score === null ? (
+          <p className="text-sm text-muted">360度評価の結果がまだありません</p>
+        ) : (
+          <p className="text-sm">
+            <span className="text-muted">{overridden ? "直した値" : "他者評価の平均"}</span>
+            <span className="tabular-nums ml-2 font-display text-xl font-semibold">{formatValueScore(score)}</span>
+            {!overridden && auto ? <span className="ml-2 text-muted">（他者 {auto.peerCount} 人）</span> : null}
+          </p>
+        )}
+        {overridden ? <Badge tone="warning">管理者が直した値</Badge> : null}
+        {gate.known ? <Badge tone={gate.pass ? "success" : "error"}>{gate.pass ? "ゲート通過" : `昇格不可（${PROMOTION_GATE_YES}問未満）`}</Badge> : null}
+        <span className="flex-1" />
+        {auto ? (
+          <Link href={`/360/results/${auto.cycleId}/${memberId}`} className="btn btn-secondary btn-sm">
+            360度評価の結果
+            <ArrowRight size={16} aria-hidden />
+          </Link>
+        ) : null}
+      </div>
+      {overridden ? (
+        <div className="mt-2 flex flex-col gap-1">
+          <p className="tabular-nums text-xs text-muted">自動：{autoText}</p>
+          {!editable && data.valueOverrideNote ? <p className="whitespace-pre-wrap text-sm">理由：{data.valueOverrideNote}</p> : null}
+        </div>
+      ) : null}
+      {editable ? (
+        <div className="mt-4 grid grid-cols-[160px_1fr] items-start gap-3">
+          <Input
+            label={`直した値（0〜${R360_QUESTION_COUNT}）`}
+            id="goal-valueOverride"
+            type="number"
+            min="0"
+            max={R360_QUESTION_COUNT}
+            step="0.1"
+            value={data.valueOverride}
+            placeholder="—"
+            onChange={(e) => set("valueOverride", e.target.value)}
+          />
+          <Input
+            label="理由"
+            id="goal-valueOverrideNote"
+            maxLength={VALUE_OVERRIDE_NOTE_MAX}
+            value={data.valueOverrideNote}
+            placeholder="直すときだけ入れる"
+            error={error}
+            onChange={(e) => set("valueOverrideNote", e.target.value)}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
 

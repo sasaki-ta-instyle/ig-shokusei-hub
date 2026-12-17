@@ -8,6 +8,12 @@
  * 保存のときは書ける組の項目だけを mergeGoalSheet で今の値に重ねる（lib/goals/data.ts）。
  */
 
+/**
+ * 360度評価の設問数（＝点数の満点）。lib/r360/questions.ts の QUESTION_COUNT と同じ数（tests/goals.test.ts が確かめる）。
+ * ここで持つのは、シートの画面（クライアント）に設問の本文（questions.data.ts）を読み込ませないため。
+ */
+export const R360_QUESTION_COUNT = 111;
+
 // ─── 型 ──────────────────────────────────────────────────────────────
 
 /**
@@ -41,10 +47,13 @@ export type GradeExpectationKey = (typeof GRADE_EXPECTATION_KEYS)[number];
 export type GradeExpectations = Record<GradeExpectationKey, string>;
 
 export type Promotion = {
-  /** 360度スコア（'' = 未入力。0.00〜5.00 の文字列）。 */
-  valueScore: string;
-  /** 360度評価結果のリンク（http / https だけ）。 */
-  valueScoreUrl: string;
+  /**
+   * ① VALUE評価を管理者が直した値（'' = 直していない。0〜111、整数か小数 1 桁の文字列）。
+   * ふだんの値は保存せず、職制ハブの 360度評価（その期の締めた期の他者評価の平均）から出す（lib/goals/value-score.ts）。
+   */
+  valueOverride: string;
+  /** 直した理由（直した値があるときは必須。lib/goals/score.ts の valueOverrideError）。 */
+  valueOverrideNote: string;
   deptGrowthPoint: number;
   personalKpiPoint: number;
   supervisorPoint: number;
@@ -81,10 +90,11 @@ export const SMART_GOAL_COUNT = 3;
 
 /** 複数行の入力。 */
 export const LONG_TEXT_MAX = 2000;
-export const URL_MAX = 500;
+/** ① VALUE評価を直した理由の上限。 */
+export const VALUE_OVERRIDE_NOTE_MAX = 200;
 
 /** 点数の項目ごとの取りうる値。 */
-const PROMOTION_POINT_RANGE: Record<Exclude<keyof Promotion, "valueScore" | "valueScoreUrl">, readonly [number, number]> = {
+const PROMOTION_POINT_RANGE: Record<Exclude<keyof Promotion, "valueOverride" | "valueOverrideNote">, readonly [number, number]> = {
   deptGrowthPoint: [1, 5],
   personalKpiPoint: [1, 5],
   supervisorPoint: [1, 5],
@@ -121,8 +131,8 @@ export function createDefaultGoalSheet(): GoalSheetData {
     },
     gradeExpectations: Object.fromEntries(GRADE_EXPECTATION_KEYS.map((k) => [k, ""])) as GradeExpectations,
     promotion: {
-      valueScore: "",
-      valueScoreUrl: "",
+      valueOverride: "",
+      valueOverrideNote: "",
       deptGrowthPoint: 1,
       personalKpiPoint: 1,
       supervisorPoint: 1,
@@ -220,14 +230,12 @@ export function normalizeGoalSheet(raw: unknown): NormalizeResult {
   // promotion
   const pr = asObject(get(root, "promotion"), "promotion", note);
   const pointKeys = Object.keys(PROMOTION_POINT_RANGE) as (keyof typeof PROMOTION_POINT_RANGE)[];
-  unknownKeys(pr, ["valueScore", "valueScoreUrl", ...pointKeys], "promotion", note);
+  unknownKeys(pr, ["valueOverride", "valueOverrideNote", ...pointKeys], "promotion", note);
   const promotion = { ...def.promotion };
-  const vs = str(get(pr, "valueScore"), 10, "promotion.valueScore", note, "").trim();
-  if (vs === "" || isValueScore(vs)) promotion.valueScore = vs;
-  else note("promotion.valueScore");
-  const url = str(get(pr, "valueScoreUrl"), URL_MAX, "promotion.valueScoreUrl", note, "").trim();
-  if (url === "" || isHttpUrl(url)) promotion.valueScoreUrl = url;
-  else note("promotion.valueScoreUrl");
+  const vo = str(get(pr, "valueOverride"), 10, "promotion.valueOverride", note, "").trim();
+  if (vo === "" || isValueOverride(vo)) promotion.valueOverride = vo;
+  else note("promotion.valueOverride");
+  promotion.valueOverrideNote = str(get(pr, "valueOverrideNote"), VALUE_OVERRIDE_NOTE_MAX, "promotion.valueOverrideNote", note, "").trim();
   for (const k of pointKeys) {
     const [min, max] = PROMOTION_POINT_RANGE[k];
     promotion[k] = intIn(get(pr, k), min, max, `promotion.${k}`, note, def.promotion[k]);
@@ -247,21 +255,11 @@ export function normalizeGoalSheet(raw: unknown): NormalizeResult {
   return { data: { personal, gradeExpectations, promotion, bonus }, issues };
 }
 
-/** 360度スコア：0〜5、小数 2 桁まで。 */
-export function isValueScore(s: string): boolean {
-  if (!/^\d(\.\d{1,2})?$/.test(s)) return false;
+/** ① VALUE評価を直した値：0〜111（360度評価の設問数）、整数か小数 1 桁。 */
+export function isValueOverride(s: string): boolean {
+  if (!/^\d{1,3}(\.\d)?$/.test(s)) return false;
   const n = Number(s);
-  return n >= 0 && n <= 5;
-}
-
-/** リンクは http / https だけ（javascript: などは通さない）。 */
-export function isHttpUrl(s: string): boolean {
-  try {
-    const u = new URL(s);
-    return u.protocol === "https:" || u.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return n >= 0 && n <= R360_QUESTION_COUNT;
 }
 
 const isPositiveId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
@@ -348,12 +346,16 @@ export const GOAL_FIELDS: Record<GoalFieldGroup, readonly FieldPath[]> = {
   self: [
     ...f("personal", ["currentStatus", "smartGoals", "slLevel", "slNote", "happyEnding"]),
     ...f("gradeExpectations", GRADE_EXPECTATION_KEYS),
-    ...f("promotion", ["valueScore", "valueScoreUrl", "deptGrowthPoint", "personalKpiPoint", "nurturingPoint"]),
+    ...f("promotion", ["deptGrowthPoint", "personalKpiPoint", "nurturingPoint"]),
     ...f("bonus", ["deptKpiAchieved", "personalKpiAchieved", "valueEval", "reproducibility", "roleAchievement", "difficulty"]),
   ],
   lead: [...f("personal", ["supervisorComment"]), ...f("promotion", ["supervisorPoint"]), ...f("bonus", ["supervisorEval", "noSupervisor"])],
   // 財務ゲート ①〜③（会社にお金と利益があるか）は会社の判断なので経営評価と同じ組
-  mgmt: [...f("promotion", ["mgmtPoint"]), ...f("bonus", ["canAfford", "hasProfit", "futureProfit", "mgmtEval"])],
+  // ① VALUE評価を直した値と理由も、上長会で決めることなので経営評価の組（ふだんの値は 360度評価から出し、誰も書かない）
+  mgmt: [
+    ...f("promotion", ["valueOverride", "valueOverrideNote", "mgmtPoint"]),
+    ...f("bonus", ["canAfford", "hasProfit", "futureProfit", "mgmtEval"]),
+  ],
 };
 
 /** 項目の組（画面がどの欄を入力にするかもこれで決める）。 */

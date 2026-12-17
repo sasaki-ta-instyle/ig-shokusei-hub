@@ -2,27 +2,33 @@
  * 人のページの「目標シート」（今の期）。状態（未記入 / 記入中）・昇格・昇給の合計ポイント・ボーナスの獲得ポイントと、シートへのリンク。
  * PersonPage が lib/goals/access の goalAccess（goal.view と GOAL_AUDIENCE）を確かめてから、読んだシートだけを渡す。
  * 円（ボーナスの支給額）はここには出さない（シートのページで報酬が見られる人にだけ出す）。
+ * 昇格の判定の ① VALUE評価は、シートと同じく 360度評価の値（直した値があればそれ）で出す。
+ * PersonPage が canViewR360 を確かめたときだけ visible: true で渡し、見られない人にはゲートを値なしとして判定する。
  */
 import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import { Badge } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import type { GoalPeriod, StoredGoalSheet } from "@/lib/goals/data";
-import { bonusScore, promotionJudgement, promotionJudgementText, tenurePoint } from "@/lib/goals/score";
+import { bonusScore, promotionJudgement, promotionJudgementText, tenurePoint, visibleValueScore, type ValueScoreView } from "@/lib/goals/score";
 
 export function GoalBlock({
   memberId,
   period,
   sheet,
   hireDate,
+  valueScore,
 }: {
   memberId: number;
   period: GoalPeriod | null;
   sheet: StoredGoalSheet | null;
   hireDate: string | null;
+  valueScore: ValueScoreView;
 }) {
   if (!period) return <p className="text-sm text-muted">今の期が決まっていません</p>;
-  const judgement = sheet ? promotionJudgement(sheet.data.promotion, tenurePoint(hireDate, period.endDate)) : null;
+  const judgement = sheet
+    ? promotionJudgement(sheet.data.promotion, tenurePoint(hireDate, period.endDate), visibleValueScore(valueScore, sheet.data.promotion))
+    : null;
   const bonus = sheet ? bonusScore(sheet.data.bonus) : null;
   return (
     <div aria-label="目標シート">
