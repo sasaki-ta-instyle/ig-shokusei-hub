@@ -1,7 +1,7 @@
 "use client";
 /**
  * 人のページの入力フォーム（クライアント）。渡ってくるのはサーバが見せてよいと判定したものだけ。
- * グレード表の目安の月収（lib/talent/grades の確定案、適用日で決まる）は、入力の初期値に使う。
+ * グレード表の目安の月収（lib/talent/grades の表、適用日の年度で決まる）は、入力の初期値に使う。
  */
 import { useState } from "react";
 import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
@@ -130,7 +130,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         required
       />
       <Input id="comp-note" label="メモ（任意）" name="note" className="w-48" />
-      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は月収 ${guideLabel(ref)}（[] 内は年収。グレード表の確定案）` : "現グレードの目安がありません"}</span>
+      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は月収 ${guideLabel(ref)}（[] 内は年収。グレード表）` : "現グレードの目安がありません"}</span>
     </ActionForm>
   );
 }
