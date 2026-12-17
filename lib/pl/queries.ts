@@ -114,7 +114,7 @@ async function loadToolsByMember(): Promise<Map<number, MemberTool[]>> {
   return groupByMember(rows);
 }
 
-/** 職制のツール（その職制の全行）。 */
+/** 職制インフラ（その職制の全行）。 */
 export async function loadShokuseiTools(shokuseiId: number): Promise<(ShokuseiToolIn & { id: number })[]> {
   return db
     .select({
@@ -274,7 +274,7 @@ export async function loadCompanyRatios(shokuseiId: number, periodId: number): P
  * 職制×期の PL 入力を DB から集める。
  * - タスク：この職制が依頼元（プロジェクトの職制）か受け手のもの。検収済みは検収日が期内のもの、未検収はすべて（約束済み）
  * - ログ：この職制として書かれ、週が期内で、承認済みのもの
- * - 社外支出：この職制・この期のもの ＋ 職制のツール（毎月。lib/pl/shokusei-tools.ts が月ごとの行にする）
+ * - 社外支出：この職制・この期のもの ＋ 職制インフラ（毎月。lib/pl/shokusei-tools.ts が月ごとの行にする）
  * wageOf を渡さなければ loadWageLookup で読む（何職制も続けて出すときは 1 回読んで渡す）。
  */
 export async function loadShokuseiPlInput(

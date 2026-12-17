@@ -629,7 +629,7 @@ export default async function PlPage({
 }
 
 /**
- * 職制のツール（毎月）。チームで共有するもの（チームプラン・サーバ・共有アカウントなど）の月額で、この職制の社外支出に毎月入る
+ * 職制インフラ（毎月）。チームで共有するもの（チームプラン・サーバ・共有アカウントなど）の月額で、この職制の社外支出に毎月入る
  * （今日を含む月までは使った、それより後は約束済み。lib/pl/shokusei-tools.ts）。人件費にも予算の元にも入れない。
  * 額は社外支出の合計の円と同じ人（cost.viewTotal）にだけ出す。入れられるのは社外支出を登録できる人（expense.create）。
  */
@@ -640,15 +640,15 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
   const monthly = shokuseiToolMonthly(tools, months);
   const yen = (n: number) => (showYen ? formatYen(n) : "—");
   return (
-    <section className="mt-12">
+    <section id="infra" className="mt-12 scroll-mt-8">
       <div className="mb-4 flex flex-wrap items-baseline gap-3">
-        <h3>職制のツール（毎月）</h3>
+        <h3>職制インフラ（毎月）</h3>
         <span className="text-sm text-muted">
           チームで共有するもの（チームプラン・サーバ・共有アカウントなど）。この職制の社外支出に毎月入ります（人件費にも予算の元にも入れません）。その人のアカウント（席）に付くものは、人のページの「個人インフラ」の個人のツールへ
         </span>
       </div>
       {tools.length === 0 ? (
-        <EmptyState title="職制のツールはまだありません" />
+        <EmptyState title="職制インフラはまだありません" />
       ) : (
         <>
           <Table
@@ -701,7 +701,7 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
         </>
       )}
       {editable ? (
-        <Card title="職制のツールを追加" className="mt-4">
+        <Card title="職制インフラを追加" className="mt-4">
           <ActionForm action={addShokuseiTool} submitLabel="追加" className="flex-wrap items-end">
             <input type="hidden" name="shokuseiId" value={shokuseiId} />
             <Labeled label="名前">

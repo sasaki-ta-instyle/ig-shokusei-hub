@@ -31,6 +31,7 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
   "calendar",
   "db",
   "gantt",
+  "goals",
   "ledger",
   "log",
   "login",

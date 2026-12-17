@@ -676,7 +676,7 @@ export const memberTools = pgTable(
 );
 
 /**
- * 職制のツール（チームで共有するもの：チームプラン・サーバ・共有アカウントなど）の月額。
+ * 職制インフラ（チームで共有するもの：チームプラン・サーバ・共有アカウントなど）の月額。
  * 名前ごとに、その月の月末時点で効いている最新の行の額（やめるときは 0 の行）。その職制の社外支出に毎月入る（lib/pl/shokusei-tools.ts）。
  * 人件費にも予算の元にも入れない。その人のアカウント（席）に付くものは member_tools。
  */
@@ -880,4 +880,29 @@ export const r360Answers = pgTable(
     check("r360_answers_question_no_range", sql`${t.questionNo} between 1 and 111`),
     check("r360_answers_value_01", sql`${t.value} in (0, 1)`),
   ],
+);
+
+// ─── 目標シート ──────────────────────────────────────────────────────
+// 1 人 1 期 1 行。中身（個人目標・グレード表の目安・昇格評価・ボーナス査定）は jsonb で持ち、形は lib/goals/sheet.ts の normalizeGoalSheet が決める。
+// 誰がどの項目を書けるかは lib/authz の goal.*、読み書きは lib/goals/data.ts。
+
+/** 目標シート。period_code は periods.code（'2026H2'）。data は保存のたびに normalizeGoalSheet を通した形だけを入れる。 */
+export const goalSheets = pgTable(
+  "goal_sheets",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    periodCode: text("period_code")
+      .notNull()
+      .references(() => periods.code, { onUpdate: "cascade" }),
+    data: jsonb("data").notNull(),
+    /** 最後に保存した人（本人・上長ライン・管理者）。 */
+    updatedBy: integer("updated_by")
+      .notNull()
+      .references(() => members.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("goal_sheets_member_period_uq").on(t.memberId, t.periodCode)],
 );

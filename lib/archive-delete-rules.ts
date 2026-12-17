@@ -33,12 +33,13 @@ const REFERENCE_LABEL: Readonly<Record<string, string>> = {
   compensation_records: "報酬の履歴",
   member_allowances: "手当",
   member_tools: "個人のツール",
-  shokusei_tools: "職制のツール",
+  shokusei_tools: "職制インフラ",
   talent_metric_values: "タレントの指標の値",
   lead_notes: "上長メモ",
   r360_cycles: "360度評価",
   r360_cycle_people: "360度評価",
   r360_assignments: "360度評価",
+  goal_sheets: "目標シート",
 };
 
 export function referenceLabel(table: string | null | undefined): string {

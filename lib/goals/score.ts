@@ -1,0 +1,90 @@
+/**
+ * 目標シートの計算（純関数）。目標シート（ig-goal-sheet-2026-10-v2）の PromotionForm / BonusForm / PdfDocument の式と数をそのまま移したもの。
+ * - 昇格・昇給：②〜⑦ の合計。360度スコア 3.50 以上（ゲート）かつ 11pt 以上で対象
+ * - ボーナス：Phase 1（財務ゲート ①〜③）が 3 未満なら 0。通れば (Phase 1 + Phase 2) × 11万円。
+ *   直属上司が不在なら ⑥ はブランク（0）、⑪ を重み 2 倍
+ */
+import type { Bonus, Promotion } from "./sheet";
+
+export const PROMOTION_GATE_SCORE = 3.5;
+export const PROMOTION_MIN_POINTS = 11;
+export const BONUS_GATE_POINTS = 3;
+export const BONUS_YEN_PER_POINT = 110_000;
+
+/** 合計ポイント（②〜⑦）。 */
+export function promotionTotal(p: Promotion): number {
+  return p.tenurePoint + p.deptGrowthPoint + p.personalKpiPoint + p.supervisorPoint + p.mgmtPoint + p.nurturingPoint;
+}
+
+export type PromotionJudgement =
+  /** ゲート通過・11pt 以上：昇格・昇給対象。 */
+  | { kind: "eligible"; total: number }
+  /** 360度スコアが 3.50 未満：昇格不可。 */
+  | { kind: "gateFailed"; total: number }
+  /** ゲート通過か未入力で、11pt に届かない（あと remaining pt）。 */
+  | { kind: "short"; total: number; remaining: number }
+  /** スコア未入力で 11pt 以上（元のシートでは何も出ない状態）。 */
+  | { kind: "gateUnknown"; total: number };
+
+/** ① VALUE評価（ゲート）。known = スコアが入っている、pass = 3.50 以上。 */
+export function promotionGate(p: Promotion): { known: boolean; pass: boolean } {
+  const known = p.valueScore !== "";
+  const n = parseFloat(p.valueScore);
+  return { known, pass: known && !Number.isNaN(n) && n >= PROMOTION_GATE_SCORE };
+}
+
+export function promotionJudgement(p: Promotion): PromotionJudgement {
+  const total = promotionTotal(p);
+  const gate = promotionGate(p);
+  if (gate.pass && total >= PROMOTION_MIN_POINTS) return { kind: "eligible", total };
+  if (gate.known && !gate.pass) return { kind: "gateFailed", total };
+  if (total < PROMOTION_MIN_POINTS) return { kind: "short", total, remaining: PROMOTION_MIN_POINTS - total };
+  return { kind: "gateUnknown", total };
+}
+
+/** 判定の一文（元のシートの文言）。 */
+export function promotionJudgementText(j: PromotionJudgement): string {
+  switch (j.kind) {
+    case "eligible":
+      return "昇格・昇給対象（11pt以上 ＋ ゲート通過）";
+    case "gateFailed":
+      return "昇格不可（VALUEスコアが3.50未満）";
+    case "short":
+      return `昇格・昇給には合計11pt以上が必要です（あと${j.remaining}pt）`;
+    case "gateUnknown":
+      return "360度スコアを入れると判定します";
+  }
+}
+
+export type BonusScore = {
+  phase1: number;
+  phase1Pass: boolean;
+  /** ⑥（上司不在なら 0）。 */
+  supervisorPoints: number;
+  /** ⑪（上司不在なら 2 倍）。 */
+  mgmtPoints: number;
+  phase2: number;
+  /** 獲得ポイント（Phase 1 + Phase 2）。Phase 1 を通らなければ null（「—」）。 */
+  points: number | null;
+  /** 支給額（円）。Phase 1 を通らなければ 0。 */
+  amount: number;
+};
+
+export function bonusScore(b: Bonus): BonusScore {
+  const phase1 = b.canAfford + b.hasProfit + b.futureProfit;
+  const supervisorPoints = b.noSupervisor ? 0 : b.supervisorEval;
+  const mgmtPoints = b.mgmtEval * (b.noSupervisor ? 2 : 1);
+  const phase2 =
+    b.deptKpiAchieved + b.personalKpiAchieved + supervisorPoints + b.valueEval + b.reproducibility + b.roleAchievement + b.difficulty + mgmtPoints;
+  const phase1Pass = phase1 >= BONUS_GATE_POINTS;
+  const total = phase1 + phase2;
+  return {
+    phase1,
+    phase1Pass,
+    supervisorPoints,
+    mgmtPoints,
+    phase2,
+    points: phase1Pass ? total : null,
+    amount: phase1Pass ? total * BONUS_YEN_PER_POINT : 0,
+  };
+}

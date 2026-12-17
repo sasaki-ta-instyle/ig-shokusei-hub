@@ -145,6 +145,14 @@ export type Resources = {
   "r360.viewResult": MemberRef;
   /** 360度評価の期の運用（作る・開く・締める・review_360 への反映）。talent.edit と同じ（管理者として見ている管理者）。 */
   "r360.admin": null;
+  /** 目標シートを見る。talent.viewDetail と同じ人（本人・オーナー・talentNumbersCover）。 */
+  "goal.view": MemberRef;
+  /** 目標シートの本人が書く項目。本人だけ（オーナーは書かない）。 */
+  "goal.editSelf": MemberRef;
+  /** 目標シートの上長が書く項目（上長コメント・直属上司評価・上司不在）。上長ライン（本人を除く、見られる相手だけ）と、管理者として見ている管理者。 */
+  "goal.editLead": MemberRef;
+  /** 目標シートの経営評価（上長会で議論して決める）の項目。管理者として見ている管理者だけ。 */
+  "goal.editMgmt": null;
 };
 
 export type Action = keyof Resources;
@@ -338,6 +346,14 @@ export const RULES: { [A in Action]: Rule<A> } = {
   // 結果は人の数値なので、タレントの詳細と同じ線（職制長は部下だけ・上長は直属だけ・同じ組の相手は見ない）
   "r360.viewResult": (a, r) => a.id === r.memberId || isOwner(a) || talentNumbersCover(a, r),
   "r360.admin": (a) => a.role === "admin",
+
+  // 目標シート。AUTH_MODE=open と GOAL_AUDIENCE は lib/goals/access-rules.ts が重ねる。オーナーは見るだけ（どの項目も書かない）
+  "goal.view": (a, r) => a.id === r.memberId || isOwner(a) || talentNumbersCover(a, r),
+  "goal.editSelf": (a, r) => a.id === r.memberId && !isOwner(a),
+  // 上長の欄は上長ライン（talentLineCovers）のうち、シートを見られる相手（talentNumbersCover）だけ。職制長は部下だけになる
+  "goal.editLead": (a, r) =>
+    !isOwner(a) && (a.role === "admin" || (a.id !== r.memberId && talentLineCovers(a, r) && talentNumbersCover(a, r))),
+  "goal.editMgmt": (a) => a.role === "admin" && !isOwner(a),
 };
 
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */

@@ -3,7 +3,7 @@
  * - 共通のツール：管理 → 1 人あたりの費用（全員に掛かる）。読み取りだけ
  * - 個人のツール：その人のアカウント（席）に付くもの（member_tools）。本人と管理者が入れる
  * - 手当：確定拠出・家賃補助・交通費（member_allowances）。本人と管理者が入れる
- * どれも人件費に入り、ログの時間に応じて職制に付く（lib/pl/wage.ts・payroll.ts）。チームで共有するものは職制 PL の「職制のツール」。
+ * どれも人件費に入り、ログの時間に応じて職制に付く（lib/pl/wage.ts・payroll.ts）。チームで共有するものは職制 PL の「職制インフラ」。
  * 見られるのは報酬と同じ範囲（talent.viewCompensation）、入れられるのは talent.editInfra（lib/talent/access の canEditInfra）。
  */
 import Link from "next/link";
@@ -22,6 +22,7 @@ export async function PersonalInfra({
   payUndisclosed,
   today,
   defaultOpen = false,
+  shokuseiId,
 }: {
   memberId: number;
   editable: boolean;
@@ -30,6 +31,8 @@ export async function PersonalInfra({
   today: string;
   /** 最初から開いておく（オーナー）。 */
   defaultOpen?: boolean;
+  /** 主な職制（職制インフラへのリンク先）。無ければ職制 PL の既定の職制。 */
+  shokuseiId: number | null;
 }) {
   const [perHead, tools, allowances] = await Promise.all([loadPerHeadCosts(), loadMemberTools(memberId), loadAllowances(memberId)]);
   const common = perHeadItemsOn(perHead, today);
@@ -77,7 +80,11 @@ export async function PersonalInfra({
           <div className="mb-2 flex flex-wrap items-baseline gap-3">
             <h4 className="text-sm font-semibold">個人のツール</h4>
             <span className="text-xs text-muted">
-              その人のアカウント（席）に付くもの（ChatGPT・ConoHa など）。人件費に入り、時間に応じて職制に付きます。チームで共有するもの（チームプラン・サーバ・共有アカウントなど）は職制 PL の「職制のツール」へ
+              その人のアカウント（席）に付くもの（ChatGPT・ConoHa など）。人件費に入り、時間に応じて職制に付きます。チームで共有するもの（チームプラン・サーバ・共有アカウントなど）は職制 PL の
+              <Link href={shokuseiId === null ? "/pl#infra" : `/pl?shokusei=${shokuseiId}#infra`} className="mx-1 underline">
+                職制インフラ
+              </Link>
+              へ
             </span>
           </div>
           {editable ? (

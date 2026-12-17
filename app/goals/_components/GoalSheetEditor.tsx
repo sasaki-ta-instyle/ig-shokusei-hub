@@ -1,0 +1,604 @@
+"use client";
+/**
+ * 目標シートの 4 つの章（個人目標・グレード表・昇格評価・ボーナス査定）。入力はこのコンポーネントが持ち、
+ * 「保存」で全体を JSON にして Server Action（app/goals/actions.ts）へ送る。サーバは書ける組の項目だけを保存する。
+ * 書けない項目は入力欄を出さず、値を文字で出す（オーナーは全部が文字になる）。
+ * 円（グレードの月給・ボーナスの支給額）はサーバが talent.viewCompensation を確かめたときだけ渡す（showMoney / salary）。
+ */
+import { useState, type ReactNode } from "react";
+import { ArrowSquareOut, CheckSquare, Square } from "@phosphor-icons/react";
+import { ActionForm, Badge, Card, Input, Table, Td, Textarea, Th } from "@/components/ui";
+import { CURRENT_STATUS_LABELS, LONG_TEXT_MAX, SHORT_TEXT_MAX, URL_MAX, goalFieldGroup, isHttpUrl, type Bonus, type GoalSheetData } from "@/lib/goals/sheet";
+import {
+  BONUS_GATE_POINTS,
+  BONUS_YEN_PER_POINT,
+  PROMOTION_GATE_SCORE,
+  bonusScore,
+  promotionGate,
+  promotionJudgement,
+  promotionJudgementText,
+} from "@/lib/goals/score";
+import {
+  BONUS_MGMT,
+  BONUS_PHASE1,
+  BONUS_PHASE2_AFTER_SUPERVISOR,
+  BONUS_PHASE2_BEFORE_SUPERVISOR,
+  BONUS_SUPERVISOR,
+  PROMOTION_ITEMS,
+  SL_OPTIONS,
+  SL_URL,
+  SMART_FIELDS,
+  SMART_URL,
+  TIER_NAMES,
+  expectationKeyOf,
+  type PointOption,
+} from "@/lib/goals/labels";
+import { saveGoalSheet } from "../actions";
+
+export type GoalPerms = { self: boolean; lead: boolean; mgmt: boolean };
+/** グレード表の 1 行。salary は円を出せるときだけ（それ以外は null）。 */
+export type GradeRow = { key: string; tier: string; salary: number | null };
+
+export function GoalSheetEditor({
+  memberId,
+  periodCode,
+  initial,
+  perms,
+  showMoney,
+  grade,
+  gradeRows,
+  salaryAsOf,
+}: {
+  memberId: number;
+  periodCode: string;
+  initial: GoalSheetData;
+  perms: GoalPerms;
+  showMoney: boolean;
+  grade: string | null;
+  gradeRows: GradeRow[];
+  salaryAsOf: string;
+}) {
+  const [data, setData] = useState<GoalSheetData>(initial);
+  const canSave = perms.self || perms.lead || perms.mgmt;
+
+  const setPersonal = <K extends keyof GoalSheetData["personal"]>(k: K, v: GoalSheetData["personal"][K]) =>
+    setData((d) => ({ ...d, personal: { ...d.personal, [k]: v } }));
+  const setPromotion = <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) =>
+    setData((d) => ({ ...d, promotion: { ...d.promotion, [k]: v } }));
+  const setBonus = <K extends keyof Bonus>(k: K, v: Bonus[K]) => setData((d) => ({ ...d, bonus: { ...d.bonus, [k]: v } }));
+
+  const writers = [perms.self ? "本人の欄" : null, perms.lead ? "上長の欄" : null, perms.mgmt ? "経営評価" : null].filter(Boolean).join("・");
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PersonalSection data={data.personal} self={perms.self} lead={perms.lead} set={setPersonal} />
+      <GradeSection
+        grade={grade}
+        rows={gradeRows}
+        showMoney={showMoney}
+        salaryAsOf={salaryAsOf}
+        expectations={data.gradeExpectations}
+        editable={perms.self}
+        onChange={(k, v) => setData((d) => ({ ...d, gradeExpectations: { ...d.gradeExpectations, [k]: v } }))}
+      />
+      <PromotionSection data={data.promotion} perms={perms} set={setPromotion} />
+      <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} set={setBonus} />
+
+      {canSave ? (
+        <div className="sticky bottom-0 z-10 -mx-2 rounded-[var(--r)] bg-surface-2 px-4 py-3">
+          <ActionForm action={saveGoalSheet} submitLabel="保存" className="flex-wrap">
+            <input type="hidden" name="memberId" value={memberId} />
+            <input type="hidden" name="periodCode" value={periodCode} />
+            <input type="hidden" name="data" value={JSON.stringify(data)} />
+            <span className="text-xs text-muted">書ける欄：{writers}</span>
+          </ActionForm>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ─── 部品 ─────────────────────────────────────────────────────────────
+
+function SubHeading({ children, link }: { children: ReactNode; link?: { href: string; label: string } }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-baseline gap-3">
+      <h4 className="text-sm font-semibold">{children}</h4>
+      {link ? (
+        <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-muted underline">
+          {link.label}
+          <ArrowSquareOut size={12} aria-hidden />
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+function Help({ children }: { children: ReactNode }) {
+  return <p className="mb-3 text-xs text-muted">{children}</p>;
+}
+
+/** 書けるなら入力欄、書けないなら文字。 */
+function TextValue({
+  editable,
+  value,
+  onChange,
+  placeholder,
+  multiline = true,
+  max = LONG_TEXT_MAX,
+  rows = 2,
+  label,
+}: {
+  editable: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+  max?: number;
+  rows?: number;
+  label?: string;
+}) {
+  if (!editable) return <p className="whitespace-pre-wrap text-sm">{value.trim() === "" ? "—" : value}</p>;
+  if (!multiline)
+    return <Input aria-label={label} value={value} maxLength={max} placeholder={placeholder ?? "—"} onChange={(e) => onChange(e.target.value)} />;
+  return <Textarea aria-label={label} value={value} maxLength={max} rows={rows} placeholder={placeholder ?? "—"} onChange={(e) => onChange(e.target.value)} />;
+}
+
+function PointSelector({ value, options, editable, onChange, label }: { value: number; options: readonly PointOption[]; editable: boolean; onChange: (v: number) => void; label: string }) {
+  if (!editable) {
+    const o = options.find((x) => x.pt === value);
+    return (
+      <p className="text-sm">
+        <span className="tabular-nums mr-2 text-muted">{value}pt</span>
+        {o?.label ?? "—"}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.pt}
+          type="button"
+          aria-pressed={value === o.pt}
+          className={`btn btn-sm ${value === o.pt ? "btn-primary" : "btn-secondary"}`}
+          onClick={() => onChange(o.pt)}
+        >
+          <span className="tabular-nums opacity-70">{o.pt}pt</span>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 0 / 1 の項目（ボーナス）。 */
+function Toggle({ value, editable, onChange, label, desc }: { value: number; editable: boolean; onChange: (v: number) => void; label: string; desc?: string }) {
+  const on = value === 1;
+  const body = (
+    <>
+      {on ? <CheckSquare size={24} weight="fill" aria-hidden className="shrink-0" /> : <Square size={24} aria-hidden className="shrink-0 text-muted" />}
+      <span className="min-w-0 flex-1">
+        <span className={`block text-sm ${on ? "font-semibold" : ""}`}>{label}</span>
+        {desc ? <span className="mt-1 block text-xs text-muted">{desc}</span> : null}
+      </span>
+      <span className={`tabular-nums shrink-0 text-xs font-semibold ${on ? "" : "text-muted"}`}>{on ? "1pt" : "0pt"}</span>
+    </>
+  );
+  const cls = "flex w-full items-start gap-4 rounded-[var(--r)] bg-surface-2 px-4 py-3 text-left";
+  if (!editable) return <div className={cls}>{body}</div>;
+  return (
+    <button type="button" aria-pressed={on} className={`${cls} cursor-pointer transition-colors duration-150 hover:bg-surface-3`} onClick={() => onChange(on ? 0 : 1)}>
+      {body}
+    </button>
+  );
+}
+
+function ItemBox({ title, range, help, children }: { title: string; range?: string; help?: string; children: ReactNode }) {
+  return (
+    <div className="rounded-[var(--r)] bg-surface-2 px-4 py-3">
+      <p className="mb-2 text-sm font-semibold">
+        {title}
+        {range ? <span className="ml-2 font-normal text-muted">{range}</span> : null}
+      </p>
+      {help ? <p className="mb-3 text-xs text-muted">{help}</p> : null}
+      {children}
+    </div>
+  );
+}
+
+// ─── 個人目標 ─────────────────────────────────────────────────────────
+
+function PersonalSection({
+  data,
+  self,
+  lead,
+  set,
+}: {
+  data: GoalSheetData["personal"];
+  self: boolean;
+  lead: boolean;
+  set: <K extends keyof GoalSheetData["personal"]>(k: K, v: GoalSheetData["personal"][K]) => void;
+}) {
+  return (
+    <Card title="個人目標 記入シート">
+      <SubHeading>① 現在地の確認</SubHeading>
+      <div className="mb-6">
+        <Table head={<tr><Th className="w-1/4">項目</Th><Th>内容・記入欄</Th></tr>}>
+          {CURRENT_STATUS_LABELS.map((label, i) => (
+            <tr key={label}>
+              <Td className="align-top text-sm font-medium">{label}</Td>
+              <Td>
+                <TextValue
+                  editable={self}
+                  label={label}
+                  value={data.currentStatus[i] ?? ""}
+                  placeholder="記入してください"
+                  onChange={(v) => set("currentStatus", data.currentStatus.map((x, j) => (j === i ? v : x)))}
+                />
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      </div>
+
+      <SubHeading link={{ href: SMART_URL, label: "SMARTの法則とは" }}>② SMART個人目標</SubHeading>
+      <div className="mb-6 flex flex-col gap-4">
+        {data.smartGoals.map((row, i) => {
+          const update = (k: keyof typeof row, v: string) => set("smartGoals", data.smartGoals.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+          return (
+            <div key={i} className="rounded-[var(--r)] bg-surface-2 px-4 py-4">
+              <p className="mb-3 text-xs font-semibold text-muted">目標 {i + 1}</p>
+              <div className="flex flex-col gap-2">
+                <FieldRow label="該当する部署KPI">
+                  <TextValue editable={self} multiline={false} max={SHORT_TEXT_MAX} label="該当する部署KPI" value={row.relatedKpi} placeholder="該当する部署KPIがある場合に記入" onChange={(v) => update("relatedKpi", v)} />
+                </FieldRow>
+                {SMART_FIELDS.map((fld) => (
+                  <FieldRow
+                    key={fld.key}
+                    label={
+                      <>
+                        <span className="inline-block w-4 font-bold">{fld.letter}</span>
+                        <span className="font-medium text-muted">{fld.label}</span>
+                      </>
+                    }
+                  >
+                    <TextValue editable={self} rows={1} label={fld.label} value={row[fld.key]} placeholder={fld.placeholder} onChange={(v) => update(fld.key, v)} />
+                  </FieldRow>
+                ))}
+                <FieldRow label={<span className="font-medium text-muted">備考・補足など</span>}>
+                  <TextValue editable={self} rows={1} label="備考・補足など" value={row.note} placeholder="備考・補足など" onChange={(v) => update("note", v)} />
+                </FieldRow>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <SubHeading link={{ href: SL_URL, label: "SL理論とは" }}>③ SL理論</SubHeading>
+      <Help>
+        今期の自分が S1〜S4 のどこに属するかを<strong>上長と握って</strong>選択してください。期中の関わり方（指示／支援の量）の認識を揃えるためのものです。
+      </Help>
+      <div className="mb-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="SL理論">
+        {SL_OPTIONS.map((opt) => {
+          const selected = data.slLevel === opt.value;
+          const inner = (
+            <span className="block">
+              <span className={`mb-1 block text-sm font-semibold ${selected ? "" : "text-muted"}`}>{opt.title}</span>
+              <span className="block text-xs text-muted">{opt.desc}</span>
+            </span>
+          );
+          const cls = `flex gap-3 rounded-[var(--r)] px-4 py-3 ${selected ? "bg-surface-3" : "bg-surface-2"}`;
+          return self ? (
+            <label key={opt.value} className={`${cls} cursor-pointer transition-colors duration-150`}>
+              <input type="radio" name="slLevel" value={opt.value} checked={selected} onChange={() => set("slLevel", opt.value)} className="mt-1" />
+              {inner}
+            </label>
+          ) : (
+            <div key={opt.value} className={cls} aria-current={selected ? "true" : undefined}>
+              {selected ? <Badge tone="info">選択</Badge> : null}
+              {inner}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mb-6">
+        <TextValue editable={self} rows={3} label="SL理論のメモ" value={data.slNote} placeholder="上長と握った内容・理由・期中の関わり方の希望など（任意）" onChange={(v) => set("slNote", v)} />
+      </div>
+
+      <SubHeading>④ あなたが考えるハッピーエンド</SubHeading>
+      <Help>
+        個人の中長期ゴール（キャリア・年収・ライフ・成し遂げたい状態）を言葉にしてください。半期ごとに <strong>労働分配率と比べてどうか</strong>・<strong>会社目標とリンクしているか</strong> の 2 軸で確認します。今の時点での素直な絵姿で構いません。
+      </Help>
+      <div className="mb-6">
+        <TextValue
+          editable={self}
+          rows={4}
+          label="ハッピーエンド"
+          value={data.happyEnding}
+          placeholder="例：3 年後に〇〇の役割を担っていたい／年収 ◯◯ 万円／家族と△△ できる状態、など。会社目標とどこで重なるかも一緒に。"
+          onChange={(v) => set("happyEnding", v)}
+        />
+      </div>
+
+      <SubHeading>⑤ 上長から西村さんへ</SubHeading>
+      <Help>ここは本人ではなく上長が記入します。</Help>
+      <TextValue editable={lead} rows={4} label="上長から西村さんへ" value={data.supervisorComment} placeholder="上長が記入。期初の期待・SL の合意・コメントなど" onChange={(v) => set("supervisorComment", v)} />
+    </Card>
+  );
+}
+
+function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[160px_1fr] items-start gap-3">
+      <div className="pt-2 text-xs font-semibold">{label}</div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+// ─── グレード表 ───────────────────────────────────────────────────────
+
+function GradeSection({
+  grade,
+  rows,
+  showMoney,
+  salaryAsOf,
+  expectations,
+  editable,
+  onChange,
+}: {
+  grade: string | null;
+  rows: GradeRow[];
+  showMoney: boolean;
+  salaryAsOf: string;
+  expectations: GoalSheetData["gradeExpectations"];
+  editable: boolean;
+  onChange: (k: keyof GoalSheetData["gradeExpectations"], v: string) => void;
+}) {
+  // 段ごとにまとめる（GRADES の並びのまま）
+  const tiers: { tier: string; rows: GradeRow[] }[] = [];
+  for (const r of rows) {
+    const last = tiers[tiers.length - 1];
+    if (last && last.tier === r.tier) last.rows.push(r);
+    else tiers.push({ tier: r.tier, rows: [r] });
+  }
+  return (
+    <Card title="グレード表">
+      <Help>各グレードに求める目安を入力してください。今のグレードをハイライト表示します。</Help>
+      {grade ? (
+        <div className="mb-4 inline-flex items-center gap-3 rounded-[var(--r)] bg-surface-2 px-4 py-2">
+          <span className="text-sm text-muted">今のグレード</span>
+          <span className="font-display text-base font-bold">{grade}</span>
+        </div>
+      ) : null}
+      <Table
+        head={
+          <tr>
+            <Th className="w-12" />
+            <Th className="w-28" />
+            <Th className="w-20 text-center!">グレード</Th>
+            {showMoney ? <Th num className="w-32">月給合計（円/月）</Th> : null}
+            <Th>各人が各クラスに求める目安</Th>
+          </tr>
+        }
+      >
+        {tiers.flatMap((t) =>
+          t.rows.map((r, i) => {
+            const selected = r.key === grade;
+            const single = t.rows.length === 1;
+            // ' 付きは付かない方と同じ欄（2 行で 1 つ）。I は 1 行で 1 つ
+            const showExpectation = single || i % 2 === 0;
+            const eKey = expectationKeyOf(r.key);
+            const sel = selected ? "[&>td]:bg-surface-3! font-semibold" : "";
+            return (
+              <tr key={r.key} className={sel}>
+                {i === 0 ? (
+                  <Td rowSpan={t.rows.length} className="bg-surface-2! text-center align-middle font-display text-lg font-bold">
+                    {t.tier}
+                  </Td>
+                ) : null}
+                {i === 0 ? (
+                  <Td rowSpan={t.rows.length} className="bg-surface-2! align-middle text-xs text-muted">
+                    {TIER_NAMES[t.tier] ?? ""}
+                  </Td>
+                ) : null}
+                <Td className="text-center whitespace-nowrap">
+                  {single ? <span className="text-xs">社長</span> : r.key}
+                  {selected ? <Badge tone="info">今</Badge> : null}
+                </Td>
+                {showMoney ? <Td num className="whitespace-nowrap">{r.salary !== null ? r.salary.toLocaleString("ja-JP") : "—"}</Td> : null}
+                {showExpectation ? (
+                  <Td rowSpan={single ? 1 : 2} className="align-top">
+                    <TextValue
+                      editable={editable}
+                      label={`${eKey}に求める目安`}
+                      value={expectations[eKey] ?? ""}
+                      placeholder={`${eKey}に求める目安・行動基準`}
+                      onChange={(v) => onChange(eKey, v)}
+                    />
+                  </Td>
+                ) : null}
+              </tr>
+            );
+          }),
+        )}
+      </Table>
+      {showMoney ? <p className="mt-3 text-xs text-muted">※ 月給は {salaryAsOf} 時点の目安</p> : null}
+    </Card>
+  );
+}
+
+// ─── 昇格評価 ─────────────────────────────────────────────────────────
+
+function PromotionSection({
+  data,
+  perms,
+  set,
+}: {
+  data: GoalSheetData["promotion"];
+  perms: GoalPerms;
+  set: <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) => void;
+}) {
+  const gate = promotionGate(data);
+  const judgement = promotionJudgement(data);
+  const editableOf = (key: (typeof PROMOTION_ITEMS)[number]["key"]) => perms[goalFieldGroup("promotion", key)];
+  return (
+    <Card title="昇格・昇給 採点シート">
+      <Help>評価期間ごとに実施。合計11ポイント以上で昇格・昇給対象。</Help>
+
+      <div className="mb-4">
+        <ItemBox title="① VALUE評価（ゲート条件）" help={`360度スコアが${PROMOTION_GATE_SCORE.toFixed(2)}以上のみ昇格可。${PROMOTION_GATE_SCORE.toFixed(2)}未満は昇格不可で終了。`}>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="w-40">
+              {perms.self ? (
+                <Input
+                  label="360度スコア（0.00〜5.00）"
+                  id="goal-valueScore"
+                  type="number"
+                  min="0"
+                  max="5"
+                  step="0.01"
+                  value={data.valueScore}
+                  placeholder="例: 4.20"
+                  onChange={(e) => set("valueScore", e.target.value)}
+                />
+              ) : (
+                <>
+                  <div className="field-label">360度スコア（0.00〜5.00）</div>
+                  <p className="tabular-nums text-sm">{data.valueScore || "—"}</p>
+                </>
+              )}
+            </div>
+            {gate.known ? <Badge tone={gate.pass ? "success" : "error"}>{gate.pass ? "ゲート通過" : "昇格不可（3.50未満）"}</Badge> : null}
+          </div>
+          <div className="mt-4">
+            {perms.self ? (
+              <Input
+                label="360度評価結果のリンク（本人入力）"
+                id="goal-valueScoreUrl"
+                type="url"
+                inputMode="url"
+                maxLength={URL_MAX}
+                value={data.valueScoreUrl}
+                placeholder="https://..."
+                hint="貼ったリンクは別ウィンドウで開きます"
+                onChange={(e) => set("valueScoreUrl", e.target.value)}
+              />
+            ) : (
+              <>
+                <div className="field-label">360度評価結果のリンク（本人入力）</div>
+                {isHttpUrl(data.valueScoreUrl) ? (
+                  <a href={data.valueScoreUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm break-all">
+                    {data.valueScoreUrl}
+                    <ArrowSquareOut size={14} aria-hidden />
+                  </a>
+                ) : (
+                  <p className="text-sm">—</p>
+                )}
+              </>
+            )}
+          </div>
+        </ItemBox>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        {PROMOTION_ITEMS.map((item) => (
+          <ItemBox key={item.key} title={item.title} range={item.range} help={item.help}>
+            <PointSelector label={item.title} value={data[item.key]} options={item.options} editable={editableOf(item.key)} onChange={(v) => set(item.key, v)} />
+          </ItemBox>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-4 rounded-[var(--r)] bg-surface-3 px-4 py-4">
+        <div>
+          <p className="text-xs text-muted">合計ポイント（②〜⑦）</p>
+          <p className="tabular-nums font-display text-3xl leading-none font-bold">
+            {judgement.total}
+            <span className="ml-1 text-base font-normal">pt</span>
+          </p>
+        </div>
+        <Badge tone={judgement.kind === "eligible" ? "success" : judgement.kind === "gateFailed" ? "error" : "muted"}>{promotionJudgementText(judgement)}</Badge>
+      </div>
+    </Card>
+  );
+}
+
+// ─── ボーナス査定 ─────────────────────────────────────────────────────
+
+function BonusSection({ data, perms, showMoney, set }: { data: Bonus; perms: GoalPerms; showMoney: boolean; set: <K extends keyof Bonus>(k: K, v: Bonus[K]) => void }) {
+  const s = bonusScore(data);
+  return (
+    <Card title="ボーナス評価 採点シート">
+      <Help>評価期間において所属4ヶ月以上が対象。各項目をクリックして採点してください。</Help>
+
+      <div className="mb-4 rounded-[var(--r)] bg-surface-2 px-4 py-4">
+        <p className="mb-1 text-sm font-bold">Phase 1：財務ゲート</p>
+        <Help>合計3未満でボーナス0。3以上のみPhase 2へ。</Help>
+        <div className="flex flex-col gap-2">
+          {BONUS_PHASE1.map((t) => (
+            <Toggle key={t.key} value={data[t.key]} editable={perms[goalFieldGroup("bonus", t.key)]} onChange={(v) => set(t.key, v)} label={t.label} desc={t.desc} />
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <span className="tabular-nums font-display text-xl font-bold">
+            {s.phase1}/{BONUS_GATE_POINTS}
+          </span>
+          <Badge tone={s.phase1Pass ? "success" : "error"}>{s.phase1Pass ? "Phase 2へ進む" : "ボーナス0（3未満）"}</Badge>
+        </div>
+      </div>
+
+      <div className={`mb-4 rounded-[var(--r)] bg-surface-2 px-4 py-4 ${s.phase1Pass ? "" : "pointer-events-none opacity-50"}`}>
+        <p className="mb-1 text-sm font-bold">Phase 2：個人評価</p>
+        <Help>各項目 0または1。迷ったら0。</Help>
+        <div className="flex flex-col gap-2">
+          {BONUS_PHASE2_BEFORE_SUPERVISOR.map((t) => (
+            <Toggle key={t.key} value={data[t.key]} editable={perms[goalFieldGroup("bonus", t.key)]} onChange={(v) => set(t.key, v)} label={t.label} desc={t.desc} />
+          ))}
+          {data.noSupervisor ? (
+            <div className="rounded-[var(--r)] bg-surface px-4 py-3 text-sm text-muted">⑥ 直属上司評価 ― 上司不在のためブランク（⑪に重み 2 倍として加算）</div>
+          ) : (
+            <Toggle value={data.supervisorEval} editable={perms.lead} onChange={(v) => set("supervisorEval", v)} label={BONUS_SUPERVISOR.label} desc={BONUS_SUPERVISOR.desc} />
+          )}
+          {perms.lead ? (
+            <label className="flex cursor-pointer items-center gap-2 px-4 py-1 text-sm text-muted">
+              <input type="checkbox" checked={data.noSupervisor} onChange={(e) => set("noSupervisor", e.target.checked)} />
+              直属上司が不在（⑥はブランク、⑪を重み2倍で計算）
+            </label>
+          ) : data.noSupervisor ? (
+            <p className="px-4 py-1 text-sm text-muted">直属上司が不在（⑥はブランク、⑪を重み2倍で計算）</p>
+          ) : null}
+          {BONUS_PHASE2_AFTER_SUPERVISOR.map((t) => (
+            <Toggle key={t.key} value={data[t.key]} editable={perms[goalFieldGroup("bonus", t.key)]} onChange={(v) => set(t.key, v)} label={t.label} desc={t.desc} />
+          ))}
+          <Toggle
+            value={data.mgmtEval}
+            editable={perms.mgmt}
+            onChange={(v) => set("mgmtEval", v)}
+            label={`${BONUS_MGMT.label}${data.noSupervisor ? "（上司不在のため重み2倍）" : ""}`}
+            desc={BONUS_MGMT.desc}
+          />
+        </div>
+      </div>
+
+      <div className="rounded-[var(--r)] bg-surface-3 px-4 py-4">
+        <p className="mb-2 text-xs text-muted">{showMoney ? "支給額計算（獲得ポイント × 11万円）" : "獲得ポイント"}</p>
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span className="tabular-nums font-display text-3xl font-bold">
+            {s.points ?? "—"}
+            {s.points !== null ? <span className="ml-1 text-base font-normal">pt</span> : null}
+          </span>
+          {showMoney ? (
+            <>
+              <span className="text-xl text-muted">×</span>
+              <span className="text-xl text-muted">{BONUS_YEN_PER_POINT / 10_000}万円</span>
+              <span className="text-xl text-muted">=</span>
+              <span className="tabular-nums font-display text-3xl font-bold">{s.amount.toLocaleString("ja-JP")}円</span>
+            </>
+          ) : null}
+        </div>
+        {!s.phase1Pass ? <p className="mt-2 text-sm text-error">Phase 1を通過していないためボーナスは0円です。</p> : null}
+      </div>
+    </Card>
+  );
+}

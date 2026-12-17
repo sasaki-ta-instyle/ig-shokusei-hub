@@ -39,6 +39,7 @@ describe("authz", () => {
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "expense.create", "task.accept", "task.workReceived", "task.assignReceived",
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",
       "r360.answer", "r360.viewResult", "r360.admin",
+      "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -300,5 +301,79 @@ describe("オーナー（members.is_owner）— 評価面談で全員のペー�
   it("isOwner が無い・false の人は広がらない", () => {
     expect(can(member, "talent.viewCompensation", someone)).toBe(false);
     expect(can({ ...member, isOwner: false }, "talent.viewLeadNotes", someone)).toBe(false);
+  });
+});
+
+describe("目標シート（goal.*）", () => {
+  // PR 職制：職制長 1 → 上長 2 → メンバー 3・4。ほかの職制のメンバー 5（上長なし）
+  const chiefA = actor("chief", { id: 1 });
+  const leadA = actor("lead", { id: 2, subordinateIds: new Set([3, 4]) });
+  const memberA = actor("member", { id: 3 });
+  const adminA = actor("admin", { id: 7, primaryShokuseiId: null, shokuseiIds: new Set() });
+  const owner = actor("member", { id: 99, isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
+  const ref = (memberId: number, leadMemberId: number | null, role: "chief" | "lead" | "member" = "member", upperLeadIds?: number[], shokuseiIds = [PR]) =>
+    ({ memberId, shokuseiIds, leadMemberId, role, upperLeadIds });
+  const m3 = ref(3, 2, "member", [2, 1]);
+  const m4 = ref(4, 2, "member", [2, 1]);
+  const l2 = ref(2, 1, "lead", [1]);
+  const c1 = ref(1, null, "chief", []);
+  const lonely = ref(8, null, "member", [], [PR]); // 同じ職制で上長ラインがつながっていない人
+  const elsewhere = ref(5, null, "member", [], [CR]);
+
+  it("見る：本人・オーナー・上長ライン（talent.viewDetail と同じ人）", () => {
+    expect(can(memberA, "goal.view", m3)).toBe(true);
+    expect(can(leadA, "goal.view", m3)).toBe(true);
+    expect(can(chiefA, "goal.view", m3)).toBe(true);
+    expect(can(adminA, "goal.view", elsewhere)).toBe(true);
+    expect(can(owner, "goal.view", elsewhere)).toBe(true);
+    for (const r of [m3, m4, l2, c1, lonely, elsewhere]) expect(can(chiefA, "goal.view", r)).toBe(can(chiefA, "talent.viewDetail", r));
+  });
+
+  it("does not let a member see another member's sheet", () => {
+    expect(can(memberA, "goal.view", m4)).toBe(false);
+    expect(can(memberA, "goal.view", elsewhere)).toBe(false);
+    expect(can(leadA, "goal.view", elsewhere)).toBe(false);
+    // 職制長も上長ラインがつながっていない人のシートは見ない
+    expect(can(chiefA, "goal.view", lonely)).toBe(false);
+  });
+
+  it("本人の欄：本人だけ。上長・職制長・管理者も他人の本人の欄は書かない", () => {
+    expect(can(memberA, "goal.editSelf", m3)).toBe(true);
+    expect(can(leadA, "goal.editSelf", l2)).toBe(true);
+    expect(can(adminA, "goal.editSelf", ref(7, null))).toBe(true);
+  });
+
+  it("does not let a lead edit the self fields of a subordinate", () => {
+    expect(can(leadA, "goal.editSelf", m3)).toBe(false);
+    expect(can(chiefA, "goal.editSelf", m3)).toBe(false);
+    expect(can(adminA, "goal.editSelf", m3)).toBe(false);
+  });
+
+  it("上長の欄：上長ラインのうち見られる相手と、管理者として見ている管理者。本人は書かない", () => {
+    expect(can(leadA, "goal.editLead", m3)).toBe(true);
+    expect(can(chiefA, "goal.editLead", m3)).toBe(true);
+    expect(can(chiefA, "goal.editLead", l2)).toBe(true);
+    expect(can(adminA, "goal.editLead", elsewhere)).toBe(true);
+    expect(can(memberA, "goal.editLead", m3)).toBe(false);
+    expect(can(leadA, "goal.editLead", l2)).toBe(false);
+    expect(can(leadA, "goal.editLead", elsewhere)).toBe(false);
+    // 職制長は上長ラインがつながっていない人・ほかの職制長の上長の欄は書かない
+    expect(can(chiefA, "goal.editLead", lonely)).toBe(false);
+    expect(can(chiefA, "goal.editLead", c1)).toBe(false);
+  });
+
+  it("経営評価：管理者として見ている管理者だけ", () => {
+    expect([adminA, chiefA, leadA, memberA].map((a) => can(a, "goal.editMgmt", null))).toEqual([true, false, false, false]);
+    expect(can(actor("chief", { isAdmin: true }), "goal.editMgmt", null)).toBe(false);
+  });
+
+  it("does not let the owner edit any field", () => {
+    expect(can(owner, "goal.editSelf", ref(99, null))).toBe(false);
+    expect(can(owner, "goal.editLead", m3)).toBe(false);
+    expect(can(owner, "goal.editMgmt", null)).toBe(false);
+    // 管理者がオーナーの見え方にしても書けない
+    const adminAsOwner = actor("member", { id: 7, isAdmin: true, isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
+    expect(can(adminAsOwner, "goal.editLead", m3)).toBe(false);
+    expect(can(adminAsOwner, "goal.editMgmt", null)).toBe(false);
   });
 });

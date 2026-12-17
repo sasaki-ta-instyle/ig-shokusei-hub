@@ -63,6 +63,7 @@ export async function loadTrioMembers() {
 export type TalentBasic = {
   id: number;
   name: string;
+  primaryShokuseiId: number | null;
   primaryShokuseiName: string | null;
   extraShokuseiNames: string[];
   hireDate: string | null;
@@ -77,6 +78,7 @@ export async function loadTalentBasic(memberId: number): Promise<TalentBasic | n
       name: schema.members.name,
       hireDate: schema.members.hireDate,
       mbti: schema.members.mbti,
+      primaryShokuseiId: schema.members.primaryShokuseiId,
       primaryShokuseiName: schema.shokusei.name,
     })
     .from(schema.members)

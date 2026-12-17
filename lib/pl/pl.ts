@@ -167,7 +167,7 @@ export type ShokuseiPlResult = {
   missingWage: boolean;
   /** laborHours のうち、経費で持つ人（グレード I）の時間。人件費の円には入らない（社外支出の「派遣・業務委託・社長」で持つ）。 */
   expensedHours: number;
-  /** 社外支出のうち職制のツール（毎月）の分（lib/pl/shokusei-tools.ts）。 */
+  /** 社外支出のうち職制インフラ（毎月）の分（lib/pl/shokusei-tools.ts）。 */
   recurringTool: { paid: number; committed: number };
 };
 

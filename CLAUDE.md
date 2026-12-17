@@ -50,6 +50,7 @@
 | `TOKEN_ENC_KEY` | Google の refresh token を暗号化する鍵（32 バイトを base64）。変えると接続済みの人はつなぎ直しになる | google 時 |
 | `R360_AUDIENCE` | 360度評価を出す範囲。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）と `R360_TESTERS` の人だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**（勝手に全員へ開かない）。判定は `lib/r360/audience.ts` | 任意 |
 | `R360_TESTERS` | `R360_AUDIENCE=admin` の間に 360 を出すメンバーの id（`members.id`）のカンマ区切り（例 `23,25,27,38`）。数字でないものは読まない | 任意 |
+| `GOAL_AUDIENCE` | 目標シートを出す範囲。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**。判定は `lib/goals/audience.ts` | 任意 |
 | `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
 
 ### AUTH_MODE
@@ -128,6 +129,19 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `app/admin/tabs/R360Tab.tsx` `app/admin/r360-actions.ts` | 管理 → 360度評価（三人組・期を作る・開く・締める・再計算して反映・進み具合） |
 
 権限は `lib/authz.ts` の `r360.answer`（評価者本人だけ）/ `r360.viewResult`（`talent.viewDetail` と同じ線）/ `r360.admin`（管理者として見ている管理者）。AUTH_MODE=open では `lib/talent/access.ts` の canAnswerR360 / canViewR360 / canAdminR360 がすべて閉じる。
+
+**目標シート** — 仕様は `docs/spec.md` §8
+
+| 場所 | 中身 |
+|---|---|
+| `lib/goals/sheet.ts` | シートの形（個人目標・グレード表の目安・昇格評価・ボーナス査定）・初期値・正規化（`normalizeGoalSheet`。知らないキー・型違い・長すぎる文字は捨てる）・誰がどの項目を書くか（`GOAL_FIELDS`：本人 / 上長 / 経営評価）と重ね方（`mergeGoalSheet`） |
+| `lib/goals/score.ts` `lib/goals/labels.ts` | 昇格・ボーナスの計算（純関数。目標シートの式と数のまま）と、見出し・選択肢の文言。テストは `tests/goals.test.ts` |
+| `lib/goals/audience.ts` `lib/goals/access-rules.ts` `lib/goals/access.ts` | 出す範囲（`GOAL_AUDIENCE`）と、authz の goal.* に AUTH_MODE を重ねた可否（open では全部閉じる） |
+| `lib/goals/data.ts` | 読み書き。保存（`saveGoalSheetFor`）は書ける組を確かめ直し、行を押さえてからその組の項目だけを重ねる |
+| テーブル `goal_sheets` | 1 人 1 期 1 行（`member_id` × `period_code`）。中身は jsonb。CSV の書き出しには入れない |
+| `app/goals/` | `/goals`（一覧と自分のシート）・`/goals/[memberId]`・保存の Server Action。人のページのブロックは `app/[handle]/_components/GoalBlock.tsx` |
+
+権限は `lib/authz.ts` の `goal.view`（`talent.viewDetail` と同じ線）/ `goal.editSelf`（本人だけ）/ `goal.editLead`（上長ラインのうち見られる相手と、管理者として見ている管理者）/ `goal.editMgmt`（管理者として見ている管理者）。円は `talent.viewCompensation` の人だけ。オーナーは見るだけ。
 
 **段階 2**: `app/db/`（職制 DB）・`app/p/`（プロジェクト）・`app/gantt/`・`app/calendar/`
 **段階 3**: `app/log/`・`app/ledger/`・`app/pl/`・`app/page.tsx`（ホーム）

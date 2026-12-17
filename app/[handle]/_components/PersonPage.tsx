@@ -17,6 +17,9 @@ import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/
 import { latestResultFor } from "@/lib/r360/data";
 import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
+import { GoalBlock } from "./GoalBlock";
+import { goalAccess } from "@/lib/goals/access";
+import { getCurrentGoalPeriod, loadGoalSheet } from "@/lib/goals/data";
 import { Reveal } from "./Reveal";
 import { RevealAll } from "./RevealAll";
 import { PersonalInfra } from "./PersonalInfra";
@@ -72,6 +75,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const today = todayIso();
   // 360度評価の結果（点数だけ）：締めた期は talent.viewDetail と同じ範囲（lib/authz の r360.viewResult）、回答中の期は本人だけ。見られないときは読まない
   const r360View = canViewR360(viewer, subject.ref);
+  // 目標シート（今の期）：goal.view と GOAL_AUDIENCE（lib/goals/access）。見られないときは読まない
+  const goalView = goalAccess(viewer, subject.ref).view;
 
   const [basic, changes, personal, gradeHistory, compensation, metrics, notes, trioMembers, handles, r360, trioPeers] = await Promise.all([
     loadTalentBasic(memberId),
@@ -86,6 +91,8 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
     r360View ? latestResultFor(memberId, { includeOpen: self }) : Promise.resolve(null),
     groupPeersOf(memberId), // 三人組（組に入っていなければ null）
   ]);
+  const goalPeriod = goalView ? await getCurrentGoalPeriod() : null;
+  const goalSheet = goalPeriod ? await loadGoalSheet(memberId, goalPeriod.code) : null;
   if (!basic) notFound();
 
   const grade = currentGrade(changes, today);
@@ -295,6 +302,13 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
         </Reveal>
       ) : null}
 
+      {/* 目標シート（今の期）。オーナーには開いて出す */}
+      {goalView ? (
+        <Reveal title="目標シート" note="今期の状態・昇格とボーナスのポイント" defaultOpen={ownerView}>
+          <GoalBlock memberId={memberId} period={goalPeriod} sheet={goalSheet} />
+        </Reveal>
+      ) : null}
+
       {/* 個人インフラ（手当・ツール）。報酬と同じ範囲で見せ、本人と管理者が入れる */}
       {access.compensation ? (
         <PersonalInfra
@@ -304,6 +318,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           payUndisclosed={payUndisclosed}
           today={today}
           defaultOpen={ownerView}
+          shokuseiId={basic.primaryShokuseiId}
         />
       ) : null}
 

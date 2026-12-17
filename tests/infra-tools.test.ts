@@ -1,8 +1,8 @@
 /**
- * 個人インフラ（人ごとのツール）と職制のツール（毎月）。
+ * 個人インフラ（人ごとのツール）と職制インフラ（毎月）。
  * - 人ごとのツール：その人のアカウント（席）に付く。人件費（上乗せ・payroll）に入り、法定福利費は掛けない。グレード I は入れない
- * - 職制のツール：チームで共有するもの。その職制の社外支出に毎月入る（今日の月までは使った、後は約束済み）。人件費・予算の元には入れない
- * - 権限：個人インフラは本人と管理者だけ（talent.editInfra）。職制のツールは社外支出を登録できる人（expense.create）
+ * - 職制インフラ：チームで共有するもの。その職制の社外支出に毎月入る（今日の月までは使った、後は約束済み）。人件費・予算の元には入れない
+ * - 権限：個人インフラは本人と管理者だけ（talent.editInfra）。職制インフラは社外支出を登録できる人（expense.create）
  */
 import { describe, expect, it } from "vitest";
 import { can, type Actor } from "@/lib/authz";
@@ -128,7 +128,7 @@ describe("個人インフラの権限（talent.editInfra）", () => {
     expect(computeInfraEdit(actor(5, "member"), 5, "google")).toBe(true);
     expect(computeInfraEdit(actor(1, "admin"), 5, "open")).toBe(false);
   });
-  it("職制のツールは社外支出の登録と同じ（職制長・管理者。上長・メンバーは不可）", () => {
+  it("職制インフラは社外支出の登録と同じ（職制長・管理者。上長・メンバーは不可）", () => {
     expect(can(actor(8, "chief"), "expense.create", { shokuseiId: PR })).toBe(true);
     expect(can(actor(1, "admin"), "expense.create", { shokuseiId: PR })).toBe(true);
     expect(can(actor(7, "lead"), "expense.create", { shokuseiId: PR })).toBe(false);
@@ -136,7 +136,7 @@ describe("個人インフラの権限（talent.editInfra）", () => {
   });
 });
 
-describe("職制のツール（毎月）", () => {
+describe("職制インフラ（毎月）", () => {
   const tools = [
     { name: "Figma", effectiveOn: "2026-10-15", monthlyAmount: 6_000 },
     { name: "Figma", effectiveOn: "2027-02-01", monthlyAmount: 0 },
@@ -200,7 +200,7 @@ describe("職制のツール（毎月）", () => {
     expect(sumPl(m).externalSpend).toBe(r.actual.externalSpend);
   });
 
-  it("職制のツールが無ければ PL の数字は 1 円も変わらない", () => {
+  it("職制インフラが無ければ PL の数字は 1 円も変わらない", () => {
     const a = computeShokuseiPl(base([own]));
     const b = computeShokuseiPl(base([own, ...shokuseiToolExpenses({ shokuseiId: PR, months, tools: [], today: "2026-12-15" })]));
     expect(b).toEqual(a);

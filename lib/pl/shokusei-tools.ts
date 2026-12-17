@@ -1,5 +1,5 @@
 /**
- * 職制のツール（チームで共有するもの：チームプラン・サーバ・共有アカウントなど）の月額を、職制の社外支出にする（純関数）。
+ * 職制インフラ（チームで共有するもの：チームプラン・サーバ・共有アカウントなど）の月額を、職制の社外支出にする（純関数）。
  * その人のアカウント（席）に付くものは個人のツール（人件費。wage.ts）で、ここには入れない。
  *
  * - 月ごとの額 = その月の月末時点で、名前ごとに効いている最新の行の額の合計（やめたものは 0 の行）
@@ -11,15 +11,15 @@ import { monthEnd, monthStart } from "./months";
 import type { ExpenseIn } from "./types";
 import { perHeadTotalOn, type PerHeadCost } from "./wage";
 
-/** 職制のツールの 1 行（名前ごとに適用日から効く）。形と効き方は 1 人あたりの費用と同じ。 */
+/** 職制インフラの 1 行（名前ごとに適用日から効く）。形と効き方は 1 人あたりの費用と同じ。 */
 export type ShokuseiToolIn = PerHeadCost;
 
-/** 月ごとの職制のツールの合計（月末時点）。 */
+/** 月ごとの職制インフラの合計（月末時点）。 */
 export function shokuseiToolMonthly(tools: readonly ShokuseiToolIn[], months: readonly string[]): number[] {
   return months.map((m) => perHeadTotalOn(tools, monthEnd(m)));
 }
 
-/** 期の各月の職制のツールを、社外支出の行にする（0 円の月は行を作らない）。today は 'YYYY-MM-DD'。 */
+/** 期の各月の職制インフラを、社外支出の行にする（0 円の月は行を作らない）。today は 'YYYY-MM-DD'。 */
 export function shokuseiToolExpenses(input: {
   shokuseiId: number;
   months: readonly string[];
@@ -45,7 +45,7 @@ export function shokuseiToolExpenses(input: {
   return out;
 }
 
-/** 社外支出のうち職制のツール（毎月）の分。 */
+/** 社外支出のうち職制インフラ（毎月）の分。 */
 export function recurringToolSpend(expenses: readonly ExpenseIn[], shokuseiId: number): { paid: number; committed: number } {
   const out = { paid: 0, committed: 0 };
   for (const e of expenses) {

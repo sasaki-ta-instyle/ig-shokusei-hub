@@ -60,7 +60,7 @@ export function plRows(
   unapproved: { hours: string; cost: string | null } | null,
   basis: BudgetNoteBasis,
   labor: { show: boolean; hours: string; missingWage: boolean; expensedHours?: string | null },
-  /** 社外支出のうち職制のツール（毎月）の使った分（表示用の文字。無ければ null・省略）。 */
+  /** 社外支出のうち職制インフラ（毎月）の使った分（表示用の文字。無ければ null・省略）。 */
   recurringToolPaid?: string | null,
 ): PlRow[] {
   const plan = snapshot ? planResult(snapshot) : null;
@@ -86,7 +86,7 @@ export function plRows(
       "line",
       "externalSpend",
       "社外支出",
-      `グループ外の外注・ツール・機材（支払済み）${recurringToolPaid && labor.show ? `。うち職制のツール（毎月）${recurringToolPaid}` : ""}`,
+      `グループ外の外注・ツール・機材（支払済み）${recurringToolPaid && labor.show ? `。うち職制インフラ（毎月）${recurringToolPaid}` : ""}`,
       actual,
       plan,
     ),

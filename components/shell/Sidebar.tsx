@@ -14,6 +14,7 @@ import { loadVisibleProjects } from "@/app/p/_lib/data";
 import { Logo } from "./Logo";
 import { pageHandleOf } from "@/lib/talent/queries";
 import { showR360Nav } from "@/lib/talent/access";
+import { showGoalNav } from "@/lib/goals/access";
 import { manualLinksFor } from "@/lib/manual-links";
 import { ADMIN_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
 
@@ -62,6 +63,8 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     peopleItem,
     // 360度評価：R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人だけ。答えられるのは評価者本人だけ。AUTH_MODE=open では画面側で閉じる
     ...(showR360Nav(actor) ? [{ href: "/360", label: "360度評価", icon: "r360" } as const] : []),
+    // 目標シート：GOAL_AUDIENCE=admin（運用テスト中）は管理者だけ。オーナーは人のページから見る（lib/goals/audience.ts）
+    ...(showGoalNav(actor) ? [{ href: "/goals", label: "目標シート", icon: "goals" } as const] : []),
   ];
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
 
