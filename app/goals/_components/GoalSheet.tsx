@@ -4,6 +4,7 @@
  * 表紙の項目（名前・職制・グレード・期）は保存しない：名前と職制はメンバー、グレードは grade_changes、期は periods から出す。
  * SMART 目標のつなぐ先の数字と採点の目安は lib/goals/link-data で見ている人の権限に合わせて作り、円は見られるときだけ渡す。
  * 選べるつなぐ先（本人のプロジェクト名など）は本人の欄を書ける人（本人）にだけ渡す。
+ * 締めた期・始まっていない期（lib/goals/periods.ts の goalPeriodEditable）は誰にも入力欄を出さない（サーバの保存も同じ判定で断る）。
  */
 import { Badge, PageHeader } from "@/components/ui";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
@@ -11,6 +12,7 @@ import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { GoalAccess } from "@/lib/goals/access";
 import { loadGoalSheet, type GoalPeriod } from "@/lib/goals/data";
+import { goalPeriodEditable } from "@/lib/goals/periods";
 import { loadGoalInsights, loadGoalLinkChoices } from "@/lib/goals/link-data";
 import { getPeriod } from "@/lib/pl/queries";
 import { tenurePoint } from "@/lib/goals/score";
@@ -36,6 +38,8 @@ export async function GoalSheet({
   const today = todayIso();
   const [basic, changes, stored] = await Promise.all([loadTalentBasic(subject.id), loadGradeChanges([subject.id]), loadGoalSheet(subject.id, period.code)]);
   const sheet = stored?.data ?? createDefaultGoalSheet();
+  // 締めた期・始まっていない期は誰も書けない（オーナー・本人・管理者も）
+  const editable = goalPeriodEditable(period, today);
   const [choices, periodRow] = await Promise.all([loadGoalLinkChoices(subject.id, period.startDate), getPeriod(period.id)]);
   const insights = await loadGoalInsights({
     viewer,
@@ -59,6 +63,7 @@ export async function GoalSheet({
         title={self ? "自分の目標シート" : `${basic?.name ?? ""}の目標シート`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {period.closed ? <Badge tone="warning">締めた期</Badge> : !editable ? <Badge>まだ始まっていない期</Badge> : null}
             {stored ? <Badge tone="info">記入中</Badge> : <Badge>未記入</Badge>}
             {stored ? (
               <span className="text-xs text-muted">
@@ -78,10 +83,10 @@ export async function GoalSheet({
         memberId={subject.id}
         periodCode={period.code}
         initial={sheet}
-        linkChoices={access.editSelf ? choices : null}
+        linkChoices={editable && access.editSelf ? choices : null}
         linkViews={insights.linkViews}
         hints={insights.hints}
-        perms={{ self: access.editSelf, lead: access.editLead, mgmt: access.editMgmt }}
+        perms={{ self: editable && access.editSelf, lead: editable && access.editLead, mgmt: editable && access.editMgmt }}
         showMoney={access.compensation}
         grade={grade}
         gradeRows={gradeRows}

@@ -40,6 +40,7 @@ const REFERENCE_LABEL: Readonly<Record<string, string>> = {
   r360_cycle_people: "360度評価",
   r360_assignments: "360度評価",
   goal_sheets: "目標シート",
+  goal_period_closures: "目標シートの締め",
 };
 
 export function referenceLabel(table: string | null | undefined): string {

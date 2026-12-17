@@ -1,32 +1,76 @@
 /**
- * 目標シートの読み書き（サーバ専用）。権限は呼ぶ側が lib/goals/access で確かめ、保存（saveGoalSheetFor）はここでも確かめ直す。
+ * 目標シートの読み書き（サーバ専用）。権限は呼ぶ側が lib/goals/access で確かめ、保存（saveGoalSheetFor）と期の締め（setGoalPeriodClosed）はここでも確かめ直す。
  * 保存は「今の値に、書ける組（self / lead / mgmt）の項目だけを重ねる」。同じシートを本人と上長が同時に保存しても、
- * 行を押さえてから重ねるので、お互いの項目を消さない。
+ * 行を押さえてから重ねるので、お互いの項目を消さない。書けるのは締めていない・始まった期だけ（lib/goals/periods.ts の goalPeriodEditable）。
+ * 期の行を保存は共有で、締めは排他で押さえるので、締めと同時の保存が締めたあとに書かれることはない。
  */
 import "server-only";
 import { forbidden } from "next/navigation";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
-import type { Actor } from "@/lib/authz";
+import { can, type Actor } from "@/lib/authz";
+import { todayIso } from "@/lib/dates";
 import { ValidationError } from "@/lib/validate";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
-import { goalAccess } from "./access";
+import { currentGrade } from "@/lib/talent/history";
+import { loadGradeChanges } from "@/lib/talent/queries";
+import { canCloseGoalPeriod, goalAccess } from "./access";
 import { editableGroups } from "./access-rules";
 import { loadGoalLinkChoices } from "./link-data";
 import { rejectedLinkRows } from "./links";
+import { buildGoalOverviewRows, type GoalOverviewRow } from "./overview";
+import { chooseGoalPeriod, goalPeriodEditable, selectableGoalPeriods, type GoalPeriod, type GoalPeriodChoice } from "./periods";
 import { createDefaultGoalSheet, mergeGoalSheet, normalizeGoalSheet, type GoalSheetData } from "./sheet";
 
-/** startDate / endDate = 期の始まり・終わりの日（'YYYY-MM-DD'。② 在籍期間は終わりの日で数え、つなぐ先のプロジェクトは始まりの日より後に終わるものだけ）。 */
-export type GoalPeriod = { id: number; code: string; label: string; startDate: string; endDate: string };
+export type { GoalPeriod } from "./periods";
+
+const periodColumns = {
+  id: schema.periods.id,
+  code: schema.periods.code,
+  label: schema.periods.label,
+  startDate: schema.periods.startDate,
+  endDate: schema.periods.endDate,
+  isCurrent: schema.periods.isCurrent,
+  closedCode: schema.goalPeriodClosures.periodCode,
+};
+
+type PeriodWithClosure = Omit<GoalPeriod, "closed"> & { closedCode: string | null };
+const toGoalPeriod = ({ closedCode, ...p }: PeriodWithClosure): GoalPeriod => ({ ...p, closed: closedCode !== null });
+
+/** 全部の期（締めたかどうか付き）。 */
+async function loadAllGoalPeriods(): Promise<GoalPeriod[]> {
+  const rows = await db
+    .select(periodColumns)
+    .from(schema.periods)
+    .leftJoin(schema.goalPeriodClosures, eq(schema.goalPeriodClosures.periodCode, schema.periods.code))
+    .orderBy(desc(schema.periods.startDate));
+  return rows.map(toGoalPeriod);
+}
 
 /** 今の期（periods.is_current）。無ければ null。 */
 export async function getCurrentGoalPeriod(): Promise<GoalPeriod | null> {
   const [p] = await db
-    .select({ id: schema.periods.id, code: schema.periods.code, label: schema.periods.label, startDate: schema.periods.startDate, endDate: schema.periods.endDate })
+    .select(periodColumns)
     .from(schema.periods)
+    .leftJoin(schema.goalPeriodClosures, eq(schema.goalPeriodClosures.periodCode, schema.periods.code))
     .where(eq(schema.periods.isCurrent, true))
     .limit(1);
-  return p ?? null;
+  return p ? toGoalPeriod(p) : null;
+}
+
+/** 選べる期（始まった期・シートがある期・今の期。新しい順）。 */
+export async function loadGoalPeriods(today: string = todayIso()): Promise<GoalPeriod[]> {
+  const [all, withSheets] = await Promise.all([
+    loadAllGoalPeriods(),
+    db.selectDistinct({ code: schema.goalSheets.periodCode }).from(schema.goalSheets),
+  ]);
+  return selectableGoalPeriods(all, new Set(withSheets.map((r) => r.code)), today);
+}
+
+/** ?period= から期を決める（lib/goals/periods.ts の chooseGoalPeriod）。periods = 選べる期。 */
+export async function resolveGoalPeriod(raw: string | readonly string[] | null | undefined): Promise<{ periods: GoalPeriod[]; choice: GoalPeriodChoice }> {
+  const periods = await loadGoalPeriods();
+  return { periods, choice: chooseGoalPeriod(raw, periods) };
 }
 
 export type StoredGoalSheet = { data: GoalSheetData; updatedAt: Date; updatedByName: string | null };
@@ -43,22 +87,12 @@ export async function loadGoalSheet(memberId: number, periodCode: string): Promi
   return { data: normalizeGoalSheet(row.data).data, updatedAt: row.updatedAt, updatedByName: row.updatedByName };
 }
 
-/** 一覧用：その期にシートがある人と最終更新。 */
-export async function loadGoalSheetStatuses(memberIds: readonly number[], periodCode: string): Promise<Map<number, Date>> {
-  if (memberIds.length === 0) return new Map();
-  const rows = await db
-    .select({ memberId: schema.goalSheets.memberId, updatedAt: schema.goalSheets.updatedAt })
-    .from(schema.goalSheets)
-    .where(and(eq(schema.goalSheets.periodCode, periodCode), inArray(schema.goalSheets.memberId, [...memberIds])));
-  return new Map(rows.map((r) => [r.memberId, r.updatedAt]));
-}
-
 /** 入力 JSON の上限（文字数）。全項目を上限まで書いても収まる大きさ。 */
 const RAW_MAX = 200_000;
 
 /**
  * 保存の中身（Server Action からも、確認用のスクリプトからも呼ぶ）。
- * 1. 対象が在籍中か・期が今の期か  2. 書ける組を lib/goals/access で決め（無ければ 403）
+ * 1. 対象が在籍中か・期が書ける期か（締めていない・始まった）  2. 書ける組を lib/goals/access で決め（無ければ 403）
  * 3. 入力を正規化（知らないキー・型違い・長すぎる文字があれば保存しない）
  * 4. 行を押さえ、今の値に書ける組の項目だけを重ねて、もう一度正規化して保存
  * 5. 本人の欄を書くとき：SMART 目標のつなぐ先が本人の選べるもの（lib/goals/links.ts）か確かめる。
@@ -72,9 +106,9 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
   const allowed = editableGroups(access);
   if (allowed.size === 0) forbidden();
 
-  const period = await getCurrentGoalPeriod();
-  if (!period) throw new ValidationError("今の期が決まっていません");
-  if (period.code !== periodCode) throw new ValidationError("期が切り替わりました。ページを開き直してください");
+  const period = (await loadAllGoalPeriods()).find((p) => p.code === periodCode);
+  if (!period) throw new ValidationError("期が見つかりません。ページを開き直してください");
+  assertGoalPeriodEditable(period);
 
   if (raw.length > RAW_MAX) throw new ValidationError("入力が大きすぎます");
   let parsed: unknown;
@@ -89,6 +123,13 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
   const linkChoices = allowed.has("self") ? await loadGoalLinkChoices(memberId, period.startDate) : null;
 
   await db.transaction(async (tx) => {
+    // 期の行を共有で押さえてから、締めていないかを確かめ直す（締めは排他で押さえるので、ここと同時には走らない）
+    await tx.select({ id: schema.periods.id }).from(schema.periods).where(eq(schema.periods.code, periodCode)).for("share");
+    const [closure] = await tx
+      .select({ code: schema.goalPeriodClosures.periodCode })
+      .from(schema.goalPeriodClosures)
+      .where(eq(schema.goalPeriodClosures.periodCode, periodCode));
+    assertGoalPeriodEditable({ ...period, closed: closure !== undefined });
     // 行が無ければ初期値で作ってから押さえる（同時に保存しても片方の項目を消さない）
     await tx
       .insert(schema.goalSheets)
@@ -114,4 +155,82 @@ export async function saveGoalSheetFor(actor: Actor, memberId: number, periodCod
       .set({ data: merged, updatedBy: actor.id, updatedAt: sql`now()` })
       .where(eq(schema.goalSheets.id, row.id));
   });
+}
+
+function assertGoalPeriodEditable(period: Pick<GoalPeriod, "closed" | "startDate">): void {
+  if (period.closed) throw new ValidationError("この期は締めたので書けません");
+  if (!goalPeriodEditable(period, todayIso())) throw new ValidationError("この期はまだ始まっていません");
+}
+
+/**
+ * 期を締める（closed = true）・締めを外す（false）。管理者として見ている管理者だけ（goal.closePeriod。ここでも確かめ直す）。
+ * 期の行を排他で押さえるので、同じ期のシートの保存とは順に走る。もう締めた期を締める・締めていない期を外すのは何もしない。
+ */
+export async function setGoalPeriodClosed(actor: Actor, periodCode: string, closed: boolean): Promise<void> {
+  if (!canCloseGoalPeriod(actor)) forbidden();
+  const period = (await loadGoalPeriods()).find((p) => p.code === periodCode);
+  if (!period) throw new ValidationError("期が見つかりません。ページを開き直してください");
+  await db.transaction(async (tx) => {
+    await tx.select({ id: schema.periods.id }).from(schema.periods).where(eq(schema.periods.code, periodCode)).for("update");
+    if (closed) {
+      await tx.insert(schema.goalPeriodClosures).values({ periodCode, closedBy: actor.id }).onConflictDoNothing({ target: schema.goalPeriodClosures.periodCode });
+    } else {
+      await tx.delete(schema.goalPeriodClosures).where(eq(schema.goalPeriodClosures.periodCode, periodCode));
+    }
+  });
+}
+
+/**
+ * 上長会の一覧の行（画面と CSV で同じ）。見られる人（goal.view と出す範囲。在籍中だけ。オーナー本人は除く）を、
+ * その期のシートから lib/goals/overview.ts の buildGoalOverviewRows で 1 行ずつにする。
+ * グレードは talent.viewGrade、円は行ごとの talent.viewCompensation（goalAccess の compensation）で出し分ける。
+ */
+export async function loadGoalOverview(actor: Actor, period: GoalPeriod): Promise<GoalOverviewRow[]> {
+  const refs = await loadMemberRefs();
+  const visible = refs
+    .filter((m) => !m.archived && !(m.id === actor.id && actor.isOwner))
+    .map((m) => ({ m, access: goalAccess(actor, m.ref) }))
+    .filter((x) => x.access.view);
+  if (visible.length === 0) return [];
+  const ids = visible.map((x) => x.m.id);
+  const [people, changes, sheetRows] = await Promise.all([
+    db
+      .select({
+        id: schema.members.id,
+        hireDate: schema.members.hireDate,
+        shokuseiName: schema.shokusei.name,
+        shokuseiOrder: schema.shokusei.sortOrder,
+      })
+      .from(schema.members)
+      .leftJoin(schema.shokusei, eq(schema.shokusei.id, schema.members.primaryShokuseiId))
+      .where(and(inArray(schema.members.id, ids), isNull(schema.members.archivedAt))),
+    loadGradeChanges(ids),
+    db
+      .select({ memberId: schema.goalSheets.memberId, data: schema.goalSheets.data, updatedAt: schema.goalSheets.updatedAt })
+      .from(schema.goalSheets)
+      .where(and(eq(schema.goalSheets.periodCode, period.code), inArray(schema.goalSheets.memberId, ids))),
+  ]);
+  const today = todayIso();
+  const personOf = new Map(people.map((p) => [p.id, p]));
+  return buildGoalOverviewRows(
+    visible.flatMap(({ m, access }) => {
+      const p = personOf.get(m.id);
+      if (!p) return [];
+      const gradeOk = can(actor, "talent.viewGrade", { memberId: m.id });
+      return [
+        {
+          id: m.id,
+          name: m.name,
+          shokuseiName: p.shokuseiName,
+          shokuseiOrder: p.shokuseiOrder,
+          gradeVisible: gradeOk,
+          grade: gradeOk ? currentGrade(changes.filter((c) => c.memberId === m.id), today) : null,
+          hireDate: p.hireDate,
+          compensation: access.compensation,
+        },
+      ];
+    }),
+    new Map(sheetRows.map((r) => [r.memberId, { data: normalizeGoalSheet(r.data).data, updatedAt: r.updatedAt }])),
+    period.endDate,
+  );
 }

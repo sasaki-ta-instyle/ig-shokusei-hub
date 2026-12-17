@@ -43,3 +43,13 @@ export function editableGroups(a: GoalAccess): Set<GoalFieldGroup> {
   if (a.editMgmt) s.add("mgmt");
   return s;
 }
+
+/** 期を締める・締めを外す（goal.closePeriod ＋ 出す範囲 ＋ AUTH_MODE）。 */
+export function computeGoalClosePeriod(actor: Actor | null, mode: AuthMode, audience: GoalAudience): boolean {
+  return mode !== "open" && goalOpenTo(actor, audience) && can(actor, "goal.closePeriod", null);
+}
+
+/** 一覧の CSV（goal.exportCsv ＋ 出す範囲 ＋ AUTH_MODE）。 */
+export function computeGoalExportCsv(actor: Actor | null, mode: AuthMode, audience: GoalAudience): boolean {
+  return mode !== "open" && goalOpenTo(actor, audience) && can(actor, "goal.exportCsv", null);
+}

@@ -1,28 +1,37 @@
 /**
- * /goals 目標シート：上に、自分が見られるほかの人（上長ライン・職制長・管理者）の今の期の一覧（未記入 / 記入中と更新日）、
- * その下に自分の今の期のシート。オーナーは自分のシートを持たず、一覧だけ（ふだんは人のページから開く）。
+ * /goals 目標シート。上に期の切り替え（?period=。無ければ今の期）、その下に上長会の一覧（見られる人の記入・360度スコア・昇格・ボーナス）、
+ * いちばん下に自分のその期のシート。オーナーは自分のシートを持たず、一覧だけ（ふだんは人のページから開く）。
+ * 一覧は見られるほかの人がいるときだけ出し、自分の行も入れる。円（ボーナス支給額）は行ごとに報酬を見られるときだけ。
+ * 管理者として見ている管理者には「この期を締める」「締めを外す」、管理者とオーナーには CSV を出す。
  * GOAL_AUDIENCE=admin（運用テスト中）は管理者とオーナーにだけ開く（lib/goals/audience.ts）。AUTH_MODE=open は案内だけを出す。
+ * 知らない ?period= は 404（今の期に黙って戻さない）。
  */
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LockSimple } from "@phosphor-icons/react/dist/ssr";
-import { Badge, ButtonLink, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
+import { DownloadSimple, LockSimple } from "@phosphor-icons/react/dist/ssr";
+import { ActionForm, Badge, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { requireActorPage } from "@/lib/session";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
-import { formatDateTime } from "@/lib/format";
+import { withBasePath } from "@/lib/base-path";
+import { formatDateTime, formatYen } from "@/lib/format";
 import { getAuthMode } from "@/lib/auth-mode";
-import { goalAccess, goalPageOpen } from "@/lib/goals/access";
-import { getCurrentGoalPeriod, loadGoalSheetStatuses } from "@/lib/goals/data";
-import { loadPeople } from "@/lib/talent/queries";
+import { canCloseGoalPeriod, canExportGoalCsv, goalAccess, goalPageOpen } from "@/lib/goals/access";
+import { loadGoalOverview, resolveGoalPeriod } from "@/lib/goals/data";
+import type { GoalOverviewRow } from "@/lib/goals/overview";
+import { goalPeriodQuery, type GoalPeriod } from "@/lib/goals/periods";
 import { GoalSheet } from "./_components/GoalSheet";
+import { closeGoalPeriod, reopenGoalPeriod } from "./actions";
 
 export const metadata: Metadata = { title: "目標シート | 職制ハブ" };
 
-export default async function GoalsPage() {
+export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ period?: string | string[] }> }) {
   const actor = await requireActorPage();
   if (!goalPageOpen(actor)) notFound();
-  const header = (description?: string) => <PageHeader eyebrow="GOAL SHEET" title="目標シート" description={description} />;
+  const header = (description?: string, actions?: ReactNode) => (
+    <PageHeader eyebrow="GOAL SHEET" title="目標シート" description={description} actions={actions} />
+  );
 
   if (getAuthMode() === "open") {
     return (
@@ -37,8 +46,10 @@ export default async function GoalsPage() {
     );
   }
 
-  const period = await getCurrentGoalPeriod();
-  if (!period) {
+  const { period: rawPeriod } = await searchParams;
+  const { periods, choice } = await resolveGoalPeriod(rawPeriod);
+  if (choice.kind === "invalid") notFound();
+  if (choice.kind === "none") {
     return (
       <>
         {header()}
@@ -46,55 +57,56 @@ export default async function GoalsPage() {
       </>
     );
   }
+  const period = choice.period;
 
-  const [refs, people] = await Promise.all([loadMemberRefs(), loadPeople()]);
-  const others = refs.filter((m) => !m.archived && m.id !== actor.id && goalAccess(actor, m.ref).view);
+  const [refs, rows] = await Promise.all([loadMemberRefs(), loadGoalOverview(actor, period)]);
   const selfRef = refs.find((m) => m.id === actor.id && !m.archived) ?? null;
   const selfAccess = selfRef && !actor.isOwner ? goalAccess(actor, selfRef.ref) : null;
-  const statuses = await loadGoalSheetStatuses(others.map((m) => m.id), period.code);
-  const shokuseiOf = new Map(people.map((p) => [p.id, p.primaryShokuseiName ?? "—"]));
+  const hasOthers = rows.some((r) => r.memberId !== actor.id);
+  // 列を出すかは権限で決める（記入の有無で列が出たり消えたりしないように）
+  const showGrade = rows.some((r) => r.gradeVisible);
+  const showMoney = rows.some((r) => r.compensation);
+  const canClose = canCloseGoalPeriod(actor);
+  const csv = canExportGoalCsv(actor) ? (
+    <a href={withBasePath(`/goals/csv${goalPeriodQuery(period)}`)} className="btn btn-secondary btn-sm" download>
+      <DownloadSimple size={16} />
+      CSV
+    </a>
+  ) : null;
 
-  const list =
-    others.length > 0 ? (
-      <section className="mb-12" aria-label="メンバーの目標シート">
-        <h3 className="mb-3">メンバーの目標シート（{period.label}）</h3>
-        <Table
-          head={
-            <tr>
-              <Th>名前</Th>
-              <Th className="w-40">職制</Th>
-              <Th className="w-28">状態</Th>
-              <Th className="w-48">更新</Th>
-              <Th className="w-px" />
-            </tr>
-          }
-        >
-          {others.map((m) => {
-            const updated = statuses.get(m.id);
-            return (
-              <tr key={m.id}>
-                <Td className="font-semibold">
-                  <Link href={`/goals/${m.id}`}>{m.name}</Link>
-                </Td>
-                <Td>{shokuseiOf.get(m.id) ?? "—"}</Td>
-                <Td>{updated ? <Badge tone="info">記入中</Badge> : <Badge>未記入</Badge>}</Td>
-                <Td className="tabular-nums text-sm text-muted">{updated ? formatDateTime(updated) : "—"}</Td>
-                <Td className="w-px">
-                  <ButtonLink href={`/goals/${m.id}`} size="sm" variant="secondary">
-                    開く
-                  </ButtonLink>
-                </Td>
-              </tr>
-            );
-          })}
-        </Table>
-      </section>
-    ) : null;
+  const toolbar = (
+    <div className="mb-6 flex flex-wrap items-center gap-4">
+      {periods.length > 1 ? (
+        <nav className="tabs" aria-label="期">
+          {periods.map((p) => (
+            <Link key={p.code} href={`/goals${goalPeriodQuery(p)}`} className="tab" aria-selected={p.code === period.code} role="tab">
+              {p.label}
+            </Link>
+          ))}
+        </nav>
+      ) : (
+        <span className="text-sm text-muted">{period.label}</span>
+      )}
+      {period.closed ? <Badge tone="warning">締めた期</Badge> : null}
+      <span className="flex-1" />
+      {canClose ? <CloseControl period={period} /> : null}
+    </div>
+  );
+
+  const list = hasOthers ? (
+    <section className="mb-12" aria-label="メンバーの目標シート">
+      <h3 className="mb-3">メンバーの目標シート（{period.label}）</h3>
+      <OverviewTable rows={rows} period={period} showGrade={showGrade} showMoney={showMoney} />
+    </section>
+  ) : null;
+
+  const description = period.closed ? `${period.label}は締めた期です。シートは見るだけです。` : `${period.label}の目標シートです。`;
 
   if (!selfRef || !selfAccess?.view) {
     return (
       <>
-        {header("今の期の目標シートです。メンバーの名前を押すと開きます。")}
+        {header(`${description}メンバーの名前を押すと開きます。`, csv)}
+        {toolbar}
         {list ?? <EmptyState title="見られる目標シートはありません" />}
       </>
     );
@@ -102,13 +114,64 @@ export default async function GoalsPage() {
 
   return (
     <>
-      {list ? (
-        <>
-          {header("今の期の目標シートです。上はメンバーのシート、下は自分のシートです。")}
-          {list}
-        </>
-      ) : null}
+      {header(list ? `${description}上はメンバーの一覧、下は自分のシートです。` : description, csv)}
+      {toolbar}
+      {list}
       <GoalSheet viewer={actor} subject={{ id: selfRef.id, ref: selfRef.ref }} access={selfAccess} period={period} />
     </>
+  );
+}
+
+function CloseControl({ period }: { period: GoalPeriod }) {
+  return period.closed ? (
+    <ActionForm action={reopenGoalPeriod} submitLabel="締めを外す" submitVariant="secondary" confirmMessage={`${period.label}の締めを外します。シートをまた書けるようになります。よろしいですか？`}>
+      <input type="hidden" name="periodCode" value={period.code} />
+    </ActionForm>
+  ) : (
+    <ActionForm action={closeGoalPeriod} submitLabel="この期を締める" submitVariant="secondary" confirmMessage={`${period.label}を締めます。締めると誰もシートを書けなくなります。よろしいですか？`}>
+      <input type="hidden" name="periodCode" value={period.code} />
+    </ActionForm>
+  );
+}
+
+function OverviewTable({ rows, period, showGrade, showMoney }: { rows: GoalOverviewRow[]; period: GoalPeriod; showGrade: boolean; showMoney: boolean }) {
+  const dash = <span className="text-muted">—</span>;
+  return (
+    <Table
+      head={
+        <tr>
+          <Th>名前</Th>
+          <Th>職制</Th>
+          {showGrade ? <Th>グレード</Th> : null}
+          <Th>記入</Th>
+          <Th num>360度スコア</Th>
+          <Th num>昇格 合計</Th>
+          <Th>判定</Th>
+          <Th num>ボーナス</Th>
+          {showMoney ? <Th num>ボーナス支給額</Th> : null}
+        </tr>
+      }
+    >
+      {rows.map((r) => (
+        <tr key={r.memberId}>
+          <Td className="font-semibold">
+            <Link href={`/goals/${r.memberId}${goalPeriodQuery(period)}`}>{r.name}</Link>
+          </Td>
+          <Td>{r.shokusei ?? dash}</Td>
+          {showGrade ? <Td>{r.grade ?? dash}</Td> : null}
+          <Td>
+            <div className="flex flex-wrap items-center gap-2">
+              {r.filled ? <Badge tone="info">記入中</Badge> : <Badge>未記入</Badge>}
+              {r.updatedAt ? <span className="tabular-nums text-xs text-muted">{formatDateTime(r.updatedAt)}</span> : null}
+            </div>
+          </Td>
+          <Td num>{r.valueScore ?? dash}</Td>
+          <Td num>{r.promotionTotal === null ? dash : `${r.promotionTotal}pt`}</Td>
+          <Td>{r.judgement ?? dash}</Td>
+          <Td num>{r.bonusPoints === null ? dash : `${r.bonusPoints}pt`}</Td>
+          {showMoney ? <Td num>{r.bonusAmount === null ? dash : formatYen(r.bonusAmount)}</Td> : null}
+        </tr>
+      ))}
+    </Table>
   );
 }

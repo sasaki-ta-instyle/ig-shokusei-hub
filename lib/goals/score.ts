@@ -69,6 +69,20 @@ export function promotionJudgementText(j: PromotionJudgement): string {
   }
 }
 
+/** 一覧（上長会）に出す短い判定：対象 / 不可 / あと◯pt / スコア待ち。 */
+export function promotionJudgementShort(j: PromotionJudgement): string {
+  switch (j.kind) {
+    case "eligible":
+      return "対象";
+    case "gateFailed":
+      return "不可";
+    case "short":
+      return `あと${j.remaining}pt`;
+    case "gateUnknown":
+      return "スコア待ち";
+  }
+}
+
 export type BonusScore = {
   phase1: number;
   phase1Pass: boolean;

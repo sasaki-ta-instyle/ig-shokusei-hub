@@ -2,9 +2,11 @@
  * 目標シート（lib/goals/*）：形の正規化（fail-closed）・誰がどの項目を書くか・計算（目標シートの式と数）・出す範囲。
  */
 import { describe, expect, it } from "vitest";
-import type { Actor, MemberRef } from "@/lib/authz";
+import { can, type Actor, type MemberRef } from "@/lib/authz";
 import { goalOpenTo, parseGoalAudience, showGoalNavFor } from "@/lib/goals/audience";
-import { computeGoalAccess, editableGroups, NO_GOAL_ACCESS } from "@/lib/goals/access-rules";
+import { computeGoalAccess, computeGoalClosePeriod, computeGoalExportCsv, editableGroups, NO_GOAL_ACCESS } from "@/lib/goals/access-rules";
+import { chooseGoalPeriod, goalPeriodEditable, goalPeriodQuery, selectableGoalPeriods, type GoalPeriod } from "@/lib/goals/periods";
+import { buildGoalOverviewRows, GOAL_OVERVIEW_CSV_HEADER, goalOverviewCsvRow, type GoalOverviewPerson } from "@/lib/goals/overview";
 import {
   GOAL_FIELDS,
   GRADE_EXPECTATION_KEYS,
@@ -429,5 +431,199 @@ describe("computeGoalAccess（authz + 出す範囲 + AUTH_MODE）", () => {
     expect([...editableGroups(computeGoalAccess(admin, selfRef, "password", "admin"))].sort()).toEqual(["lead", "mgmt"]);
     const adminSelf: MemberRef = { ...selfRef, memberId: 7 };
     expect([...editableGroups(computeGoalAccess(admin, adminSelf, "password", "admin"))].sort()).toEqual(["lead", "mgmt", "self"]);
+  });
+});
+
+describe("目標シートの期（lib/goals/periods.ts）", () => {
+  const P = (over: Partial<GoalPeriod>): GoalPeriod => ({
+    id: 1,
+    code: "2026H2",
+    label: "2026 下期",
+    startDate: "2026-10-01",
+    endDate: "2027-03-31",
+    isCurrent: false,
+    closed: false,
+    ...over,
+  });
+  const today = "2026-12-17";
+
+  it("書けるのは締めていない・始まった期だけ（今の期・過去の期）", () => {
+    expect(goalPeriodEditable(P({ isCurrent: true }), today)).toBe(true);
+    expect(goalPeriodEditable(P({ code: "2026H1", startDate: "2026-04-01", endDate: "2026-09-30" }), today)).toBe(true);
+    expect(goalPeriodEditable(P({ startDate: today }), today)).toBe(true);
+  });
+  it("does not allow writing a closed period (今の期でも)", () => {
+    expect(goalPeriodEditable(P({ isCurrent: true, closed: true }), today)).toBe(false);
+    expect(goalPeriodEditable(P({ startDate: "2026-04-01", closed: true }), today)).toBe(false);
+  });
+  it("does not allow writing a period that has not started", () => {
+    expect(goalPeriodEditable(P({ code: "2027H1", startDate: "2027-04-01", endDate: "2027-09-30" }), today)).toBe(false);
+  });
+
+  it("選べる期：始まった期・シートがある期・今の期を新しい順に。始まっていない空の期は出さない", () => {
+    const h1 = P({ id: 2, code: "2026H1", startDate: "2026-04-01" });
+    const h2 = P({ id: 1, code: "2026H2", startDate: "2026-10-01", isCurrent: true });
+    const next = P({ id: 3, code: "2027H1", startDate: "2027-04-01" });
+    const later = P({ id: 4, code: "2027H2", startDate: "2027-10-01" });
+    expect(selectableGoalPeriods([h1, next, h2, later], new Set(), today).map((p) => p.code)).toEqual(["2026H2", "2026H1"]);
+    expect(selectableGoalPeriods([h1, next, h2, later], new Set(["2027H2"]), today).map((p) => p.code)).toEqual(["2027H2", "2026H2", "2026H1"]);
+    // 今の期が先の日付でも出す
+    expect(selectableGoalPeriods([P({ startDate: "2027-01-01", isCurrent: true })], new Set(), today)).toHaveLength(1);
+  });
+
+  it("?period= は選べる期のコードだけ。指定が無ければ今の期", () => {
+    const list = [P({ code: "2026H2", isCurrent: true }), P({ id: 2, code: "2026H1", startDate: "2026-04-01" })];
+    expect(chooseGoalPeriod(undefined, list)).toEqual({ kind: "ok", period: list[0] });
+    expect(chooseGoalPeriod(null, list)).toEqual({ kind: "ok", period: list[0] });
+    expect(chooseGoalPeriod("2026H1", list)).toEqual({ kind: "ok", period: list[1] });
+  });
+  it("defaults to invalid for unknown / malformed / repeated ?period= (今の期に黙って戻さない)", () => {
+    const list = [P({ code: "2026H2", isCurrent: true })];
+    for (const raw of ["bogus", "", "2026H2 ", "../x", "toString", "2027H1"]) expect(chooseGoalPeriod(raw, list)).toEqual({ kind: "invalid" });
+    expect(chooseGoalPeriod(["2026H2", "2026H2"], list)).toEqual({ kind: "invalid" });
+  });
+  it("今の期が無く指定も無ければ none", () => {
+    expect(chooseGoalPeriod(undefined, [P({})])).toEqual({ kind: "none" });
+  });
+  it("goalPeriodQuery は期のコードを付ける", () => {
+    expect(goalPeriodQuery(P({ code: "2026H1" }))).toBe("?period=2026H1");
+  });
+});
+
+describe("期を締める・一覧の CSV（goal.closePeriod / goal.exportCsv）", () => {
+  const mk = (over: Partial<Actor>): Actor => ({
+    id: 3,
+    name: "x",
+    role: "member",
+    baseRole: "member",
+    isAdmin: false,
+    primaryShokuseiId: 1,
+    shokuseiIds: new Set([1]),
+    subordinateIds: new Set(),
+    ...over,
+  });
+  const admin = mk({ id: 1, role: "admin", baseRole: "chief", isAdmin: true });
+  const adminAsChief = mk({ id: 1, role: "chief", baseRole: "chief", isAdmin: true });
+  const owner = mk({ id: 5, isOwner: true });
+  const adminAsOwner = mk({ id: 1, role: "member", baseRole: "chief", isAdmin: true, isOwner: true });
+  const chief = mk({ id: 9, role: "chief", baseRole: "chief" });
+  const member = mk({});
+
+  it("締めるのは管理者として見ている管理者だけ", () => {
+    expect(can(admin, "goal.closePeriod", null)).toBe(true);
+    for (const a of [adminAsChief, chief, member]) expect(can(a, "goal.closePeriod", null)).toBe(false);
+  });
+  it("does not let the owner close a period (オーナーは見るだけ)", () => {
+    expect(can(owner, "goal.closePeriod", null)).toBe(false);
+    expect(can(adminAsOwner, "goal.closePeriod", null)).toBe(false);
+    expect(can({ ...admin, isOwner: true }, "goal.closePeriod", null)).toBe(false);
+  });
+  it("CSV は管理者として見ている管理者とオーナーだけ", () => {
+    expect(can(admin, "goal.exportCsv", null)).toBe(true);
+    expect(can(owner, "goal.exportCsv", null)).toBe(true);
+    expect(can(adminAsOwner, "goal.exportCsv", null)).toBe(true);
+    for (const a of [adminAsChief, chief, member]) expect(can(a, "goal.exportCsv", null)).toBe(false);
+  });
+  it("出す範囲と AUTH_MODE を重ねる（open は閉じる・admin の範囲の外は閉じる）", () => {
+    expect(computeGoalClosePeriod(admin, "password", "admin")).toBe(true);
+    expect(computeGoalClosePeriod(admin, "open", "all")).toBe(false);
+    expect(computeGoalExportCsv(owner, "password", "admin")).toBe(true);
+    expect(computeGoalExportCsv(owner, "open", "all")).toBe(false);
+    expect(computeGoalExportCsv(member, "password", "all")).toBe(false);
+    expect(computeGoalClosePeriod(null, "password", "all")).toBe(false);
+  });
+});
+
+describe("上長会の一覧（buildGoalOverviewRows）", () => {
+  const person = (over: Partial<GoalOverviewPerson>): GoalOverviewPerson => ({
+    id: 1,
+    name: "A",
+    shokuseiName: "PR",
+    shokuseiOrder: 2,
+    gradeVisible: true,
+    grade: "N",
+    hireDate: "2020-04-01",
+    compensation: true,
+    ...over,
+  });
+  const filled = (): GoalSheetData => {
+    const d = createDefaultGoalSheet();
+    d.promotion = { ...d.promotion, valueScore: "3.80", deptGrowthPoint: 3, personalKpiPoint: 3, supervisorPoint: 2, mgmtPoint: 1, nurturingPoint: 1 };
+    d.bonus = { ...d.bonus, canAfford: 1, hasProfit: 1, futureProfit: 1, deptKpiAchieved: 1, valueEval: 1 };
+    return d;
+  };
+  const at = new Date("2026-12-01T01:00:00Z");
+
+  it("記入中の人は 360度スコア・昇格・ボーナスを出し、未記入の人も行に出す（数字は null）", () => {
+    const rows = buildGoalOverviewRows([person({ id: 1 }), person({ id: 2, name: "B" })], new Map([[1, { data: filled(), updatedAt: at }]]), "2027-03-31");
+    expect(rows[0]).toEqual({
+      memberId: 1,
+      name: "A",
+      shokusei: "PR",
+      grade: "N",
+      gradeVisible: true,
+      compensation: true,
+      filled: true,
+      updatedAt: at,
+      valueScore: "3.80",
+      promotionTotal: 11,
+      judgement: "対象",
+      bonusPoints: 5,
+      bonusAmount: 550_000,
+    });
+    expect(rows[1]).toMatchObject({ memberId: 2, filled: false, updatedAt: null, valueScore: null, promotionTotal: null, judgement: null, bonusPoints: null, bonusAmount: null });
+  });
+
+  it("does not show the bonus amount on rows whose pay the viewer cannot see（行ごとに出し分ける）", () => {
+    const rows = buildGoalOverviewRows(
+      [person({ id: 1, compensation: true }), person({ id: 2, name: "B", compensation: false })],
+      new Map([
+        [1, { data: filled(), updatedAt: at }],
+        [2, { data: filled(), updatedAt: at }],
+      ]),
+      "2027-03-31",
+    );
+    expect(rows.map((r) => r.bonusAmount)).toEqual([550_000, null]);
+    // ポイントは円ではないので出す
+    expect(rows.map((r) => r.bonusPoints)).toEqual([5, 5]);
+  });
+
+  it("在籍期間はその期の終わりの日で数える（tenurePoint）・判定は短く", () => {
+    const d = filled();
+    const rows = buildGoalOverviewRows([person({ hireDate: "2026-06-01" })], new Map([[1, { data: d, updatedAt: at }]]), "2027-03-31");
+    expect(rows[0]).toMatchObject({ promotionTotal: 10, judgement: "あと1pt" });
+    const noScore = filled();
+    noScore.promotion.valueScore = "";
+    expect(buildGoalOverviewRows([person({})], new Map([[1, { data: noScore, updatedAt: at }]]), "2027-03-31")[0]).toMatchObject({ valueScore: null, judgement: "スコア待ち" });
+    const low = filled();
+    low.promotion.valueScore = "3.10";
+    expect(buildGoalOverviewRows([person({})], new Map([[1, { data: low, updatedAt: at }]]), "2027-03-31")[0].judgement).toBe("不可");
+  });
+
+  it("財務ゲートを通らなければボーナスのポイントは null、支給額は 0", () => {
+    const d = filled();
+    d.bonus.canAfford = 0;
+    expect(buildGoalOverviewRows([person({})], new Map([[1, { data: d, updatedAt: at }]]), "2027-03-31")[0]).toMatchObject({ bonusPoints: null, bonusAmount: 0 });
+  });
+
+  it("並びは職制の順（職制なしは最後）→ 名前", () => {
+    const rows = buildGoalOverviewRows(
+      [
+        person({ id: 1, name: "い", shokuseiOrder: 2 }),
+        person({ id: 2, name: "あ", shokuseiOrder: 2 }),
+        person({ id: 3, name: "う", shokuseiOrder: null, shokuseiName: null }),
+        person({ id: 4, name: "え", shokuseiOrder: 1 }),
+      ],
+      new Map(),
+      "2027-03-31",
+    );
+    expect(rows.map((r) => r.memberId)).toEqual([4, 2, 1, 3]);
+  });
+
+  it("CSV の行は見出しと同じ数の列で、null は空欄", () => {
+    const [r] = buildGoalOverviewRows([person({ compensation: false, gradeVisible: false })], new Map(), "2027-03-31");
+    const row = goalOverviewCsvRow(r, () => "x");
+    expect(row).toHaveLength(GOAL_OVERVIEW_CSV_HEADER.length);
+    expect(row).toEqual(["A", "PR", null, "未記入", null, null, null, null, null, null]);
   });
 });

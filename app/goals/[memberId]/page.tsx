@@ -1,6 +1,7 @@
 /**
- * /goals/[memberId] その人の今の期の目標シート。見られるのは本人・オーナー・上長ライン（lib/authz の goal.view。talent.viewDetail と同じ人）。
- * GOAL_AUDIENCE=admin（運用テスト中）は管理者とオーナーにだけ開く。見られない人は 403。
+ * /goals/[memberId] その人の目標シート（?period= の期。無ければ今の期）。見られるのは本人・オーナー・上長ライン（lib/authz の goal.view。talent.viewDetail と同じ人）。
+ * GOAL_AUDIENCE=admin（運用テスト中）は管理者とオーナーにだけ開く。見られない人は 403。知らない ?period= は 404（今の期に黙って戻さない）。
+ * 締めた期は誰も書けない（GoalSheet が入力欄を出さず、保存もサーバで断る）。
  */
 import type { Metadata } from "next";
 import { forbidden, notFound } from "next/navigation";
@@ -8,12 +9,18 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { requireActorPage } from "@/lib/session";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { goalAccess, goalPageOpen } from "@/lib/goals/access";
-import { getCurrentGoalPeriod } from "@/lib/goals/data";
+import { resolveGoalPeriod } from "@/lib/goals/data";
 import { GoalSheet } from "../_components/GoalSheet";
 
 export const metadata: Metadata = { title: "目標シート | 職制ハブ" };
 
-export default async function GoalSheetPage({ params }: { params: Promise<{ memberId: string }> }) {
+export default async function GoalSheetPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ memberId: string }>;
+  searchParams: Promise<{ period?: string | string[] }>;
+}) {
   const actor = await requireActorPage();
   if (!goalPageOpen(actor)) notFound();
   const { memberId: raw } = await params;
@@ -22,8 +29,9 @@ export default async function GoalSheetPage({ params }: { params: Promise<{ memb
   if (!subject || subject.archived) notFound();
   const access = goalAccess(actor, subject.ref);
   if (!access.view) forbidden();
-  const period = await getCurrentGoalPeriod();
-  if (!period) {
+  const { choice } = await resolveGoalPeriod((await searchParams).period);
+  if (choice.kind === "invalid") notFound();
+  if (choice.kind === "none") {
     return (
       <>
         <PageHeader eyebrow="GOAL SHEET" title="目標シート" />
@@ -31,5 +39,5 @@ export default async function GoalSheetPage({ params }: { params: Promise<{ memb
       </>
     );
   }
-  return <GoalSheet viewer={actor} subject={{ id: subject.id, ref: subject.ref }} access={access} period={period} />;
+  return <GoalSheet viewer={actor} subject={{ id: subject.id, ref: subject.ref }} access={access} period={choice.period} />;
 }

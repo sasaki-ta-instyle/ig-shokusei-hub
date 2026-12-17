@@ -906,3 +906,17 @@ export const goalSheets = pgTable(
   },
   (t) => [unique("goal_sheets_member_period_uq").on(t.memberId, t.periodCode)],
 );
+
+/**
+ * 目標シートの期の締め（1 期 1 行。行があれば締めた期）。締めた期のシートは誰も書けない（オーナー・本人も）。
+ * 締める・外すのは管理者として見ている管理者（lib/authz の goal.closePeriod）。外すと行を消す。
+ */
+export const goalPeriodClosures = pgTable("goal_period_closures", {
+  periodCode: text("period_code")
+    .primaryKey()
+    .references(() => periods.code, { onUpdate: "cascade" }),
+  closedBy: integer("closed_by")
+    .notNull()
+    .references(() => members.id),
+  closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -153,6 +153,10 @@ export type Resources = {
   "goal.editLead": MemberRef;
   /** 目標シートの経営評価（上長会で議論して決める）の項目。管理者として見ている管理者だけ。 */
   "goal.editMgmt": null;
+  /** 目標シートの期を締める・締めを外す。管理者として見ている管理者だけ（オーナーは見るだけ）。 */
+  "goal.closePeriod": null;
+  /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者とオーナー。円の列は行ごとに talent.viewCompensation で出し分ける。 */
+  "goal.exportCsv": null;
 };
 
 export type Action = keyof Resources;
@@ -354,6 +358,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "goal.editLead": (a, r) =>
     !isOwner(a) && (a.role === "admin" || (a.id !== r.memberId && talentLineCovers(a, r) && talentNumbersCover(a, r))),
   "goal.editMgmt": (a) => a.role === "admin" && !isOwner(a),
+  "goal.closePeriod": (a) => a.role === "admin" && !isOwner(a),
+  "goal.exportCsv": (a) => a.role === "admin" || isOwner(a),
 };
 
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */

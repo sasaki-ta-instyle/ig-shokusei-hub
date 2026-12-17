@@ -246,6 +246,13 @@
       "when": 1797505209490,
       "tag": "0034_goal_sheets",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797517399548,
+      "tag": "0035_goal_period_closures",
+      "breakpoints": true
     }
   ]
 }

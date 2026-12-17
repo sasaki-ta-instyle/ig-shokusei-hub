@@ -137,11 +137,12 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `lib/goals/sheet.ts` | シートの形（個人目標・グレード表の目安・昇格評価・ボーナス査定）・初期値・正規化（`normalizeGoalSheet`。知らないキー・型違い・長すぎる文字は捨てる）・誰がどの項目を書くか（`GOAL_FIELDS`：本人 / 上長 / 経営評価）と重ね方（`mergeGoalSheet`） |
 | `lib/goals/score.ts` `lib/goals/labels.ts` | 昇格・ボーナスの計算（純関数。目標シートの式と数のまま）と、見出し・選択肢の文言。テストは `tests/goals.test.ts` |
 | `lib/goals/audience.ts` `lib/goals/access-rules.ts` `lib/goals/access.ts` | 出す範囲（`GOAL_AUDIENCE`）と、authz の goal.* に AUTH_MODE を重ねた可否（open では全部閉じる） |
-| `lib/goals/data.ts` | 読み書き。保存（`saveGoalSheetFor`）は書ける組を確かめ直し、行を押さえてからその組の項目だけを重ねる |
-| テーブル `goal_sheets` | 1 人 1 期 1 行（`member_id` × `period_code`）。中身は jsonb。CSV の書き出しには入れない |
-| `app/goals/` | `/goals`（一覧と自分のシート）・`/goals/[memberId]`・保存の Server Action。人のページのブロックは `app/[handle]/_components/GoalBlock.tsx` |
+| `lib/goals/periods.ts` `lib/goals/overview.ts` | 選べる期・書ける期（締めていない・始まった）・`?period=` の読み方と、上長会の一覧の行（円は行ごとに出し分け）。どちらも純関数 |
+| `lib/goals/data.ts` | 読み書き。保存（`saveGoalSheetFor`）は書ける期と書ける組を確かめ直し、行を押さえてからその組の項目だけを重ねる。期の締め（`setGoalPeriodClosed`）と一覧（`loadGoalOverview`） |
+| テーブル `goal_sheets` `goal_period_closures` | シートは 1 人 1 期 1 行（`member_id` × `period_code`）、中身は jsonb。締めは 1 期 1 行（行があれば締めた期） |
+| `app/goals/` | `/goals`（期の切り替え・上長会の一覧・自分のシート）・`/goals/[memberId]`・`/goals/csv`・保存と締めの Server Action。人のページのブロックは `app/[handle]/_components/GoalBlock.tsx`（今の期だけ） |
 
-権限は `lib/authz.ts` の `goal.view`（`talent.viewDetail` と同じ線）/ `goal.editSelf`（本人だけ）/ `goal.editLead`（上長ラインのうち見られる相手と、管理者として見ている管理者）/ `goal.editMgmt`（管理者として見ている管理者）。円は `talent.viewCompensation` の人だけ。オーナーは見るだけ。
+権限は `lib/authz.ts` の `goal.view`（`talent.viewDetail` と同じ線）/ `goal.editSelf`（本人だけ）/ `goal.editLead`（上長ラインのうち見られる相手と、管理者として見ている管理者）/ `goal.editMgmt` / `goal.closePeriod`（管理者として見ている管理者）/ `goal.exportCsv`（管理者として見ている管理者とオーナー）。円は `talent.viewCompensation` の人だけ。オーナーは見るだけ。
 
 **段階 2**: `app/db/`（職制 DB）・`app/p/`（プロジェクト）・`app/gantt/`・`app/calendar/`
 **段階 3**: `app/log/`・`app/ledger/`・`app/pl/`・`app/page.tsx`（ホーム）

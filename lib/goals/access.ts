@@ -4,7 +4,7 @@
 import "server-only";
 import type { Actor, MemberRef } from "@/lib/authz";
 import { getAuthMode } from "@/lib/auth-mode";
-import { computeGoalAccess, type GoalAccess } from "./access-rules";
+import { computeGoalAccess, computeGoalClosePeriod, computeGoalExportCsv, type GoalAccess } from "./access-rules";
 import { goalOpenTo, parseGoalAudience, showGoalNavFor } from "./audience";
 
 export type { GoalAccess } from "./access-rules";
@@ -23,4 +23,14 @@ export function goalPageOpen(actor: Actor | null): boolean {
 /** サイドバーに「目標シート」を出すか（オーナーには出さない）。 */
 export function showGoalNav(actor: Actor | null): boolean {
   return showGoalNavFor(actor, audience());
+}
+
+/** 期を締める・締めを外す（管理者として見ている管理者だけ）。 */
+export function canCloseGoalPeriod(actor: Actor | null): boolean {
+  return computeGoalClosePeriod(actor, getAuthMode(), audience());
+}
+
+/** 一覧の CSV（管理者として見ている管理者とオーナー）。 */
+export function canExportGoalCsv(actor: Actor | null): boolean {
+  return computeGoalExportCsv(actor, getAuthMode(), audience());
 }
