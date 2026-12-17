@@ -15,7 +15,7 @@ import {
   type GoalFieldGroup,
   type GoalSheetData,
 } from "@/lib/goals/sheet";
-import { bonusScore, promotionJudgement, promotionJudgementText, promotionTotal } from "@/lib/goals/score";
+import { bonusScore, promotionJudgement, promotionJudgementText, promotionTotal, tenurePoint } from "@/lib/goals/score";
 import { expectationKeyOf } from "@/lib/goals/labels";
 import { GRADES } from "@/lib/talent/grades";
 
@@ -49,7 +49,7 @@ describe("normalizeGoalSheet", () => {
   it("型違い・範囲外は初期値に戻す", () => {
     const r = normalizeGoalSheet({
       personal: { slLevel: "S9", happyEnding: 3, smartGoals: [{ s: ["x"] }] },
-      promotion: { tenurePoint: 2, deptGrowthPoint: 0, supervisorPoint: 3.5, valueScore: "6", valueScoreUrl: "javascript:alert(1)" },
+      promotion: { tenurePoint: 1, deptGrowthPoint: 0, supervisorPoint: 3.5, valueScore: "6", valueScoreUrl: "javascript:alert(1)" },
       bonus: { canAfford: 2, noSupervisor: "true", mgmtEval: 1 },
     });
     expect(r.data.personal.slLevel).toBe("");
@@ -64,7 +64,7 @@ describe("normalizeGoalSheet", () => {
         "personal.slLevel",
         "personal.happyEnding",
         "personal.smartGoals.0.s",
-        "promotion.tenurePoint",
+        "promotion.tenurePoint", // 入社日から出すので保存しない
         "promotion.deptGrowthPoint",
         "promotion.supervisorPoint",
         "promotion.valueScore",
@@ -168,18 +168,26 @@ describe("誰がどの項目を書くか（GOAL_FIELDS / mergeGoalSheet）", () 
 });
 
 describe("昇格・昇給の計算（目標シートの PromotionForm と同じ）", () => {
+  it("② 在籍期間は期の終わりの日に入社から 1 年たっていれば 1pt（入社日が無ければ null）", () => {
+    expect(tenurePoint("2026-03-31", "2027-03-31")).toBe(1);
+    expect(tenurePoint("2026-04-01", "2027-03-31")).toBe(0);
+    expect(tenurePoint("2027-04-01", "2027-03-31")).toBe(0); // 期の後に入社
+    expect(tenurePoint(null, "2027-03-31")).toBeNull();
+  });
   const p = (over: Partial<GoalSheetData["promotion"]> = {}) => ({ ...createDefaultGoalSheet().promotion, ...over });
   it("合計は ②〜⑦ の和（初期値は 5pt）", () => {
-    expect(promotionTotal(p())).toBe(5);
-    expect(promotionTotal(p({ tenurePoint: 1, deptGrowthPoint: 5, personalKpiPoint: 5, supervisorPoint: 5, nurturingPoint: 5, mgmtPoint: 5 }))).toBe(26);
+    expect(promotionTotal(p(), 0)).toBe(5);
+    expect(promotionTotal(p(), null)).toBe(5);
+    expect(promotionTotal(p({ deptGrowthPoint: 5, personalKpiPoint: 5, supervisorPoint: 5, nurturingPoint: 5, mgmtPoint: 5 }), 1)).toBe(26);
   });
   it("ゲート 3.50 以上かつ 11pt 以上で対象", () => {
-    const eleven = { tenurePoint: 1, deptGrowthPoint: 2, personalKpiPoint: 2, supervisorPoint: 2, nurturingPoint: 2, mgmtPoint: 2 };
-    expect(promotionJudgement(p({ ...eleven, valueScore: "3.50" }))).toEqual({ kind: "eligible", total: 11 });
-    expect(promotionJudgement(p({ ...eleven, valueScore: "3.49" }))).toEqual({ kind: "gateFailed", total: 11 });
-    expect(promotionJudgement(p({ valueScore: "4" }))).toEqual({ kind: "short", total: 5, remaining: 6 });
-    expect(promotionJudgement(p())).toEqual({ kind: "short", total: 5, remaining: 6 });
-    expect(promotionJudgement(p(eleven))).toEqual({ kind: "gateUnknown", total: 11 });
+    const ten = { deptGrowthPoint: 2, personalKpiPoint: 2, supervisorPoint: 2, nurturingPoint: 2, mgmtPoint: 2 };
+    expect(promotionJudgement(p({ ...ten, valueScore: "3.50" }), 1)).toEqual({ kind: "eligible", total: 11 });
+    expect(promotionJudgement(p({ ...ten, valueScore: "3.50" }), 0)).toEqual({ kind: "short", total: 10, remaining: 1 });
+    expect(promotionJudgement(p({ ...ten, valueScore: "3.49" }), 1)).toEqual({ kind: "gateFailed", total: 11 });
+    expect(promotionJudgement(p({ valueScore: "4" }), 0)).toEqual({ kind: "short", total: 5, remaining: 6 });
+    expect(promotionJudgement(p(), null)).toEqual({ kind: "short", total: 5, remaining: 6 });
+    expect(promotionJudgement(p(ten), 1)).toEqual({ kind: "gateUnknown", total: 11 });
   });
   it("文言は元のシートのまま", () => {
     expect(promotionJudgementText({ kind: "eligible", total: 11 })).toBe("昇格・昇給対象（11pt以上 ＋ ゲート通過）");

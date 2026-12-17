@@ -39,7 +39,6 @@ export type Promotion = {
   valueScore: string;
   /** 360度評価結果のリンク（http / https だけ）。 */
   valueScoreUrl: string;
-  tenurePoint: number;
   deptGrowthPoint: number;
   personalKpiPoint: number;
   supervisorPoint: number;
@@ -82,7 +81,6 @@ export const URL_MAX = 500;
 
 /** 点数の項目ごとの取りうる値。 */
 const PROMOTION_POINT_RANGE: Record<Exclude<keyof Promotion, "valueScore" | "valueScoreUrl">, readonly [number, number]> = {
-  tenurePoint: [0, 1],
   deptGrowthPoint: [1, 5],
   personalKpiPoint: [1, 5],
   supervisorPoint: [1, 5],
@@ -121,7 +119,6 @@ export function createDefaultGoalSheet(): GoalSheetData {
     promotion: {
       valueScore: "",
       valueScoreUrl: "",
-      tenurePoint: 0,
       deptGrowthPoint: 1,
       personalKpiPoint: 1,
       supervisorPoint: 1,
@@ -316,7 +313,7 @@ export const GOAL_FIELDS: Record<GoalFieldGroup, readonly FieldPath[]> = {
   self: [
     ...f("personal", ["currentStatus", "smartGoals", "slLevel", "slNote", "happyEnding"]),
     ...f("gradeExpectations", GRADE_EXPECTATION_KEYS),
-    ...f("promotion", ["valueScore", "valueScoreUrl", "tenurePoint", "deptGrowthPoint", "personalKpiPoint", "nurturingPoint"]),
+    ...f("promotion", ["valueScore", "valueScoreUrl", "deptGrowthPoint", "personalKpiPoint", "nurturingPoint"]),
     ...f("bonus", ["deptKpiAchieved", "personalKpiAchieved", "valueEval", "reproducibility", "roleAchievement", "difficulty"]),
   ],
   lead: [...f("personal", ["supervisorComment"]), ...f("promotion", ["supervisorPoint"]), ...f("bonus", ["supervisorEval", "noSupervisor"])],

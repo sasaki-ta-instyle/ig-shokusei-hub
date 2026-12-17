@@ -14,12 +14,13 @@ import { goalAccess } from "./access";
 import { editableGroups } from "./access-rules";
 import { createDefaultGoalSheet, mergeGoalSheet, normalizeGoalSheet, type GoalSheetData } from "./sheet";
 
-export type GoalPeriod = { code: string; label: string };
+/** endDate = 期の終わりの日（'YYYY-MM-DD'。② 在籍期間はこの日で数える）。 */
+export type GoalPeriod = { code: string; label: string; endDate: string };
 
 /** 今の期（periods.is_current）。無ければ null。 */
 export async function getCurrentGoalPeriod(): Promise<GoalPeriod | null> {
   const [p] = await db
-    .select({ code: schema.periods.code, label: schema.periods.label })
+    .select({ code: schema.periods.code, label: schema.periods.label, endDate: schema.periods.endDate })
     .from(schema.periods)
     .where(eq(schema.periods.isCurrent, true))
     .limit(1);

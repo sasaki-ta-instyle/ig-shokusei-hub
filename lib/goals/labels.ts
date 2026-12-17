@@ -48,7 +48,10 @@ const MGMT_OPTIONS: readonly PointOption[] = [
   { pt: 5, label: "非常に高い" },
 ];
 
-/** 昇格・昇給 ②〜⑦（画面の並び順）。 */
+/** ② 在籍期間（入社日から出すので選ばない）。 */
+export const TENURE_ITEM = { title: "② 在籍期間", range: "0〜1pt", help: "期の終わりの日に入社から1年経過→1pt　未経過→0pt" } as const;
+
+/** 昇格・昇給 ③〜⑦（画面の並び順。② は TENURE_ITEM）。 */
 export const PROMOTION_ITEMS: readonly {
   key: Exclude<keyof Promotion, "valueScore" | "valueScoreUrl">;
   title: string;
@@ -56,7 +59,6 @@ export const PROMOTION_ITEMS: readonly {
   help?: string;
   options: readonly PointOption[];
 }[] = [
-  { key: "tenurePoint", title: "② 在籍期間", range: "0〜1pt", help: "1年経過→1pt　未経過→0pt", options: [{ pt: 0, label: "1年未経過" }, { pt: 1, label: "1年以上" }] },
   {
     key: "deptGrowthPoint",
     title: "③ 所属部署の成長度",

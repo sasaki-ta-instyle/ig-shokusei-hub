@@ -9,6 +9,7 @@ import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { GoalAccess } from "@/lib/goals/access";
 import { loadGoalSheet, type GoalPeriod } from "@/lib/goals/data";
+import { tenurePoint } from "@/lib/goals/score";
 import { createDefaultGoalSheet } from "@/lib/goals/sheet";
 import { GRADES, gradeMonthlySalary } from "@/lib/talent/grades";
 import { currentGrade } from "@/lib/talent/history";
@@ -35,6 +36,7 @@ export async function GoalSheet({
   // 月給はその人の報酬が見られるときだけ渡す（今のグレードと並べると月給が分かるため）
   const gradeRows: GradeRow[] = GRADES.map((g) => ({ key: g.key, tier: g.tier, salary: access.compensation ? gradeMonthlySalary(g.key, today) : null }));
   const self = viewer.id === subject.id;
+  const hireDate = basic?.hireDate ?? null;
 
   return (
     <>
@@ -67,6 +69,11 @@ export async function GoalSheet({
         grade={grade}
         gradeRows={gradeRows}
         salaryAsOf={formatDate(today, { withYear: true })}
+        tenure={{
+          point: tenurePoint(hireDate, period.endDate),
+          hireDate: hireDate ? formatDate(hireDate, { withYear: true }) : null,
+          asOf: formatDate(period.endDate, { withYear: true }),
+        }}
       />
     </>
   );

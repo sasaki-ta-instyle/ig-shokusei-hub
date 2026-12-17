@@ -17,6 +17,7 @@ import {
   promotionGate,
   promotionJudgement,
   promotionJudgementText,
+  type TenurePointValue,
 } from "@/lib/goals/score";
 import {
   BONUS_MGMT,
@@ -29,6 +30,7 @@ import {
   SL_URL,
   SMART_FIELDS,
   SMART_URL,
+  TENURE_ITEM,
   TIER_NAMES,
   expectationKeyOf,
   type PointOption,
@@ -36,6 +38,8 @@ import {
 import { saveGoalSheet } from "../actions";
 
 export type GoalPerms = { self: boolean; lead: boolean; mgmt: boolean };
+/** ② 在籍期間（入社日から出した点と、添える日付。hireDate が null なら入社日が未登録）。 */
+export type TenureInfo = { point: TenurePointValue; hireDate: string | null; asOf: string };
 /** グレード表の 1 行。salary は円を出せるときだけ（それ以外は null）。 */
 export type GradeRow = { key: string; tier: string; salary: number | null };
 
@@ -48,6 +52,7 @@ export function GoalSheetEditor({
   grade,
   gradeRows,
   salaryAsOf,
+  tenure,
 }: {
   memberId: number;
   periodCode: string;
@@ -57,6 +62,7 @@ export function GoalSheetEditor({
   grade: string | null;
   gradeRows: GradeRow[];
   salaryAsOf: string;
+  tenure: TenureInfo;
 }) {
   const [data, setData] = useState<GoalSheetData>(initial);
   const canSave = perms.self || perms.lead || perms.mgmt;
@@ -81,7 +87,7 @@ export function GoalSheetEditor({
         editable={perms.self}
         onChange={(k, v) => setData((d) => ({ ...d, gradeExpectations: { ...d.gradeExpectations, [k]: v } }))}
       />
-      <PromotionSection data={data.promotion} perms={perms} set={setPromotion} />
+      <PromotionSection data={data.promotion} tenure={tenure} perms={perms} set={setPromotion} />
       <BonusSection data={data.bonus} perms={perms} showMoney={showMoney} set={setBonus} />
 
       {canSave ? (
@@ -433,15 +439,17 @@ function GradeSection({
 
 function PromotionSection({
   data,
+  tenure,
   perms,
   set,
 }: {
   data: GoalSheetData["promotion"];
+  tenure: TenureInfo;
   perms: GoalPerms;
   set: <K extends keyof GoalSheetData["promotion"]>(k: K, v: GoalSheetData["promotion"][K]) => void;
 }) {
   const gate = promotionGate(data);
-  const judgement = promotionJudgement(data);
+  const judgement = promotionJudgement(data, tenure.point);
   const editableOf = (key: (typeof PROMOTION_ITEMS)[number]["key"]) => perms[goalFieldGroup("promotion", key)];
   return (
     <Card title="昇格・昇給 採点シート">
@@ -503,6 +511,16 @@ function PromotionSection({
       </div>
 
       <div className="flex flex-col gap-3">
+        <ItemBox title={TENURE_ITEM.title} range={TENURE_ITEM.range} help={TENURE_ITEM.help}>
+          <p className="text-sm">
+            <span className="tabular-nums font-semibold">{tenure.point ?? 0}pt</span>
+            <span className="ml-2 text-muted">
+              {tenure.hireDate === null
+                ? "入社日が未登録のため 0pt で数えています"
+                : `入社日 ${tenure.hireDate}・${tenure.asOf} 時点で${tenure.point === 1 ? "1年以上" : "1年未経過"}`}
+            </span>
+          </p>
+        </ItemBox>
         {PROMOTION_ITEMS.map((item) => (
           <ItemBox key={item.key} title={item.title} range={item.range} help={item.help}>
             <PointSelector label={item.title} value={data[item.key]} options={item.options} editable={editableOf(item.key)} onChange={(v) => set(item.key, v)} />

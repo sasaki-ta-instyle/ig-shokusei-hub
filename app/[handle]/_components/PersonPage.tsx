@@ -305,7 +305,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       {/* 目標シート（今の期）。オーナーには開いて出す */}
       {goalView ? (
         <Reveal title="目標シート" note="今期の状態・昇格とボーナスのポイント" defaultOpen={ownerView}>
-          <GoalBlock memberId={memberId} period={goalPeriod} sheet={goalSheet} />
+          <GoalBlock memberId={memberId} period={goalPeriod} sheet={goalSheet} hireDate={basic.hireDate} />
         </Reveal>
       ) : null}
 

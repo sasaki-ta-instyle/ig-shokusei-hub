@@ -4,6 +4,7 @@
  * - ボーナス：Phase 1（財務ゲート ①〜③）が 3 未満なら 0。通れば (Phase 1 + Phase 2) × 11万円。
  *   直属上司が不在なら ⑥ はブランク（0）、⑪ を重み 2 倍
  */
+import { tenure } from "@/lib/talent/history";
 import type { Bonus, Promotion } from "./sheet";
 
 export const PROMOTION_GATE_SCORE = 3.5;
@@ -11,9 +12,21 @@ export const PROMOTION_MIN_POINTS = 11;
 export const BONUS_GATE_POINTS = 3;
 export const BONUS_YEN_PER_POINT = 110_000;
 
-/** 合計ポイント（②〜⑦）。 */
-export function promotionTotal(p: Promotion): number {
-  return p.tenurePoint + p.deptGrowthPoint + p.personalKpiPoint + p.supervisorPoint + p.mgmtPoint + p.nurturingPoint;
+/**
+ * ② 在籍期間：期の終わりの日に入社から 1 年たっていれば 1pt、たっていなければ 0pt。
+ * 手で選ばず入社日から出す。入社日が無ければ null（合計では 0pt として数える）。
+ */
+export type TenurePointValue = 0 | 1 | null;
+
+export function tenurePoint(hireDate: string | null, periodEnd: string): TenurePointValue {
+  if (!hireDate) return null;
+  const t = tenure(hireDate, periodEnd);
+  return t !== null && t.years >= 1 ? 1 : 0;
+}
+
+/** 合計ポイント（②〜⑦）。tenure は tenurePoint の値（null は 0pt）。 */
+export function promotionTotal(p: Promotion, tenure: 0 | 1 | null): number {
+  return (tenure ?? 0) + p.deptGrowthPoint + p.personalKpiPoint + p.supervisorPoint + p.mgmtPoint + p.nurturingPoint;
 }
 
 export type PromotionJudgement =
@@ -33,8 +46,8 @@ export function promotionGate(p: Promotion): { known: boolean; pass: boolean } {
   return { known, pass: known && !Number.isNaN(n) && n >= PROMOTION_GATE_SCORE };
 }
 
-export function promotionJudgement(p: Promotion): PromotionJudgement {
-  const total = promotionTotal(p);
+export function promotionJudgement(p: Promotion, tenure: 0 | 1 | null): PromotionJudgement {
+  const total = promotionTotal(p, tenure);
   const gate = promotionGate(p);
   if (gate.pass && total >= PROMOTION_MIN_POINTS) return { kind: "eligible", total };
   if (gate.known && !gate.pass) return { kind: "gateFailed", total };
