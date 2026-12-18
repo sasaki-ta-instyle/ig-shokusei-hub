@@ -21,7 +21,7 @@ export function ReceivedStatus({ taskId, status, editable }: { taskId: number; s
   return (
     <span className="inline-flex items-center gap-2">
       <select
-        className="input !py-1 !text-sm"
+        className="select !py-1 !text-sm"
         aria-label="状態"
         value={value}
         disabled={pending}

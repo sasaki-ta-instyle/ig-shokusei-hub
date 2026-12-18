@@ -202,7 +202,7 @@ export function TaskTable({
                           {t.perms.assign ? (
                             <SavedSelect
                               aria-label="担当"
-                              className="select min-w-24"
+                              className="select min-w-28"
                               value={t.assigneeMemberId === null ? "" : String(t.assigneeMemberId)}
                               onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { assigneeMemberId: v ? Number(v) : null })}
                             >
