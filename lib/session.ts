@@ -24,6 +24,7 @@ export async function loadActor(memberId: number, mode: ViewMode | null = null):
       role: schema.members.role,
       isAdmin: schema.members.isAdmin,
       isOwner: schema.members.isOwner,
+      canCreateProject: schema.members.canCreateProject,
       primaryShokuseiId: schema.members.primaryShokuseiId,
     })
     .from(schema.members)
@@ -53,6 +54,7 @@ export async function loadActor(memberId: number, mode: ViewMode | null = null):
     baseRole: m.role,
     isAdmin: m.isAdmin,
     isOwner: m.isOwner || asOwner,
+    canCreateProject: m.canCreateProject,
     viewMode,
     primaryShokuseiId: asOwner ? null : m.primaryShokuseiId,
     shokuseiIds: asOwner ? new Set<number>() : shokuseiIds,

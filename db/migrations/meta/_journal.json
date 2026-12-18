@@ -253,6 +253,13 @@
       "when": 1797517399548,
       "tag": "0035_goal_period_closures",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797552275005,
+      "tag": "0036_member_can_create_project",
+      "breakpoints": true
     }
   ]
 }

@@ -158,6 +158,7 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
         role: m.role,
         isAdmin: m.isAdmin,
         isOwner: m.isOwner,
+        canCreateProject: m.canCreateProject,
         primaryShokuseiId: m.primaryShokuseiId,
         leadMemberId: m.leadMemberId,
         sortOrder: m.sortOrder,

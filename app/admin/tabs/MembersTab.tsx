@@ -21,6 +21,7 @@ export type MemberRow = {
   role: MemberRole;
   isAdmin: boolean;
   isOwner: boolean;
+  canCreateProject: boolean;
   primaryShokuseiId: number | null;
   leadMemberId: number | null;
   sortOrder: number;
@@ -78,6 +79,7 @@ export function MembersTab({
                 {ROLE_LABEL[m.role]}
                 {m.isAdmin ? <Badge tone="info">{ADMIN_LABEL}</Badge> : null}
                 {m.isOwner ? <Badge tone="info">{OWNER_LABEL}</Badge> : null}
+                {m.role === "member" && m.canCreateProject ? <Badge tone="muted">プロジェクト作成</Badge> : null}
               </span>
             </Td>
             <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
@@ -188,6 +190,13 @@ function MemberForm({
         <span>
           {OWNER_LABEL}（評価面談で全員の人のページを見る）
           <span className="block text-xs text-muted">報酬・指標・360度評価・上長メモ・ダッシュボードを全員分見られ、畳んだところは開いて出る。見るだけで、入力・承認・マスタの編集はできない</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="canCreateProject" defaultChecked={member?.canCreateProject ?? false} className="mt-1" />
+        <span>
+          プロジェクトを作れる（役割がメンバーの人）
+          <span className="block text-xs text-muted">在籍する職制に新規プロジェクトを作れる。作った人はそのプロジェクトにアサインされる。見られる範囲はメンバーのまま。職制長・上長はもともと作れる</span>
         </span>
       </label>
       {member ? (

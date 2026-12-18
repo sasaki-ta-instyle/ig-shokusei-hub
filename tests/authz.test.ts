@@ -68,6 +68,23 @@ describe("authz", () => {
     expect(can(member, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
   });
 
+  it("プロジェクトを作れるメンバー：自職制に作れるだけで、見る・直す範囲はメンバーのまま", () => {
+    const maker = actor("member", { canCreateProject: true });
+    expect(can(member, "project.create", { shokuseiId: PR })).toBe(false);
+    expect(can(maker, "project.create", { shokuseiId: PR })).toBe(true);
+    expect(can(maker, "project.create", { shokuseiId: CR })).toBe(false);
+    expect(can(maker, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
+    expect(can(maker, "project.archive", { ...ownPublic, memberIds: [10] })).toBe(false);
+    expect(can(maker, "project.delete", { shokuseiId: PR })).toBe(false);
+    expect(can(maker, "project.view", { ...ownPublic, isPrivate: true })).toBe(false);
+    expect(can(maker, "project.view", ownPublic)).toBe(true);
+    expect(can(maker, "master.view", null)).toBe(false);
+  });
+
+  it("印の無いメンバーは作れない（管理者がメンバーとして見るときも）", () => {
+    expect(can(actor("member", { isAdmin: true, canCreateProject: false }), "project.create", { shokuseiId: PR })).toBe(false);
+  });
+
   it("主は KGI と結果だけ直せる（プロパティ全体は直せない）", () => {
     expect(can(member, "project.editKgi", { shokuseiId: CR, ownerMemberId: 10 })).toBe(true);
     expect(can(member, "project.editKgi", { shokuseiId: PR, ownerMemberId: 99 })).toBe(false);

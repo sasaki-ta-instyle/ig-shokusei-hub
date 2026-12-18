@@ -304,6 +304,11 @@ export const members = pgTable(
    * 人のページの報酬・指標・360度評価・上長メモ・ダッシュボードを全員分見られ、畳んだところは開いた状態で出る。
    */
   isOwner: boolean("is_owner").notNull().default(false),
+  /**
+   * プロジェクトを作れるメンバー（役割がメンバーの人だけに効く。職制長・上長・管理者はもともと作れる）。
+   * 作れるのは在籍する職制のプロジェクトだけで、見える範囲はメンバーのまま（lib/authz の project.create）。
+   */
+  canCreateProject: boolean("can_create_project").notNull().default(false),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
   /** 上長（ログの承認・台帳とタレントを見る上長ライン）。三人組（360度評価の組）とは別。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),

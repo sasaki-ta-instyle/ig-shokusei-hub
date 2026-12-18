@@ -133,7 +133,8 @@ export async function createProject(
         sortOrder: (m ?? 0) + 10,
       })
       .returning({ id: schema.projects.id });
-    await joinProject(tx, row.id, [ownerMemberId]);
+    // メンバーが作ったときは作った人もアサインする（主を上長にしても、自分の作ったプロジェクトを見て直せるように）
+    await joinProject(tx, row.id, actor.role === "member" && actor.id !== ownerMemberId ? [ownerMemberId, actor.id] : [ownerMemberId]);
     return row.id;
   });
 }

@@ -27,6 +27,8 @@ export type Actor = {
    * 見るだけで、書く・承認する・マスタを変える操作には効かない。無い = オーナーではない。
    */
   isOwner?: boolean;
+  /** 役割がメンバーでもプロジェクトを作れる（members.can_create_project）。作る以外の権限は変わらない。無い = 作れない。 */
+  canCreateProject?: boolean;
   /** 管理者が選んでいる見え方（lib/view-mode.ts）。選んでいなければ null。画面の切り替えの表示にだけ使い、判定には使わない。 */
   viewMode?: ViewMode | null;
   primaryShokuseiId: number | null;
@@ -236,8 +238,11 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "master.view": (a) => a.role === "admin" || a.role === "chief",
   "master.edit": (a) => a.role === "admin",
 
+  // メンバーは管理者が許可した人だけ（作るだけ。見る・直す範囲はメンバーのまま。作った人はアサインされる）
   "project.create": (a, r) =>
-    a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
+    a.role === "admin" ||
+    ((a.role === "chief" || a.role === "lead" || (a.role === "member" && a.canCreateProject === true)) &&
+      inOwnShokusei(a, r.shokuseiId)),
   "project.editProps": (a, r) =>
     a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
   // KGI を持つ主（職制長・上長でなくても）は、自分のプロジェクトの KGI と結果を直せる（design.md §6-1）
