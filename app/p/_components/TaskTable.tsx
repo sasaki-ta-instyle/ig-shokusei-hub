@@ -20,6 +20,7 @@ import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed }
 import type { Judgement, TaskStatus } from "@/db/schema";
 import type { ItemIconKey } from "@/lib/item-icons";
 import { SaverMessage, useSaver } from "./useSaver";
+import { SavedSelect } from "./SavedSelect";
 import { DATE_INPUT_MAX } from "@/lib/dates";
 
 export type TaskActual = {
@@ -140,7 +141,10 @@ export function TaskTable({
           実績はログの時間（承認済み）。未承認の分は下段に小さく出します。
           {showCost ? "コストはログを書いた人の実際の給与から出した時給と、個人インフラ（手当・ツール）で数えます（残業は割増、法定福利費込み）" : ""}
         </span>
-        <SaverMessage status={status} />
+        {/* 保存の表示が出入りしても左の説明文の折り返しが変わらないよう、置き場の幅を先に取っておく */}
+        <span className="flex min-w-[6em] shrink-0 justify-end">
+          <SaverMessage status={status} />
+        </span>
       </div>
       <div className="table-wrap">
         <DndContext id={`task-table-${projectId}`} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -196,11 +200,11 @@ export function TaskTable({
                         </td>
                         <td>
                           {t.perms.assign ? (
-                            <select
+                            <SavedSelect
                               aria-label="担当"
                               className="select min-w-24"
-                              value={t.assigneeMemberId ?? ""}
-                              onChange={(e) => void run("PATCH", `/api/tasks/${t.id}`, { assigneeMemberId: e.target.value ? Number(e.target.value) : null })}
+                              value={t.assigneeMemberId === null ? "" : String(t.assigneeMemberId)}
+                              onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { assigneeMemberId: v ? Number(v) : null })}
                             >
                               <option value="">—</option>
                               {members
@@ -210,7 +214,7 @@ export function TaskTable({
                                     {m.name}
                                   </option>
                                 ))}
-                            </select>
+                            </SavedSelect>
                           ) : (
                             (members.find((m) => m.id === t.assigneeMemberId)?.name ?? "—")
                           )}
@@ -222,18 +226,18 @@ export function TaskTable({
                         </td>
                         <td>
                           {t.perms.work ? (
-                            <select
+                            <SavedSelect
                               aria-label="状態"
                               className="select min-w-24"
                               value={t.status}
-                              onChange={(e) => void run("PATCH", `/api/tasks/${t.id}`, { status: e.target.value })}
+                              onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { status: v })}
                             >
                               {TASK_STATUSES.filter((s) => t.perms.own || s !== "canceled" || t.status === "canceled").map((s) => (
                                 <option key={s} value={s}>
                                   {TASK_STATUS[s].label}
                                 </option>
                               ))}
-                            </select>
+                            </SavedSelect>
                           ) : (
                             <Badge tone={TASK_STATUS[t.status].tone}>{TASK_STATUS[t.status].label}</Badge>
                           )}
@@ -276,11 +280,11 @@ export function TaskTable({
                         <td className="min-w-40">
                           {t.perms.own ? (
                             <div className="flex flex-col gap-1">
-                              <select
+                              <SavedSelect
                                 aria-label="判定"
                                 className="select"
                                 value={t.judgement ?? ""}
-                                onChange={(e) => void run("PATCH", `/api/tasks/${t.id}`, { judgement: e.target.value || null })}
+                                onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { judgement: v || null })}
                               >
                                 <option value="">—</option>
                                 {JUDGEMENTS.map((j) => (
@@ -288,7 +292,7 @@ export function TaskTable({
                                     {JUDGEMENT_LABEL[j]}
                                   </option>
                                 ))}
-                              </select>
+                              </SavedSelect>
                               <TextCell canEdit value={t.judgementReason} label="判定の理由" placeholder="理由" k={`${t.id}-${t.updatedAt}`} onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { judgementReason: v })} />
                             </div>
                           ) : (

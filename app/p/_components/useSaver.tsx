@@ -30,7 +30,8 @@ export function useSaver() {
 export function SaverMessage({ status }: { status: SaverStatus }) {
   if (!status) return null;
   return (
-    <span role="status" className={`text-xs ${status.ok ? "text-muted" : "text-error"}`}>
+    // 「保存中…」と「保存しました」の切り替えで横の文や表がずれないよう、幅を揃えて折り返さない
+    <span role="status" className={`shrink-0 text-right text-xs ${status.ok ? "min-w-[6em] whitespace-nowrap text-muted" : "text-error"}`}>
       {status.text}
     </span>
   );

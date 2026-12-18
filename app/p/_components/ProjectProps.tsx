@@ -9,6 +9,7 @@ import { Badge, IconPicker, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 import { SaverMessage, useSaver } from "./useSaver";
+import { SavedSelect } from "./SavedSelect";
 import { DATE_INPUT_MAX } from "@/lib/dates";
 
 export type ProjectPropsData = {
@@ -162,18 +163,18 @@ export function ProjectProps({
     {
       label: "ステータス",
       node: canEdit ? (
-        <select
+        <SavedSelect
           aria-label="ステータス"
           className="select"
           value={p.status}
-          onChange={(e) => void save({ status: e.target.value })}
+          onSave={(v) => save({ status: v })}
         >
           {PROJECT_STATUSES.map((s) => (
             <option key={s} value={s}>
               {PROJECT_STATUS[s].label}
             </option>
           ))}
-        </select>
+        </SavedSelect>
       ) : (
         <Badge status={p.status} />
       ),
@@ -181,11 +182,11 @@ export function ProjectProps({
     {
       label: "会社",
       node: canEdit ? (
-        <select
+        <SavedSelect
           aria-label="会社"
           className="select"
-          value={p.companyId ?? ""}
-          onChange={(e) => void save({ companyId: e.target.value ? Number(e.target.value) : null })}
+          value={p.companyId === null ? "" : String(p.companyId)}
+          onSave={(v) => save({ companyId: v ? Number(v) : null })}
         >
           <option value="">未設定</option>
           {companies.map((c) => (
@@ -193,7 +194,7 @@ export function ProjectProps({
               {c.name}
             </option>
           ))}
-        </select>
+        </SavedSelect>
       ) : (
         nameOf(companies, p.companyId)
       ),
@@ -201,13 +202,13 @@ export function ProjectProps({
     {
       label: "ブランド",
       node: canEdit ? (
-        <select
+        <SavedSelect
           aria-label="ブランド"
           className="select"
-          value={p.brandId ?? ""}
+          value={p.brandId === null ? "" : String(p.brandId)}
           disabled={p.companyId === null}
           title={p.companyId === null ? "先に会社を選んでください" : undefined}
-          onChange={(e) => void save({ brandId: e.target.value ? Number(e.target.value) : null })}
+          onSave={(v) => save({ brandId: v ? Number(v) : null })}
         >
           <option value="">なし</option>
           {brandOptions.map((b) => (
@@ -215,7 +216,7 @@ export function ProjectProps({
               {b.archived ? `${b.name}（アーカイブ）` : b.name}
             </option>
           ))}
-        </select>
+        </SavedSelect>
       ) : (
         (currentBrand?.name ?? "—")
       ),
@@ -223,22 +224,18 @@ export function ProjectProps({
     {
       label: "職制",
       node: canEdit ? (
-        <select
+        <SavedSelect
           aria-label="職制"
           className="select"
-          value={p.shokuseiId}
-          onChange={(e) => {
-            if (window.confirm("このプロジェクトを別の職制の DB に移します。よろしいですか？")) {
-              void save({ shokuseiId: Number(e.target.value) });
-            }
-          }}
+          value={String(p.shokuseiId)}
+          onSave={(v) => (window.confirm("このプロジェクトを別の職制の DB に移します。よろしいですか？") ? save({ shokuseiId: Number(v) }) : null)}
         >
           {shokusei.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
             </option>
           ))}
-        </select>
+        </SavedSelect>
       ) : (
         nameOf(shokusei, p.shokuseiId)
       ),
@@ -246,11 +243,11 @@ export function ProjectProps({
     {
       label: "主",
       node: canEdit ? (
-        <select
+        <SavedSelect
           aria-label="主"
           className="select"
-          value={p.ownerMemberId ?? ""}
-          onChange={(e) => void save({ ownerMemberId: e.target.value ? Number(e.target.value) : null })}
+          value={p.ownerMemberId === null ? "" : String(p.ownerMemberId)}
+          onSave={(v) => save({ ownerMemberId: v ? Number(v) : null })}
         >
           <option value="">未設定</option>
           {[
@@ -269,7 +266,7 @@ export function ProjectProps({
                 ))}
               </optgroup>
             ))}
-        </select>
+        </SavedSelect>
       ) : (
         nameOf(members, p.ownerMemberId)
       ),
