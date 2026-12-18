@@ -24,6 +24,7 @@ import { loadProject, refOf } from "@/app/p/_lib/data";
 import { todayIso, DATE_INPUT_MAX } from "@/lib/dates";
 import { MonthlyPl, parseMonthlyItem } from "./_components/MonthlyPl";
 import { requireActorPage } from "@/lib/session";
+import { ToolNameAmountFields } from "@/components/tools/ToolNameAmountFields";
 import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
@@ -704,12 +705,7 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
         <Card title="職制インフラを追加" className="mt-4">
           <ActionForm action={addShokuseiTool} submitLabel="追加" className="flex-wrap items-end">
             <input type="hidden" name="shokuseiId" value={shokuseiId} />
-            <Labeled label="名前">
-              <input name="name" required maxLength={40} placeholder="Figma チームプラン" className="input w-56" />
-            </Labeled>
-            <Labeled label="月額（円）">
-              <input name="monthlyAmount" type="number" min={0} step={1} required className="input num w-36 text-right" />
-            </Labeled>
+            <ToolNameAmountFields idPrefix="shokusei-tool" namePlaceholder="Figma チームプラン" />
             <Labeled label="適用日">
               <input name="effectiveOn" type="date" max={DATE_INPUT_MAX} required defaultValue={today} className="input w-40" />
             </Labeled>

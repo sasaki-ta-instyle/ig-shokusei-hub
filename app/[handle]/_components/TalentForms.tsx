@@ -4,6 +4,7 @@
  * グレード表の目安の月収（lib/talent/grades の表、適用日の年度で決まる）は、入力の初期値に使う。
  */
 import { useState } from "react";
+import { ToolNameAmountFields } from "@/components/tools/ToolNameAmountFields";
 import { ActionForm, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
 import { formatDate, formatYen } from "@/lib/format";
 import { GRADES, gradeMonthlySalary, isPayUndisclosed } from "@/lib/talent/grades";
@@ -244,8 +245,7 @@ export function MemberToolForm({ memberId, today }: { memberId: number; today: s
   return (
     <ActionForm action={addMemberTool} submitLabel="ツールを記録" className="flex-wrap items-end">
       <input type="hidden" name="memberId" value={memberId} />
-      <Input id="tool-name" label="名前" name="name" required maxLength={40} placeholder="ChatGPT" className="w-48" />
-      <Input id="tool-monthlyAmount" label="月額（円）" name="monthlyAmount" type="number" min={0} step={1} required className="w-32 text-right" />
+      <ToolNameAmountFields idPrefix="tool" namePlaceholder="ConoHa" />
       <Input id="tool-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
     </ActionForm>
   );
