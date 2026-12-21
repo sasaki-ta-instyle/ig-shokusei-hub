@@ -89,3 +89,12 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
 export function BackLink({ children }: { children: ReactNode }) {
   return <p className="mb-2 text-sm">{children}</p>;
 }
+
+/** 進み具合の棒（0〜100）。 */
+export function Bar({ pct }: { pct: number }) {
+  return (
+    <div className="h-2 overflow-hidden rounded-[var(--r-pill)] bg-surface-3" aria-hidden>
+      <div className="h-full rounded-[var(--r-pill)] bg-text" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+    </div>
+  );
+}

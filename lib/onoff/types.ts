@@ -5,7 +5,7 @@
 
 /** 変更履歴 1 行（hr_audit_logs。操作者は書き込み側が付ける）。 */
 export type AuditEntry = {
-  entity: "account" | "service" | "person" | "asset" | "task" | "case" | "intake";
+  entity: "account" | "service" | "person" | "asset" | "task" | "case" | "intake" | "template" | "team" | "intakeLink";
   entityId?: number | null;
   personId?: number | null;
   serviceId?: number | null;

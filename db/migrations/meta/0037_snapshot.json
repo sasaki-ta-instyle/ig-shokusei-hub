@@ -3421,8 +3421,8 @@
           "notNull": true,
           "default": false
         },
-        "can_manage_onoff": {
-          "name": "can_manage_onoff",
+        "is_backoffice": {
+          "name": "is_backoffice",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

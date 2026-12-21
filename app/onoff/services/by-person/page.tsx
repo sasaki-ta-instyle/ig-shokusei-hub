@@ -1,5 +1,6 @@
 /**
- * アカウント（人ごと）。人 × 使っているサービスの表。退職者の表では、選んだ人のアカウントをまとめて削除済みにできる。
+ * アカウント（人ごと）。人 × 使っているサービスの表。職制ハブのひも付けと貸与物の数も並べ、1 行でその人の全体が見えるようにする。
+ * 退職者の表では、選んだ人のアカウントをまとめて削除済みにできる。
  */
 import Link from "next/link";
 import { ActionForm, Badge, ButtonLink, EmptyState, PageHeader, Tabs } from "@/components/ui";
@@ -7,6 +8,9 @@ import { withBasePath } from "@/lib/base-path";
 import { cellLabel, readMatrixFilter } from "@/lib/onoff/account-matrix";
 import { loadAccountMatrix } from "@/lib/onoff/queries";
 import { ServicesNav } from "../../_components/ServicesNav";
+import { glanceOf } from "@/lib/onoff/glance";
+import { loadPersonGlance } from "@/lib/onoff/glance-load";
+import { HubCell } from "../../_components/Glance";
 import { requireOnoffPage } from "../../_lib/guard";
 import { bulkDeletePersonAccounts } from "../actions";
 
@@ -14,6 +18,7 @@ export default async function OnoffAccountsByPersonPage({ searchParams }: { sear
   await requireOnoffPage();
   const f = readMatrixFilter(await searchParams);
   const { services, rows, companies, unlinked } = await loadAccountMatrix(f);
+  const glance = await loadPersonGlance(rows.map((r) => r.person.id));
   const qs = new URLSearchParams({
     ...(f.status !== "ACTIVE" ? { status: f.status } : {}),
     ...(f.company ? { company: f.company } : {}),
@@ -97,6 +102,8 @@ export default async function OnoffAccountsByPersonPage({ searchParams }: { sear
                 {f.status === "LEFT" ? <th aria-label="選ぶ" /> : null}
                 <th className="sticky left-0 bg-[var(--color-bg)]">氏名</th>
                 <th>所属会社</th>
+                <th>職制ハブ</th>
+                <th className="num">貸与物</th>
                 <th className="num">計</th>
                 {services.map((s) => (
                   <th key={s.id} className="text-center text-xs">
@@ -118,6 +125,10 @@ export default async function OnoffAccountsByPersonPage({ searchParams }: { sear
                     {p.status === "LEFT" ? <span className="text-xs text-muted">（退職）</span> : null}
                   </td>
                   <td className="whitespace-nowrap text-xs">{p.company}</td>
+                  <td className="whitespace-nowrap">
+                    <HubCell m={glanceOf(glance, p.id).member} />
+                  </td>
+                  <td className="num">{glanceOf(glance, p.id).assets || ""}</td>
                   <td className="num">{p.status === "LEFT" && total > 0 ? <Badge tone="error">{total}</Badge> : total || ""}</td>
                   {cells.map((c, i) => (
                     <td key={services[i].id} className={`text-center ${c.count > 0 ? "font-medium" : "text-muted"}`}>

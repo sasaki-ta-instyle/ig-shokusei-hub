@@ -51,6 +51,9 @@
 | `R360_AUDIENCE` | 360度評価を出す範囲。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）と `R360_TESTERS` の人だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**（勝手に全員へ開かない）。判定は `lib/r360/audience.ts` | 任意 |
 | `R360_TESTERS` | `R360_AUDIENCE=admin` の間に 360 を出すメンバーの id（`members.id`）のカンマ区切り（例 `23,25,27,38`）。数字でないものは読まない | 任意 |
 | `GOAL_AUDIENCE` | 目標シートを出す範囲。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**。判定は `lib/goals/audience.ts` | 任意 |
+| `ONOFF_CRON_SECRET` | 入退社の週次 Slack 通知（`/api/onoff/cron/weekly-notify`）のヘッダ `X-Cron-Secret` と比べる値。無いとその API だけ 503 | 任意 |
+| `ONOFF_BACKUP_TOKEN` | 入退社のバックアップ用データ（`/api/onoff/cron/backup-data`）のヘッダ `X-Backup-Token` と比べる値。無いとその API だけ 503 | 任意 |
+| `SLACK_BOT_TOKEN` | 入退社の週次通知を DM で送る Slack Bot のトークン（`chat:write`）。無いと送信だけ 503（`?dryRun=1` は動く） | 任意 |
 | `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
 
 ### AUTH_MODE

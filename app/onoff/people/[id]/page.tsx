@@ -1,12 +1,12 @@
 /**
  * 社員 1 人（hr_people）。持っているアカウント（その場で編集）・貸与物（返却された）・アカウントの追加・変更履歴・削除済み。
- * 入社・退職の手続き（案件）は一覧だけ出す（画面は「入社・退職者」）。「退職の手続きを始める」は案件の画面ができてから足す。
+ * 入社・退職の手続き（案件）は一覧だけ出す（画面は「入社・退職者」）。在籍中なら「退職の手続きを始める」（/onoff/cases/new?kind=LEAVE&person=<id>）。
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
-import { ActionForm, Badge, Card, EmptyState, Input, PageHeader, Select } from "@/components/ui";
+import { ActionForm, Badge, ButtonLink, Card, EmptyState, Input, PageHeader, Select } from "@/components/ui";
 import { ACCOUNT_STATUS, attrSummary, attrsOf, serviceFields } from "@/lib/onoff/accounts";
 import { HELD_STATUSES, assetLabel } from "@/lib/onoff/assets";
 import { caseBaseLabel, fmtDate } from "@/lib/onoff/dates";
@@ -49,7 +49,15 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
         eyebrow={p.status === "LEFT" ? "退職" : "在籍"}
         title={p.name}
         description={[p.nameKana, [p.company, p.department, p.employment].filter(Boolean).join("・"), p.email].filter(Boolean).join("　")}
-        actions={p.status === "LEFT" && live.length > 0 ? <Badge tone="error">削除されていないアカウント {live.length}</Badge> : undefined}
+        actions={
+          p.status === "LEFT" ? (
+            live.length > 0 ? (
+              <Badge tone="error">削除されていないアカウント {live.length}</Badge>
+            ) : undefined
+          ) : (
+            <ButtonLink href={`/onoff/cases/new?kind=LEAVE&person=${p.id}`}>退職の手続きを始める</ButtonLink>
+          )
+        }
       />
 
       <div className="grid grid-cols-[minmax(0,1fr)_320px] items-start gap-6">

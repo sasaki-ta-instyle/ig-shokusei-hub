@@ -65,7 +65,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     ...(showR360Nav(actor) ? [{ href: "/360", label: "360度評価", icon: "r360" } as const] : []),
     // 目標シート：GOAL_AUDIENCE=admin（運用テスト中）は管理者だけ。オーナーは人のページから見る（lib/goals/audience.ts）
     ...(showGoalNav(actor) ? [{ href: "/goals", label: "目標シート", icon: "goals" } as const] : []),
-    // 入退社：管理者として見ている管理者と「入退社を扱える」メンバーだけ（onoff.use）
+    // 入退社：管理者として見ている管理者と「労務・総務」の印のあるメンバーだけ（onoff.use）
     ...(can(actor, "onoff.use", null) ? [{ href: "/onoff", label: "入退社", icon: "onoff" } as const] : []),
   ];
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];

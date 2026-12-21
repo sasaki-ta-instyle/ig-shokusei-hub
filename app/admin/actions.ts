@@ -5,7 +5,7 @@
  * 返り値は ActionResult（画面の ActionForm が表示する）。
  */
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { budgetBasisEnum, businessTypeEnum, memberRoleEnum } from "@/db/schema";
 import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth";
@@ -14,7 +14,8 @@ import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
 import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
-import { handleOf, isReservedHandle } from "@/lib/talent/handle";
+import { memberEmailError } from "@/lib/members/identity";
+import { assertAdminRemains } from "@/lib/members/hub-member";
 import { parseWorkRule } from "./_lib/work-rule-input";
 import { decideCompanyRatios, laborBudget, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
 import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
@@ -415,7 +416,7 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
     const isAdmin = v.bool(fd, "isAdmin");
     const isOwner = v.bool(fd, "isOwner");
     const canCreateProject = v.bool(fd, "canCreateProject");
-    const canManageOnoff = v.bool(fd, "canManageOnoff");
+    const isBackoffice = v.bool(fd, "isBackoffice");
     const slackUserId = v.optionalText(fd, "slackUserId", "Slack のユーザー ID", { max: 40 })?.toUpperCase() ?? null;
     if (slackUserId !== null && !/^[UW][A-Z0-9]{2,39}$/.test(slackUserId)) {
       throw new v.ValidationError("Slack のユーザー ID は U から始まる英数字で入れてください");
@@ -429,25 +430,18 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       isAdmin,
       isOwner,
       canCreateProject,
-      canManageOnoff,
+      isBackoffice,
       slackUserId,
       primaryShokuseiId,
       leadMemberId,
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
     };
-    if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
-      throw new v.ValidationError("メールの形が正しくありません");
-    }
     if (memberId && leadMemberId === memberId) throw new v.ValidationError("自分を上長にはできません");
-    // メールの @ より前がその人のページの URL（/<handle>）になる。ルート名と同じ・他の人と同じものは止める
-    const handle = handleOf(values.email);
-    if (handle !== null) {
-      if (isReservedHandle(handle)) {
-        throw new v.ValidationError(`メールの @ より前「${handle}」は画面の URL と同じなので使えません（人のページが開けなくなります）`);
-      }
+    // メールの形・人のページの URL（/<handle>）の重なり（lib/members/identity.ts。入退社からの登録と同じ決まり）
+    if (values.email) {
       const others = await db.select({ id: schema.members.id, name: schema.members.name, email: schema.members.email }).from(schema.members);
-      const clash = others.find((o) => o.id !== memberId && handleOf(o.email) === handle);
-      if (clash) throw new v.ValidationError(`メールの @ より前「${handle}」が ${clash.name} さんと同じです（人のページの URL が重なります）`);
+      const err = memberEmailError(values.email, others, memberId);
+      if (err) throw new v.ValidationError(err);
     }
     if (newPassword !== null) {
       const pwErr = validateNewPassword(newPassword);
@@ -483,11 +477,7 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
         await tx.insert(schema.memberShokusei).values(extraIds.map((shokuseiId) => ({ memberId: mid, shokuseiId })));
       }
       // 管理者が 0 人になると誰もマスタを直せなくなるので止める
-      const [{ n }] = await tx
-        .select({ n: sql<number>`count(*)::int` })
-        .from(schema.members)
-        .where(and(eq(schema.members.isAdmin, true), isNull(schema.members.archivedAt)));
-      if (n === 0) throw new v.ValidationError("管理者が 1 人もいなくなるため保存できません");
+      await assertAdminRemains(tx, "管理者が 1 人もいなくなるため保存できません");
     });
     if (memberId && newPassword !== null) await setMemberPassword(memberId, newPassword);
     await applyGlobalOrder("members");

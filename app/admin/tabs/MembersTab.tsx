@@ -22,7 +22,7 @@ export type MemberRow = {
   isAdmin: boolean;
   isOwner: boolean;
   canCreateProject: boolean;
-  canManageOnoff: boolean;
+  isBackoffice: boolean;
   slackUserId: string | null;
   primaryShokuseiId: number | null;
   leadMemberId: number | null;
@@ -82,7 +82,7 @@ export function MembersTab({
                 {m.isAdmin ? <Badge tone="info">{ADMIN_LABEL}</Badge> : null}
                 {m.isOwner ? <Badge tone="info">{OWNER_LABEL}</Badge> : null}
                 {m.role === "member" && m.canCreateProject ? <Badge tone="muted">プロジェクト作成</Badge> : null}
-                {m.canManageOnoff ? <Badge tone="muted">入退社</Badge> : null}
+                {m.isBackoffice ? <Badge tone="muted">労務・総務</Badge> : null}
               </span>
             </Td>
             <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
@@ -203,10 +203,10 @@ function MemberForm({
         </span>
       </label>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name="canManageOnoff" defaultChecked={member?.canManageOnoff ?? false} className="mt-1" />
+        <input type="checkbox" name="isBackoffice" defaultChecked={member?.isBackoffice ?? false} className="mt-1" />
         <span>
-          入退社を扱える
-          <span className="block text-xs text-muted">入退社（社員・アカウント・貸与物）を見て、手順にチェックを入れられる。{ADMIN_LABEL}はもともと扱える</span>
+          労務・総務
+          <span className="block text-xs text-muted">入退社・アカウント・貸与物を扱えます。{ADMIN_LABEL}はもともと扱える</span>
         </span>
       </label>
       <Input

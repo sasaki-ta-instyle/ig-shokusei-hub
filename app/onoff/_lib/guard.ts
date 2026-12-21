@@ -1,6 +1,6 @@
 /**
- * 入退社（/onoff）の入口。ページは requireOnoffPage、Server Action は onoffAction、API は requireOnoffApi。
- * どれも onoff.use（管理者として見ている管理者と「入退社を扱える」メンバー。オーナーは除く）を通さないと 403。
+ * 入退社（/onoff）の入口。ページは requireOnoffPage、Server Action は onoffAction（管理者だけのものは onoffAdminAction）、API は requireOnoffApi。
+ * どれも onoff.use（管理者として見ている管理者と「労務・総務」の印のあるメンバー。オーナーは除く）を通さないと 403。
  */
 import "server-only";
 import { revalidatePath } from "next/cache";
@@ -48,6 +48,19 @@ export function revalidateOnoff() {
 /** requireOnoff → fn（検証・保存）→ 画面の作り直し。fn の返す文言を ok で返す。 */
 export async function onoffAction(fn: (actor: Actor) => Promise<string>): Promise<ActionResult> {
   const actor = await requireOnoff();
+  try {
+    const message = await fn(actor);
+    revalidateOnoff();
+    return { ok: true, message };
+  } catch (err) {
+    return toActionError(err);
+  }
+}
+
+/** onoffAction の管理者版（onoff.admin。手順ひな形・担当者・現場フォームのリンク）。 */
+export async function onoffAdminAction(fn: (actor: Actor) => Promise<string>): Promise<ActionResult> {
+  const actor = await requireActor();
+  assertCan(actor, "onoff.admin", null);
   try {
     const message = await fn(actor);
     revalidateOnoff();

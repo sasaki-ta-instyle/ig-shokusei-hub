@@ -4,6 +4,7 @@
  * 指標は今期（半期）の値を表に出す。「前期と比べる」指標は前期と並べ、過去の値はカードの中に畳んでおく。
  * 何を出すかは lib/talent/access の talentAccess で決め、見せない項目はそもそも DB から読まない（読んでから隠さない）。
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
+ * 入退社（./OnoffBlock.tsx）は onoff.use の人だけ。社員台帳にひも付いていなければ出さない。
  */
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
@@ -25,6 +26,7 @@ import { loadAutoValueScores } from "@/lib/goals/value-score";
 import { Reveal } from "./Reveal";
 import { RevealAll } from "./RevealAll";
 import { PersonalInfra } from "./PersonalInfra";
+import { OnoffBlock } from "./OnoffBlock";
 import { ageOn, bonusPeriodKey, compensationByGrade, currentCompensation, currentGrade, lastPromotionOrDemotion, tenure } from "@/lib/talent/history";
 import { isPayUndisclosed } from "@/lib/talent/grades";
 import { MBTI_EXAMPLE } from "@/lib/talent/mbti";
@@ -332,6 +334,9 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           shokuseiId={basic.primaryShokuseiId}
         />
       ) : null}
+
+      {/* 入退社（アカウント・貸与物・手続き）。onoff.use の人だけ、社員台帳にひも付いているときだけ */}
+      {can(viewer, "onoff.use", null) ? <OnoffBlock viewer={viewer} memberId={memberId} /> : null}
 
       {/* 上長メモ（本人には出さない） */}
       {access.notes && notes ? (

@@ -99,6 +99,21 @@ export const INPUT_KEYS = {
 } as const;
 export type InputKey = keyof typeof INPUT_KEYS;
 
+/**
+ * 手順で職制ハブを動かす（ひな形・手順の input_key に入れる）。案件の値を入力させる INPUT_KEYS とは別。
+ * hubMember＝入社で職制ハブのメンバーを作る、hubArchive＝退職でアーカイブする。
+ */
+export const HUB_KEYS = {
+  hubMember: "職制ハブに登録",
+  hubArchive: "職制ハブのアーカイブ",
+} as const;
+export type HubKey = keyof typeof HUB_KEYS;
+/** 種別ごとに使える職制ハブの操作。 */
+export const HUB_KEY_KIND: Record<HubKey, "JOIN" | "LEAVE"> = { hubMember: "JOIN", hubArchive: "LEAVE" };
+/** ひな形の「手順の中で入力させる値」に選べるもの。 */
+export const TEMPLATE_INPUT_KEYS: Record<InputKey | HubKey, string> = { ...INPUT_KEYS, ...HUB_KEYS };
+export const isHubKey = (k: string | null): k is HubKey => k !== null && Object.hasOwn(HUB_KEYS, k);
+
 const AFFILIATION_GROUPS = [
   "ms_新規", "ms_CRM", "ms_マーケ企画", "ms_EC", "ms_CS", "ms_情報システム", "ms_商品企画", "ms_商品開発・管理",
   "ms_基幹shopify移行", "ms_管理", "less_事業推進", "probity_事業推進", "psc_店舗本部", "psc_代官山店", "psc_EC運営",

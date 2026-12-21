@@ -15,8 +15,8 @@ import type { AuditEntry } from "./types";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Q = typeof db | Tx;
 
-/** 履歴に残す操作者（職制ハブのメンバー）。 */
-export type OnoffActor = { id: number; name: string };
+/** 履歴に残す操作者（職制ハブのメンバー。ログインなしの現場フォームは id なし・名前だけ）。 */
+export type OnoffActor = { id: number | null; name: string };
 
 export async function writeAudit(q: Q, actor: OnoffActor, e: AuditEntry): Promise<void> {
   await q.insert(schema.hrAuditLogs).values({

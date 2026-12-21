@@ -4,6 +4,9 @@
  * - AUTH_MODE=open    ：ログインを求めない（「表示する人」は lib/session.ts の getActor が cookie から決める）
  * 例外（常に通す）：/login、/api/auth/login、/api/auth/google/*、/api/health、静的アセット（matcher で除外）、
  *   /api/calendar/feed/<token>（iCal フィード。Google カレンダーがログインなしで取りに来るので、URL の秘密トークンで本人を決める）
+ *   /onoff-form/<token>（現場の入社情報フォームとその送信。URL のトークンで受け付けるかを決める。app/onoff-form/actions.ts）
+ *   /api/onoff/cron/*（定期実行。ヘッダの秘密の値で通す。lib/onoff/cron-auth.ts）
+ * Server Action は公開ページ（/login・/onoff-form/）からも呼べてしまうので、各 action が自分で requireActor 等を通す（ここに頼らない）。
  * ここは「ログインしているか」だけを見る。何をしてよいかは各ページ・API で lib/authz.ts を通す。
  */
 import { NextResponse } from "next/server";
@@ -12,7 +15,7 @@ import { readCookie, resolveSession, SESSION_COOKIE } from "@/lib/auth";
 import { getAuthMode, requiresSession } from "@/lib/auth-mode";
 
 const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/google/start", "/api/auth/google/callback", "/api/health"]);
-const PUBLIC_PREFIXES = ["/api/calendar/feed/"];
+const PUBLIC_PREFIXES = ["/api/calendar/feed/", "/onoff-form/", "/api/onoff/cron/"];
 
 /** basePath を外したパス（Next は通常外して渡すが、念のため両方に対応）。 */
 function appPath(req: NextRequest): string {

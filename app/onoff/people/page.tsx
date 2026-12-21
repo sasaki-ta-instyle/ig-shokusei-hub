@@ -1,5 +1,6 @@
 /**
  * 社員台帳（hr_people）。在籍 / 退職 / すべて・名前などで探す・見出しで並べ替え。CSV の出力と取り込み。
+ * 一人を一目で見られるよう、職制ハブのひも付け・アカウント数・貸与物の数・進行中の手続き（完了 / 手順数・次の期日）も並べる。
  */
 import Link from "next/link";
 import { and, count, eq, ilike, ne, or, type SQL } from "drizzle-orm";
@@ -8,6 +9,9 @@ import { Badge, ButtonLink, PageHeader, Table, Tabs, Td, Th } from "@/components
 import { withBasePath } from "@/lib/base-path";
 import { isoDate } from "@/lib/onoff/dates";
 import { readPeopleSort, sortPeople } from "@/lib/onoff/people";
+import { glanceOf } from "@/lib/onoff/glance";
+import { loadPersonGlance } from "@/lib/onoff/glance-load";
+import { CaseCell, HubCell } from "../_components/Glance";
 import { requireOnoffPage } from "../_lib/guard";
 
 const P = schema.hrPeople;
@@ -38,6 +42,7 @@ export default async function OnoffPeoplePage({ searchParams }: { searchParams: 
     db.select({ n: count() }).from(A).innerJoin(P, eq(P.id, A.personId)).where(and(ne(A.status, "DELETED"), eq(P.status, "LEFT"))),
   ]);
   const accountCount = new Map(liveCounts.map((c) => [c.personId, c.n]));
+  const glance = await loadPersonGlance(people.map((p) => p.id));
   const sortKey = readPeopleSort(one(sp, "sort"));
   const dir = one(sp, "dir") === "desc" ? -1 : 1;
   const rows = sortPeople(
@@ -121,6 +126,9 @@ export default async function OnoffPeoplePage({ searchParams }: { searchParams: 
             {th("email", "メール")}
             {th(status === "LEFT" ? "leaveDate" : "joinDate", status === "LEFT" ? "退職日" : "入社日")}
             {th("accounts", "アカウント", true)}
+            <Th num>貸与物</Th>
+            <Th>職制ハブ</Th>
+            <Th>進行中の手続き</Th>
           </tr>
         }
       >
@@ -136,6 +144,13 @@ export default async function OnoffPeoplePage({ searchParams }: { searchParams: 
             <Td className="text-xs">{p.email}</Td>
             <Td className="text-xs tabular-nums">{isoDate(status === "LEFT" ? p.leaveDate : p.joinDate).replace(/-/g, "/")}</Td>
             <Td num>{p.status === "LEFT" && p.accountCount > 0 ? <Badge tone="error">{p.accountCount} 残っている</Badge> : p.accountCount}</Td>
+            <Td num>{glanceOf(glance, p.id).assets}</Td>
+            <Td>
+              <HubCell m={glanceOf(glance, p.id).member} />
+            </Td>
+            <Td>
+              <CaseCell c={glanceOf(glance, p.id).openCase} />
+            </Td>
           </tr>
         ))}
       </Table>

@@ -1,5 +1,5 @@
 -- 入退社（/onoff）。ig-onoff の表を hr_ 始まりで 1 対 1 に移す（docs/onoff.md）。社員台帳は members とは別で、member_id で任意にひも付く。
--- members に「入退社を扱える」印と Slack のユーザー ID を足す。
+-- members に「労務・総務」の印（is_backoffice）と Slack のユーザー ID を足す。
 CREATE TYPE "public"."hr_account_status" AS ENUM('ACTIVE', 'STOPPED', 'DELETED');--> statement-breakpoint
 CREATE TYPE "public"."hr_anchor" AS ENUM('NONE', 'JOIN_DATE', 'LAST_DAY', 'LEAVE_DATE');--> statement-breakpoint
 CREATE TYPE "public"."hr_case_kind" AS ENUM('JOIN', 'LEAVE');--> statement-breakpoint
@@ -228,7 +228,7 @@ CREATE TABLE "hr_teams" (
 	CONSTRAINT "hr_teams_key_unique" UNIQUE("key")
 );
 --> statement-breakpoint
-ALTER TABLE "members" ADD COLUMN "can_manage_onoff" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "members" ADD COLUMN "is_backoffice" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "members" ADD COLUMN "slack_user_id" text;--> statement-breakpoint
 ALTER TABLE "hr_accounts" ADD CONSTRAINT "hr_accounts_service_id_hr_services_id_fk" FOREIGN KEY ("service_id") REFERENCES "public"."hr_services"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hr_accounts" ADD CONSTRAINT "hr_accounts_person_id_hr_people_id_fk" FOREIGN KEY ("person_id") REFERENCES "public"."hr_people"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint

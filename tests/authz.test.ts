@@ -40,7 +40,7 @@ describe("authz", () => {
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",
       "r360.answer", "r360.viewResult", "r360.admin",
       "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt", "goal.closePeriod", "goal.exportCsv",
-      "onoff.use", "onoff.admin",
+      "onoff.use", "onoff.admin", "onoff.registerMember",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -400,13 +400,13 @@ describe("目標シート（goal.*）", () => {
 });
 
 describe("入退社（onoff）", () => {
-  const flagged = actor("member", { canManageOnoff: true });
-  const ownerFlagged = actor("member", { isOwner: true, canManageOnoff: true, primaryShokuseiId: null, shokuseiIds: new Set() });
+  const flagged = actor("member", { isBackoffice: true });
+  const ownerFlagged = actor("member", { isOwner: true, isBackoffice: true, primaryShokuseiId: null, shokuseiIds: new Set() });
 
   it("onoff.use：管理者として見ている管理者と、印のあるメンバーだけ", () => {
     expect(can(admin, "onoff.use", null)).toBe(true);
     expect(can(flagged, "onoff.use", null)).toBe(true);
-    expect(can(actor("chief", { canManageOnoff: true }), "onoff.use", null)).toBe(true);
+    expect(can(actor("chief", { isBackoffice: true }), "onoff.use", null)).toBe(true);
   });
 
   it("does not let a plain member, chief or lead use onoff", () => {
@@ -424,7 +424,7 @@ describe("入退社（onoff）", () => {
   it("does not give onoff.admin to a flagged member", () => {
     expect(can(admin, "onoff.admin", null)).toBe(true);
     expect(can(flagged, "onoff.admin", null)).toBe(false);
-    expect(can(actor("chief", { canManageOnoff: true }), "onoff.admin", null)).toBe(false);
+    expect(can(actor("chief", { isBackoffice: true }), "onoff.admin", null)).toBe(false);
     expect(can(member, "onoff.admin", null)).toBe(false);
   });
 

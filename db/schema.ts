@@ -310,9 +310,9 @@ export const members = pgTable(
    */
   canCreateProject: boolean("can_create_project").notNull().default(false),
   /**
-   * 入退社（/onoff）を扱えるメンバー。管理者（管理者として見ているとき）はもともと扱える。オーナーの見え方では効かない（lib/authz の onoff.use）。
+   * 労務・総務のメンバー（入退社 /onoff・アカウント・貸与物を扱える）。管理者（管理者として見ているとき）はもともと扱える。オーナーの見え方では効かない（lib/authz の onoff.use）。
    */
-  canManageOnoff: boolean("can_manage_onoff").notNull().default(false),
+  isBackoffice: boolean("is_backoffice").notNull().default(false),
   /** Slack のユーザー ID（入退社の週次 DM の送り先）。null = 送らない。 */
   slackUserId: text("slack_user_id"),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
@@ -1326,3 +1326,6 @@ export type HrTeam = typeof hrTeams.$inferSelect;
 export type HrAuditLog = typeof hrAuditLogs.$inferSelect;
 export type HrCase = typeof hrCases.$inferSelect;
 export type HrTaskTemplate = typeof hrTaskTemplates.$inferSelect;
+export type HrCaseTask = typeof hrCaseTasks.$inferSelect;
+export type HrIntakeLink = typeof hrIntakeLinks.$inferSelect;
+export type HrIntakeSubmission = typeof hrIntakeSubmissions.$inferSelect;
