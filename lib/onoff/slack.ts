@@ -24,3 +24,21 @@ export async function sendSlackDm(token: string, userId: string, text: string, b
     return { ok: false, error: err instanceof Error ? err.name : "fetch_failed" };
   }
 }
+
+/**
+ * メールアドレスから Slack のユーザー ID を引く（users.lookupByEmail。Bot に users:read.email の権限が要る）。
+ * 見つからない・失敗したら null（送らずに結果に出す）。
+ */
+export async function lookupSlackUserId(token: string, email: string): Promise<string | null> {
+  try {
+    const res = await fetch(`https://slack.com/api/users.lookupByEmail?email=${encodeURIComponent(email)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; user?: { id?: string } } | null;
+    const id = body?.ok ? body.user?.id : undefined;
+    return id && SLACK_USER_ID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}

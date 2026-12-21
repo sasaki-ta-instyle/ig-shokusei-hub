@@ -39,7 +39,7 @@ ig-onoff の Prisma モデルを 1 対 1 で移す。名前の対応：
 | ig-onoff | 職制ハブ | メモ |
 |---|---|---|
 | Team | `hr_teams` | 担当区分（人事 / 労務 / 総務 / 情シス / 制作） |
-| Member | （`members` を使う） | 担当者は職制ハブのメンバー。Slack の DM 先は `members.slack_user_id` |
+| Member | （`members` を使う） | 担当者は職制ハブのメンバー。Slack の DM 先は `members.slack_user_id`（空なら送るときにメールで引いて覚える） |
 | MemberTeam | `hr_team_members` | member_id → members.id |
 | Person | `hr_people` | ＋ `member_id` |
 | Service | `hr_services` | |
