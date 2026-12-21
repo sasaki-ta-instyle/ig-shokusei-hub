@@ -390,6 +390,14 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "onoff.registerMember": (a) => can(a, "onoff.use", null),
 };
 
+/**
+ * メンバーの雇用区分（社員 / 社員以外）を記録する・消す。管理者（master.edit）と、入退社で登録する人（onoff.registerMember）。
+ * 労務が入社の流れで決め、管理者も直せる。新しい操作を足さず、2 つの判定の和にしている。
+ */
+export function canSetEmployment(actor: Actor | null): boolean {
+  return can(actor, "master.edit", null) || can(actor, "onoff.registerMember", null);
+}
+
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */
 export function can<A extends Action>(actor: Actor | null, action: A, resource: Resources[A]): boolean {
   if (!actor) return false;

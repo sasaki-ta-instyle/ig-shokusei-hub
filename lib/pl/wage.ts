@@ -11,12 +11,14 @@
  * - ログのコスト = {（時間 − うち残業）× 時給 ＋ うち残業 × 時給 × 割増}×（1 ＋ 法定福利費率）＋ 時間 × 上乗せ。
  *   上乗せには割増を掛けない（残業時間にも同じ額）。円は最後に 1 回四捨五入
  * - 報酬・ルール・期が引けない人は時給なし（null）。0 円にはしない
- * - その週にグレード I（月収を明かさない社長。lib/talent/grades の payUndisclosed）の人は、人件費ではなく
- *   社外支出（派遣・業務委託・社長）で持つ。時給の代わりに EXPENSED を返し、ログは時間だけ数えて 0 円（時給なしにはしない）
+ * - その週（月曜）にグレード I（月収を明かさない社長。lib/talent/grades の payUndisclosed）か、雇用区分が社員以外
+ *   （アルバイト・派遣・業務委託。employment_changes）の人は、人件費ではなく社員以外の人件費
+ *   （社外支出の種類「派遣・業務委託・アルバイト・社長」）で持つ。時給の代わりに EXPENSED を返し、ログは時間だけ数えて 0 円（時給なしにはしない）
  */
 import { JP_HOLIDAYS } from "../holidays-data";
 import { addDays, isIsoDate, parseIsoDate } from "../dates";
 import { isPayUndisclosed } from "../talent/grades";
+import type { EmploymentCategory } from "@/db/schema";
 
 export type WorkRule = {
   effectiveOn: string;
@@ -46,12 +48,12 @@ export type Wage = {
    * 割増も法定福利費も掛けずに 時間 × これ を足す。省略は 0。
    */
   extraHourly?: number;
-  /** 人件費ではなく経費で持つ人（グレード I）の印。EXPENSED だけが true。 */
+  /** 人件費ではなく経費で持つ人（グレード I・社員以外）の印。EXPENSED だけが true。 */
   expensed?: true;
 };
 
 /**
- * 人件費ではなく経費（社外支出の「派遣・業務委託・社長」）で持つ人（グレード I）。ログは時間だけ数え、0 円。
+ * 人件費ではなく経費（社外支出の「派遣・業務委託・アルバイト・社長」）で持つ人（グレード I・社員以外）。ログは時間だけ数え、0 円。
  * 時給 0・上乗せ 0 の Wage なので、印を見落としても logCost は 0 円になる（人件費に混ざらない）。
  */
 export const EXPENSED: Readonly<Wage> = Object.freeze({ hourly: 0, overtimePremium: 1, welfarePct: 0, extraHourly: 0, expensed: true as const });
@@ -73,6 +75,8 @@ export type PerHeadCost = { name: string; effectiveOn: string; monthlyAmount: nu
 export type MemberTool = PerHeadCost;
 /** グレードの履歴の 1 行。 */
 export type GradeChangeIn = { effectiveOn: string; grade: string };
+/** 雇用区分の履歴の 1 行。 */
+export type EmploymentChangeIn = { effectiveOn: string; category: EmploymentCategory };
 
 /** date（含む）に効いている行（effective_on ≤ date で最も新しい行）。無ければ null。 */
 function latestOn<T extends { effectiveOn: string }>(rows: readonly T[], date: string): T | null {
@@ -161,9 +165,23 @@ export function gradeOn(changes: readonly GradeChangeIn[], date: string): string
   return latestOn(changes, date)?.grade ?? null;
 }
 
-/** date 時点で経費で持つ人か（グレード I）。 */
-export function isExpensedOn(changes: readonly GradeChangeIn[], date: string): boolean {
-  return isPayUndisclosed(gradeOn(changes, date));
+/** date 時点の雇用区分。行が無ければ社員（employee）。知らない値は止める。 */
+export function employmentOn(changes: readonly EmploymentChangeIn[], date: string): EmploymentCategory {
+  const c = latestOn(changes, date);
+  if (c === null) return "employee";
+  if (c.category !== "employee" && c.category !== "non_employee") throw new Error(`wage: invalid employment category ${String(c.category)}`);
+  return c.category;
+}
+
+/** 経費で持つかの材料（グレードと雇用区分の履歴）。 */
+export type ExpensedSources = { grades: readonly GradeChangeIn[]; employment: readonly EmploymentChangeIn[] };
+
+/**
+ * date 時点で人件費ではなく経費で持つ人か。グレード I（社長）か、雇用区分が社員以外（アルバイト・派遣・業務委託）。
+ * 時給（週の月曜）と月の人件費の素（月末）で同じ判定を使う。
+ */
+export function isExpensedOn(src: ExpensedSources, date: string): boolean {
+  return isPayUndisclosed(gradeOn(src.grades, date)) || employmentOn(src.employment, date) === "non_employee";
 }
 
 /**
@@ -308,6 +326,8 @@ export type WageSources = {
   welfarePctOn: (weekStart: string) => number | null;
   /** メンバー id → グレードの履歴（その週にグレード I なら経費で持つ人）。省略は誰も該当しない。 */
   grades?: ReadonlyMap<number, readonly GradeChangeIn[]>;
+  /** メンバー id → 雇用区分の履歴（その週に社員以外なら経費で持つ人）。省略・行なしは社員。 */
+  employment?: ReadonlyMap<number, readonly EmploymentChangeIn[]>;
   /** メンバー id → 手当の履歴。省略は手当なし。 */
   allowances?: ReadonlyMap<number, readonly Allowance[]>;
   /** 1 人あたりの費用（全員に掛かる）。省略はなし。 */
@@ -319,7 +339,7 @@ export type WageSources = {
 /** DB から読んだ材料で WageLookup を作る。 */
 export function makeWageLookup(src: WageSources): WageLookup {
   return (memberId, weekStart) => {
-    if (isExpensedOn(src.grades?.get(memberId) ?? [], weekStart)) return EXPENSED;
+    if (isExpensedOn({ grades: src.grades?.get(memberId) ?? [], employment: src.employment?.get(memberId) ?? [] }, weekStart)) return EXPENSED;
     const comp = src.compensation.get(memberId);
     if (!comp) return null;
     const salary = salaryOn(comp, weekStart);

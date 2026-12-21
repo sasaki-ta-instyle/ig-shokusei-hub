@@ -1,7 +1,7 @@
 /**
  * 職制 PL（spec §4）。
  * PL = 収入(予算 ＋ 社内売上) − 支出(人件費 ＋ 社員以外の人件費 ＋ 社内外注 ＋ 社外支出) = 利益。会社別内訳も同じ式。
- * 社員以外の人件費 = 社外支出として登録した種類「派遣・業務委託・社長」（lib/pl/expenses.ts）。予算の元には入れない。
+ * 社員以外の人件費 = 社外支出として登録した種類「派遣・業務委託・アルバイト・社長」（lib/pl/expenses.ts）。予算の元には入れない。
  * 媒体費（預かり分）は利益に入れず、別枠で出す。
  */
 import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
@@ -19,10 +19,10 @@ export type PlLines = {
   budget: number;
   internalSales: number;
   laborCost: number;
-  /** 社員以外の人件費（社外支出の種類「派遣・業務委託・社長」）。 */
+  /** 社員以外の人件費（社外支出の種類「派遣・業務委託・アルバイト・社長」）。 */
   staffLaborCost: number;
   internalOrders: number;
-  /** 社外支出（媒体費と「派遣・業務委託・社長」を除く）。 */
+  /** 社外支出（媒体費と「派遣・業務委託・アルバイト・社長」を除く）。 */
   externalSpend: number;
 };
 
@@ -182,7 +182,7 @@ export type ShokuseiPlResult = {
   laborHours: number;
   /** 時給が引けないログがある（その分は人件費・約束済みに入っていない。時間には入っている）。 */
   missingWage: boolean;
-  /** laborHours のうち、経費で持つ人（グレード I）の時間。人件費の円には入らない（社員以外の人件費＝社外支出の種類「派遣・業務委託・社長」で持つ）。 */
+  /** laborHours のうち、経費で持つ人（グレード I・社員以外）の時間。人件費の円には入らない（社員以外の人件費＝社外支出の種類「派遣・業務委託・アルバイト・社長」で持つ）。 */
   expensedHours: number;
   /** 社外支出のうち職制インフラ（毎月）の分（lib/pl/shokusei-tools.ts）。 */
   recurringTool: { paid: number; committed: number };

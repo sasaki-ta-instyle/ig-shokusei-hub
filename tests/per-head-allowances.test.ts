@@ -300,13 +300,13 @@ describe("laborBudget：法定福利費は給与・家賃補助・交通費に 1
   });
 });
 
-describe("経費の種類「派遣・業務委託・社長」（staff）", () => {
+describe("経費の種類「派遣・業務委託・アルバイト・社長」（staff）", () => {
   it("enum のすべての値が選択肢と表示名に行き渡っている", () => {
     for (const k of expenseKindEnum.enumValues) {
       expect(EXPENSE_KINDS).toContain(k);
       expect(Object.hasOwn(EXPENSE_KIND_LABEL, k), k).toBe(true);
     }
-    expect(EXPENSE_KIND_LABEL.staff).toBe("派遣・業務委託・社長");
+    expect(EXPENSE_KIND_LABEL.staff).toBe("派遣・業務委託・アルバイト・社長");
   });
 });
 

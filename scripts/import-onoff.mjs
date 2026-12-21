@@ -110,8 +110,16 @@ async function readTargetMeta(client, schema) {
   );
   const enumValues = {};
   for (const r of enumRows) (enumValues[r.typname] ??= []).push(r.enumlabel);
+  // 雇用区分の履歴（マイグレーション 0038）が無ければ止める
+  const { rows: [{ ok: hasEmployment }] } = await client.query(`SELECT to_regclass('employment_changes') IS NOT NULL AS ok`);
+  if (!hasEmployment) {
+    problems.push("職制ハブに employment_changes がありません（先にマイグレーション 0038 を流してください）");
+    return { problems, enumValues, hubMembers: [] };
+  }
   const { rows: hubMembers } = await client.query(
-    `SELECT id, name, email, slack_user_id, is_backoffice, archived_at IS NOT NULL AS archived FROM members ORDER BY id`,
+    `SELECT m.id, m.name, m.email, m.slack_user_id, m.is_backoffice, m.is_admin, m.archived_at IS NOT NULL AS archived,
+            EXISTS (SELECT 1 FROM employment_changes e WHERE e.member_id = m.id) AS has_employment
+       FROM members m ORDER BY m.id`,
   );
   return { problems, enumValues, hubMembers };
 }
@@ -179,6 +187,13 @@ async function apply(client, plan, grantBackoffice) {
   if (grantBackoffice) {
     for (const b of plan.backoffice) await client.query(`UPDATE members SET is_backoffice = true WHERE id = $1`, [b.memberId]);
   }
+  // 雇用区分（社員以外だけ）。計画のあとに行が足されていたら一意制約で止まり、全体を取り消す
+  for (const e of plan.employment.inserts) {
+    await client.query(
+      `INSERT INTO employment_changes (member_id, effective_on, category, note, created_by) VALUES ($1, $2::date, $3::employment_category, $4, $5)`,
+      [e.memberId, e.effectiveOn, e.category, e.note, plan.employment.recorder.id],
+    );
+  }
 
   // 書いた内容を読み直して、組み立てた行と 1 行ずつ突き合わせる
   const mismatches = [];
@@ -212,6 +227,18 @@ async function apply(client, plan, grantBackoffice) {
       if (!m?.is_backoffice) mismatches.push(`members #${b.memberId} に労務・総務の印が付いていません`);
     }
   }
+  const { rows: [{ n: empMigrated }] } = await client.query(`SELECT count(*)::int AS n FROM employment_changes WHERE note LIKE 'ig-onoff から移行（%'`);
+  if (empMigrated !== plan.employment.inserts.length) mismatches.push(`employment_changes（ig-onoff から移行）: ${empMigrated}（予定 ${plan.employment.inserts.length}）`);
+  for (const e of plan.employment.inserts) {
+    const { rows } = await client.query(
+      `SELECT category::text AS category, note, created_by FROM employment_changes WHERE member_id = $1 AND effective_on = $2::date`,
+      [e.memberId, e.effectiveOn],
+    );
+    const r = rows[0];
+    if (rows.length !== 1 || r.category !== e.category || r.note !== e.note || r.created_by !== plan.employment.recorder.id) {
+      mismatches.push(`employment_changes: members #${e.memberId} の雇用区分が予定と違います`);
+    }
+  }
   return { after, mismatches };
 }
 
@@ -237,7 +264,9 @@ async function main() {
       say(["職制ハブの表が想定と違うので止めます:", ...meta.problems.map((p) => `  ${p}`)].join("\n"));
       return 1;
     }
-    const plan = planImport({ source: src.source, hubMembers: meta.hubMembers, enumValues: meta.enumValues, grantBackoffice: args.grantBackoffice });
+    // 雇用区分の適用日に使う「今日」（日本時間）。入社日の無い社員だけに使う
+    const todayJst = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const plan = planImport({ source: src.source, hubMembers: meta.hubMembers, enumValues: meta.enumValues, grantBackoffice: args.grantBackoffice, today: todayJst });
     const mode = args.apply ? "書き込み" : "確かめるだけ・何も書きません";
     say(renderReport({ sourceCounts: src.counts, plan, mode, grantBackoffice: args.grantBackoffice, sourceTimeZone: src.tz }));
     if (plan.problems.length) {
@@ -270,6 +299,7 @@ async function main() {
     await client.query("COMMIT");
     say("\n-- 移しました（COMMIT）。職制ハブの行数 --");
     for (const [t, n] of Object.entries(result.after)) say(`  ${t.padEnd(22)} ${n}`);
+    say(`  ${"employment_changes".padEnd(22)} ${plan.employment.inserts.length}（ig-onoff から移行した社員以外）`);
     return 0;
   } finally {
     await client.end();

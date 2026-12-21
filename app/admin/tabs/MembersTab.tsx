@@ -2,15 +2,17 @@
 /**
  * メンバー（役割・管理者・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。
  * canDelete（archive.delete）の人には、アーカイブした人の行に「削除」を出す（報酬・グレード・指標の値・上長メモも一緒に消える）。
+ * 雇用区分（社員 / 社員以外）は一覧に今の値を出し、編集のモーダルで記録・取り消しする（EmploymentEditor。入退社の社員ページと同じもの）。
  */
 import { useState } from "react";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import { ADMIN_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
-import type { MemberRole } from "@/db/schema";
+import type { EmploymentCategory, MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import { deleteArchivedMember } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
+import { EmploymentBadge, EmploymentEditor, type EmploymentRowView } from "./EmploymentEditor";
 import { MemberCsvImport } from "./MemberCsvImport";
 import type { SortSpec } from "@/lib/table-sort";
 
@@ -29,6 +31,10 @@ export type MemberRow = {
   sortOrder: number;
   archived: boolean;
   extraShokuseiIds: number[];
+  /** 雇用区分の履歴（適用日の古い順）。 */
+  employmentRows: EmploymentRowView[];
+  /** 今日の雇用区分。 */
+  employmentNow: EmploymentCategory;
 };
 
 export function MembersTab({
@@ -38,8 +44,11 @@ export function MembersTab({
   readOnly,
   canDelete,
   selfId,
+  today,
 }: {
   canDelete: boolean;
+  /** 'YYYY-MM-DD'（日本時間）。雇用区分の適用日の既定。 */
+  today: string;
   /** 自分の行には削除を出さない。 */
   selfId: number;
   sort: SortSpec;
@@ -68,6 +77,7 @@ export function MembersTab({
             <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="primaryShokusei">主な職制</SortTh>
             <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="extraShokusei">兼務</SortTh>
             <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="lead">上長</SortTh>
+            <Th>雇用区分</Th>
             <SortTh action={setAdminSort} table="members" sort={sort} readOnly={readOnly} column="status">状態</SortTh>
             <Th />
           </tr>
@@ -88,6 +98,9 @@ export function MembersTab({
             <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
             <Td>{m.extraShokuseiIds.length ? m.extraShokuseiIds.map(nameOfShokusei).join("・") : "—"}</Td>
             <Td>{nameOfMember(m.leadMemberId)}</Td>
+            <Td>
+              <EmploymentBadge category={m.employmentNow} />
+            </Td>
             <Td>{m.archived ? <Badge tone="muted">アーカイブ</Badge> : <Badge tone="success">在籍</Badge>}</Td>
             <Td>
               <div className="flex items-center gap-2">
@@ -128,6 +141,19 @@ export function MembersTab({
             members={members}
             shokusei={shokusei}
           />
+        ) : null}
+        {editing !== null && editing !== "new" ? (
+          <section className="mt-6 rounded-[var(--r)] bg-bg p-4">
+            <h4 className="mb-3 text-sm font-semibold">雇用区分</h4>
+            <EmploymentEditor
+              key={editing.id}
+              memberId={editing.id}
+              // 保存後に一覧が作り直されたら、最新の行を出す
+              rows={members.find((x) => x.id === editing.id)?.employmentRows ?? editing.employmentRows}
+              current={members.find((x) => x.id === editing.id)?.employmentNow ?? editing.employmentNow}
+              today={today}
+            />
+          </section>
         ) : null}
       </Modal>
     </div>

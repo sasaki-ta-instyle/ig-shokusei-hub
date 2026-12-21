@@ -1,7 +1,7 @@
 /**
  * 社外支出として登録した支払：paid = 使った、planned / committed = 約束済み。
  * 種類ごとに PL のどの行に入るかは EXPENSE_LINE_OF_KIND が決める（種類を足したら型でここが止まる）。
- *   staff（派遣・業務委託・社長）  → 社員以外の人件費（staffLaborCost）
+ *   staff（派遣・業務委託・アルバイト・社長）→ 社員以外の人件費（staffLaborCost）
  *   media（媒体費）               → 預かり分の別枠（利益に入れない）
  *   それ以外                       → 社外支出（externalSpend）
  */

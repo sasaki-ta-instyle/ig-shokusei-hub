@@ -8,7 +8,7 @@ export const EXPENSE_KIND_LABEL: Record<ExpenseKind, string> = {
   equipment: "機材",
   media: "媒体費（預かり分）",
   other: "その他",
-  staff: "派遣・業務委託・社長",
+  staff: "派遣・業務委託・アルバイト・社長",
 };
 
 export const EXPENSE_STATUSES = ["planned", "committed", "paid"] as const satisfies readonly ExpenseStatus[];

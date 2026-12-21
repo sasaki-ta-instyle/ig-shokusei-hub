@@ -5,11 +5,14 @@
  * - 手当：確定拠出・家賃補助・交通費（member_allowances）。本人と管理者が入れる
  * どれも人件費に入り、ログの時間に応じて職制に付く（lib/pl/wage.ts・payroll.ts）。チームで共有するものは職制 PL の「職制インフラ」。
  * 見られるのは報酬と同じ範囲（talent.viewCompensation）、入れられるのは talent.editInfra（lib/talent/access の canEditInfra）。
+ * 今日の時点で経費で持つ人（グレード I・雇用区分が社員以外。lib/pl/wage.ts の isExpensedOn）は、ここの額が PL に入らない旨を添える。
+ * 雇用区分の履歴はここで読む（呼ぶ側が報酬を見られる人にだけ描くので、見える範囲は広がらない）。
  */
 import Link from "next/link";
 import { Table, Td, Th } from "@/components/ui";
 import { formatDate, formatYen } from "@/lib/format";
-import { infraMonthlyOn, perHeadItemsOn } from "@/lib/pl";
+import { infraMonthlyOn, isExpensedOn, perHeadItemsOn, type GradeChangeIn } from "@/lib/pl";
+import { loadEmploymentRows } from "@/lib/members/employment";
 import { loadPerHeadCosts } from "@/lib/pl/queries";
 import { loadAllowances, loadMemberTools } from "@/lib/talent/queries";
 import { AllowanceForm, AllowanceHistory, MemberToolForm, MemberToolHistory } from "./TalentForms";
@@ -19,7 +22,7 @@ export async function PersonalInfra({
   memberId,
   editable,
   showAdminLink,
-  payUndisclosed,
+  grades,
   today,
   defaultOpen = false,
   shokuseiId,
@@ -27,14 +30,21 @@ export async function PersonalInfra({
   memberId: number;
   editable: boolean;
   showAdminLink: boolean;
-  payUndisclosed: boolean;
+  /** その人のグレードの履歴（今日グレード I かを見る）。 */
+  grades: readonly GradeChangeIn[];
   today: string;
   /** 最初から開いておく（オーナー）。 */
   defaultOpen?: boolean;
   /** 主な職制（職制インフラへのリンク先）。無ければ職制 PL の既定の職制。 */
   shokuseiId: number | null;
 }) {
-  const [perHead, tools, allowances] = await Promise.all([loadPerHeadCosts(), loadMemberTools(memberId), loadAllowances(memberId)]);
+  const [perHead, tools, allowances, employment] = await Promise.all([
+    loadPerHeadCosts(),
+    loadMemberTools(memberId),
+    loadAllowances(memberId),
+    loadEmploymentRows([memberId]),
+  ]);
+  const expensed = isExpensedOn({ grades, employment: employment.get(memberId) ?? [] }, today);
   const common = perHeadItemsOn(perHead, today);
   const currentTools = perHeadItemsOn(tools, today);
   const currentToolIds = tools.filter((t) => currentTools.some((c) => c.name === t.name && c.effectiveOn === t.effectiveOn)).map((t) => t.id);
@@ -44,7 +54,7 @@ export async function PersonalInfra({
     <Reveal defaultOpen={defaultOpen} title="個人インフラ" note="その人に掛かる月額。人件費に入り、ログの時間に応じて職制に付きます">
 
       <div className="mb-6 grid grid-cols-4 gap-3">
-        <Tile label="今の月額の合計（人件費に入る分）" value={formatYen(m.total)} sub={payUndisclosed ? "社長は人件費ではなく経費で持つので、ここの額は PL に入りません" : "法定福利費は家賃補助・交通費にだけ掛かります"} />
+        <Tile label="今の月額の合計（人件費に入る分）" value={formatYen(m.total)} sub={expensed ? "社長・社員以外（アルバイト・派遣・業務委託）は人件費ではなく経費で持つので、ここの額は PL に入りません" : "法定福利費は家賃補助・交通費にだけ掛かります"} />
         <Tile label="共通のツール" value={formatYen(m.common)} />
         <Tile label="個人のツール" value={formatYen(m.personal)} />
         <Tile label="手当" value={formatYen(m.dc + m.housing + m.commute)} sub={`確定拠出 ${formatYen(m.dc)}・家賃補助 ${formatYen(m.housing)}・交通費 ${formatYen(m.commute)}`} />

@@ -328,7 +328,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           memberId={memberId}
           editable={canEditInfra(viewer, memberId)}
           showAdminLink={can(viewer, "master.edit", null)}
-          payUndisclosed={payUndisclosed}
+          grades={changes}
           today={today}
           defaultOpen={ownerView}
           shokuseiId={basic.primaryShokuseiId}

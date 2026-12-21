@@ -30,6 +30,7 @@ const REFERENCE_LABEL: Readonly<Record<string, string>> = {
   expenses: "社外支出",
   plan_snapshots: "確定した目標",
   grade_changes: "グレードの履歴",
+  employment_changes: "雇用区分の履歴",
   compensation_records: "報酬の履歴",
   member_allowances: "手当",
   member_tools: "個人のツール",

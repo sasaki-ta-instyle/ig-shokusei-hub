@@ -1,7 +1,8 @@
 "use server";
 /**
  * 入退社の手順から職制ハブを動かす（onoff.registerMember）。
- * - 「職制ハブに登録する」（input_key=hubMember、入社）：基本のメンバーを作り（lib/members/hub-member.ts）、社員台帳にひも付け、手順を完了にする
+ * - 「職制ハブに登録する」（input_key=hubMember、入社）：基本のメンバーを作り（lib/members/hub-member.ts）、社員台帳にひも付け、手順を完了にする。
+ *   雇用区分の履歴も 1 行入れる（適用日＝案件の入社日、無ければ今日。区分は案件の雇用区分から。lib/onoff/options.ts の hubEmploymentRow）
  * - 「職制ハブのメンバーをアーカイブする」（input_key=hubArchive、退職）：ひも付いたメンバーをアーカイブし、手順を完了にする
  * どちらも変更履歴まで 1 トランザクション。役割・管理者・オーナー・タレントの値は扱わない（管理 → メンバー）。
  */
@@ -9,7 +10,11 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { assertCan } from "@/lib/authz";
+import { todayIso } from "@/lib/dates";
+import { EMPLOYMENT_CATEGORY_LABEL } from "@/lib/master-labels";
+import { insertEmploymentChange } from "@/lib/members/employment";
 import { archiveMemberFromOnoff, createHubMember } from "@/lib/members/hub-member";
+import { hubEmploymentRow } from "@/lib/onoff/options";
 import { taskStatusPatch } from "@/lib/onoff/cases";
 import { writeAudit, type Q } from "@/lib/onoff/store";
 import { requireActor } from "@/lib/session";
@@ -52,10 +57,13 @@ export async function registerHubMember(_prev: ActionResult, fd: FormData): Prom
     name = await db.transaction(async (tx) => {
       const { t, c, person } = await lockHubTask(tx, id, "hubMember");
       if (person.memberId) throw new v.ValidationError("すでに職制ハブのメンバーにひも付いています");
+      // 雇用区分は作る前に決める（選択肢に無い古い値なら止める）
+      const employment = hubEmploymentRow(c, todayIso());
       const m = await createHubMember(tx, input);
+      await insertEmploymentChange(tx, { memberId: m.id, ...employment, createdBy: actor.id });
       await tx.update(P).set({ memberId: m.id, updatedAt: new Date() }).where(eq(P.id, person.id));
       await tx.update(T).set(taskStatusPatch("DONE", actor.id, new Date())).where(eq(T.id, t.id));
-      await writeAudit(tx, actor, { entity: "person", entityId: person.id, personId: person.id, action: "職制ハブに登録", summary: `${c.name}：職制ハブのメンバー「${input.name}」（${input.email}）を作成してひも付け` });
+      await writeAudit(tx, actor, { entity: "person", entityId: person.id, personId: person.id, action: "職制ハブに登録", summary: `${c.name}：職制ハブのメンバー「${input.name}」（${input.email}、${EMPLOYMENT_CATEGORY_LABEL[employment.category]}）を作成してひも付け` });
       await writeAudit(tx, actor, { entity: "task", entityId: t.id, personId: person.id, action: "完了", summary: `${c.name}：${t.title}` });
       return input.name;
     });

@@ -27,6 +27,9 @@ import { PerHeadCostsTab } from "./tabs/PerHeadCostsTab";
 import { R360Tab } from "./tabs/R360Tab";
 import { canAdminR360, canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
+import { loadEmploymentRows } from "@/lib/members/employment";
+import { employmentOn } from "@/lib/pl/wage";
+import { todayIso } from "@/lib/dates";
 
 const ALL_TABS = [
   { key: "periods", label: "期" },
@@ -144,11 +147,14 @@ async function PeriodsTabLoader({ readOnly }: { readOnly: boolean }) {
 
 async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boolean; canDelete: boolean; selfId: number }) {
   const { rows: members, shokusei, sort } = await loadMembersSorted();
+  const employment = await loadEmploymentRows(members.map((m) => m.id));
+  const today = todayIso();
   return (
     <MembersTab
       readOnly={readOnly}
       canDelete={canDelete}
       selfId={selfId}
+      today={today}
       sort={sort}
       shokusei={shokusei}
       members={members.map((m) => ({
@@ -166,6 +172,8 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
         sortOrder: m.sortOrder,
         archived: m.archivedAt !== null,
         extraShokuseiIds: m.extraShokuseiIds,
+        employmentRows: employment.get(m.id) ?? [],
+        employmentNow: employmentOn(employment.get(m.id) ?? [], today),
       }))}
     />
   );

@@ -57,7 +57,7 @@ export const expenseKindEnum = pgEnum("expense_kind", [
   "equipment",
   "media",
   "other",
-  /** 派遣・業務委託・社長（グレード I）。人件費ではなく社外支出で持つ人の費用。 */
+  /** 派遣・業務委託・アルバイト・社長（雇用区分が社員以外とグレード I）。人件費ではなく社外支出で持つ人の費用。 */
   "staff",
 ]);
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
@@ -594,6 +594,32 @@ export const gradeChanges = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique("grade_changes_member_effective_uq").on(t.memberId, t.effectiveOn)],
+);
+
+/** 雇用区分。employee＝社員、non_employee＝社員以外（アルバイト・派遣・業務委託）。 */
+export const employmentCategoryEnum = pgEnum("employment_category", ["employee", "non_employee"]);
+export type EmploymentCategory = (typeof employmentCategoryEnum.enumValues)[number];
+
+/**
+ * 雇用区分の履歴。その日の区分は effective_on ≤ その日で最も新しい行。行が無ければ社員。
+ * 社員以外の週は、職制 PL で人件費に入れず社員以外の人件費（社外支出の staff）で持つ（lib/pl/wage.ts の isExpensedOn）。
+ */
+export const employmentChanges = pgTable(
+  "employment_changes",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    effectiveOn: date("effective_on").notNull(),
+    category: employmentCategoryEnum("category").notNull(),
+    note: text("note"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("employment_changes_member_effective_uq").on(t.memberId, t.effectiveOn)],
 );
 
 /** 報酬（月収・年収、円）の履歴。 */

@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import { HUB_TEMPLATES as SEED_HUB_TEMPLATES } from "@/db/onoff-seed-data";
+import { EMPLOYMENT_CATEGORY as APP_EMPLOYMENT_CATEGORY, EMPLOYMENTS } from "@/lib/onoff/options";
 import {
+  EMPLOYMENT_CATEGORY,
+  employmentCategoryOf,
+  planEmployment,
   HUB_TEMPLATES,
   MEMBER_MODEL,
   TABLES,
@@ -12,7 +16,6 @@ import {
   linkPeople,
   matchMembers,
   parseEnvValue,
-  pinLikeIds,
   planImport,
   redact,
   renderReport,
@@ -130,18 +133,6 @@ describe("matchMembers / linkPeople", () => {
   });
 });
 
-describe("pinLikeIds", () => {
-  it("returns ids only for note/attrs that look like a PIN or password", () => {
-    const rows = [
-      { id: 1, note: null, attrs: '{"PW": "x"}' },
-      { id: 2, note: "暗証番号は別", attrs: "{}" },
-      { id: 3, note: "ふつう", attrs: '{"plan": "a"}' },
-      { id: 4, note: "Password reset", attrs: "{}" },
-    ];
-    expect(pinLikeIds(rows)).toEqual([1, 2, 4]);
-  });
-});
-
 describe("planImport", () => {
   it("maps members, drops unmatched team memberships and nulls other unmatched refs", () => {
     const p = planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS });
@@ -232,3 +223,74 @@ describe("table shapes", () => {
     expect(HUB_TEMPLATES).toEqual(SEED_HUB_TEMPLATES);
   });
 });
+
+describe("職制ハブの雇用区分（ig-onoff の Person.employment）", () => {
+  it("対応表は lib/onoff/options.ts と同じ（EMPLOYMENTS のすべての値）", () => {
+    expect(EMPLOYMENT_CATEGORY).toEqual(APP_EMPLOYMENT_CATEGORY);
+    expect(Object.keys(EMPLOYMENT_CATEGORY).sort()).toEqual([...EMPLOYMENTS].sort());
+  });
+  it("表に無い値・空・プロトタイプのキーは null（取り込みは止めない）", () => {
+    for (const bad of ["役員", "", null, undefined, "__proto__", "constructor"]) expect(employmentCategoryOf(bad)).toBeNull();
+    expect(employmentCategoryOf("アルバイト週2日")).toBe("non_employee");
+    expect(employmentCategoryOf("正社員")).toBe("employee");
+  });
+
+  const hubs = [
+    { ...hub(1, "管理 一", "admin@example.test"), is_admin: true, has_employment: false },
+    { ...hub(10, "職制 アルバイト", "a@example.test"), is_admin: false, has_employment: false },
+    { ...hub(11, "職制 正社員", "b@example.test"), is_admin: false, has_employment: false },
+    { ...hub(12, "職制 記録済み", "c@example.test"), is_admin: false, has_employment: true },
+    { ...hub(13, "職制 古い区分", "d@example.test"), is_admin: false, has_employment: false },
+    { ...hub(14, "職制 派遣", "e@example.test"), is_admin: false, has_employment: false },
+  ];
+  const people: { id: number; name: string; employment: string; joinDate: string | null }[] = [
+    { id: 1, name: "架空 アルバイト", employment: "アルバイト週3日", joinDate: "2026-04-01" },
+    { id: 2, name: "架空 正社員", employment: "正社員", joinDate: "2026-04-01" },
+    { id: 3, name: "架空 記録済み", employment: "業務委託", joinDate: "2026-05-01" },
+    { id: 4, name: "架空 古い区分", employment: "役員", joinDate: null },
+    { id: 5, name: "架空 派遣", employment: "派遣", joinDate: null },
+    { id: 6, name: "架空 ひも付かない", employment: "派遣", joinDate: null },
+  ];
+  const links = new Map([[1, 10], [2, 11], [3, 12], [4, 13], [5, 14]]);
+
+  it("社員以外だけ入れる。入社日が無ければ取り込み日。行がある人・決められない値は入れずに報告へ", () => {
+    const e = planEmployment({ people, links, hubMembers: hubs, today: "2026-12-21" });
+    expect(e.problems).toEqual([]);
+    expect(e.inserts).toEqual([
+      { memberId: 10, name: "架空 アルバイト", category: "non_employee", effectiveOn: "2026-04-01", note: "ig-onoff から移行（アルバイト週3日）" },
+      { memberId: 14, name: "架空 派遣", category: "non_employee", effectiveOn: "2026-12-21", note: "ig-onoff から移行（派遣）" },
+    ]);
+    expect(e.skippedExisting).toEqual(["架空 記録済み"]);
+    expect(e.undecidable).toEqual(["架空 古い区分"]);
+    expect(e.recorder).toEqual({ id: 1, name: "管理 一" });
+  });
+
+  it("does not insert anything for employees or unlinked people", () => {
+    const e = planEmployment({ people: [people[1], people[5]], links, hubMembers: hubs, today: "2026-12-21" });
+    expect(e.inserts).toEqual([]);
+    expect(e.undecidable).toEqual([]);
+  });
+
+  it("入れる行があるのに管理者がいない・取り込み日が無いなら問題にする（黙って入れない）", () => {
+    const noAdmin = hubs.map((h) => ({ ...h, is_admin: false }));
+    expect(planEmployment({ people, links, hubMembers: noAdmin, today: "2026-12-21" }).problems.join()).toMatch(/管理者/);
+    expect(planEmployment({ people, links, hubMembers: hubs, today: null }).problems.join()).toMatch(/適用日/);
+  });
+
+  it("planImport が組み込み、報告に名前・区分・日付を出す", () => {
+    const source = baseSource();
+    source.Person = [
+      rowOf("Person", { id: 1, name: "架空 社員", email: "p@example.test", emails: [], status: "ACTIVE", employment: "アルバイト週1日", joinDate: "2026-11-02" }),
+    ];
+    const hubMembers = HUB.map((h) => ({ ...h, is_admin: h.id === 10, has_employment: false }));
+    const p = planImport({ source, hubMembers, enumValues: ENUMS, today: "2026-12-21" });
+    expect(p.problems).toEqual([]);
+    expect(p.employment.inserts).toEqual([
+      { memberId: 11, name: "架空 社員", category: "non_employee", effectiveOn: "2026-11-02", note: "ig-onoff から移行（アルバイト週1日）" },
+    ]);
+    const text = renderReport({ sourceCounts: { Member: 3 }, plan: p, mode: "test", grantBackoffice: false, sourceTimeZone: "UTC" });
+    expect(text).toContain("架空 社員 → 社員以外（2026-11-02 から）");
+    expect(text).toContain("記録者 職制 担当1");
+  });
+});
+

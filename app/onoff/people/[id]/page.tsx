@@ -1,6 +1,7 @@
 /**
  * 社員 1 人（hr_people）。持っているアカウント（その場で編集）・貸与物（返却された）・アカウントの追加・変更履歴・削除済み。
  * 入社・退職の手続き（案件）は一覧だけ出す（画面は「入社・退職者」）。在籍中なら「退職の手続きを始める」（/onoff/cases/new?kind=LEAVE&person=<id>）。
+ * 職制ハブのメンバーにひも付いていれば、その人の雇用区分（社員 / 社員以外）を出して記録・取り消しできる（管理 → メンバーと同じ EmploymentEditor）。
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,6 +12,10 @@ import { ACCOUNT_STATUS, attrSummary, attrsOf, serviceFields } from "@/lib/onoff
 import { assetLabel, isHeldStatus } from "@/lib/onoff/assets";
 import { caseBaseLabel, fmtDate } from "@/lib/onoff/dates";
 import { loadAuditLogs } from "@/lib/onoff/queries";
+import { todayIso } from "@/lib/dates";
+import { loadEmploymentRows } from "@/lib/members/employment";
+import { employmentOn } from "@/lib/pl/wage";
+import { EmploymentEditor } from "../../../admin/tabs/EmploymentEditor";
 import { AccountFields } from "../../_components/AccountFields";
 import { PersonFields } from "../../_components/PersonFields";
 import { BackLink, Fold, History, SectionTitle, STACK_FORM } from "../../_components/ui";
@@ -38,6 +43,8 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
     loadAuditLogs({ personId: id }),
   ]);
   const hubMembers = await loadLinkableMembers(db, p.memberId);
+  const employmentRows = p.memberId !== null ? ((await loadEmploymentRows([p.memberId])).get(p.memberId) ?? []) : null;
+  const today = todayIso();
   const live = accounts.filter((r) => r.a.status !== "DELETED");
   const gone = accounts.filter((r) => r.a.status === "DELETED");
   const held = new Set(live.map((r) => r.a.serviceId));
@@ -186,6 +193,11 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
                   </li>
                 ))}
               </ul>
+            </Card>
+          ) : null}
+          {p.memberId !== null && employmentRows !== null ? (
+            <Card title="職制ハブの雇用区分">
+              <EmploymentEditor memberId={p.memberId} rows={employmentRows} current={employmentOn(employmentRows, today)} today={today} />
             </Card>
           ) : null}
           <Fold title="社員情報を編集">

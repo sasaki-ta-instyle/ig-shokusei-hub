@@ -5,7 +5,7 @@
  * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
  * 人件費・社員以外の人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は cost.viewTotal（admin・自職制の chief/lead）だけ。
  * ほかの人には収入側の円（予算・社内売上）と時間を出す。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す
- * （社外支出の明細のうち、社員以外の人件費に入る種類「派遣・業務委託・社長」の行は cost.viewTotal がある人だけ）。
+ * （社外支出の明細のうち、社員以外の人件費に入る種類「派遣・業務委託・アルバイト・社長」の行は cost.viewTotal がある人だけ）。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
 import { showGeneralRatio } from "@/lib/general-ratio";
@@ -124,7 +124,7 @@ export default async function PlPage({
     ] as const
   ).filter(([key]) => plKeyVisible(key, showLabor));
   const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, planPl(c.lines)]));
-  // 社外支出の明細：社員以外の人件費に入る行（派遣・業務委託・社長）は cost.viewTotal がある人だけ
+  // 社外支出の明細：社員以外の人件費に入る行（派遣・業務委託・アルバイト・社長）は cost.viewTotal がある人だけ
   const shownExpenses = expenseRows.filter((e) => expenseDetailVisible(e.kind, showLabor));
   const hiddenExpenseCount = expenseRows.length - shownExpenses.length;
 
@@ -220,7 +220,7 @@ export default async function PlPage({
         ) : null}
         {result.expensedHours > 0 ? (
           <p className="mt-3 text-xs text-muted">
-            使った時間のうち {formatHours(result.expensedHours)} は社長（グレード I）の時間です。人件費ではなく社員以外の人件費（社外支出の種類「派遣・業務委託・社長」）で持つので、人件費の円には入りません。
+            使った時間のうち {formatHours(result.expensedHours)} は社長・社員以外（アルバイト・派遣・業務委託）の時間です。社員以外の人件費（社外支出の種類「派遣・業務委託・アルバイト・社長」）で持つので、人件費の円には入りません。
           </p>
         ) : null}
         {result.missingWage || result.unapproved.missingWage ? (
@@ -550,7 +550,7 @@ export default async function PlPage({
       <section>
         <div className="mb-4 flex items-baseline gap-3">
           <h3>社外支出</h3>
-          <span className="text-sm text-muted">支払済み = 使った、予定・発注済み = 約束済み。媒体費は別枠、派遣・業務委託・社長は PL の「社員以外の人件費」に入る</span>
+          <span className="text-sm text-muted">支払済み = 使った、予定・発注済み = 約束済み。媒体費は別枠、派遣・業務委託・アルバイト・社長は PL の「社員以外の人件費」に入る</span>
         </div>
         {shownExpenses.length === 0 ? (
           hiddenExpenseCount > 0 ? null : <EmptyState title="この期の社外支出はまだありません" />
@@ -584,7 +584,7 @@ export default async function PlPage({
           </Table>
         )}
         {hiddenExpenseCount > 0 ? (
-          <p className="mt-3 text-xs text-muted">派遣・業務委託・社長の行は人の報酬なので、職制長・上長が見られます。</p>
+          <p className="mt-3 text-xs text-muted">派遣・業務委託・アルバイト・社長の行は人の報酬なので、職制長・上長が見られます。</p>
         ) : null}
         {canAddExpense ? (
           <Card title="社外支出を登録" className="mt-4">

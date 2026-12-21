@@ -1,5 +1,5 @@
 /** マスタの表示名（業態・役割）。値の漏れは Record<…> の型で分かる。クライアントからも読める。 */
-import type { BusinessType, MemberRole } from "@/db/schema";
+import type { BusinessType, EmploymentCategory, MemberRole } from "@/db/schema";
 
 /** 業態の並び（選択肢・比率の表の列・並べ替えの順）。other は区分が決まっていない会社。 */
 export const BUSINESS_TYPES = [
@@ -43,3 +43,10 @@ export const OWNER_LABEL = "オーナー";
 export function memberRoleLabel(role: MemberRole, isAdmin: boolean): string {
   return isAdmin ? `${ROLE_LABEL[role]}・${ADMIN_LABEL}` : ROLE_LABEL[role];
 }
+
+/** 雇用区分（employment_changes.category）。社員以外＝アルバイト・派遣・業務委託。 */
+export const EMPLOYMENT_CATEGORIES = ["employee", "non_employee"] as const satisfies readonly EmploymentCategory[];
+export const EMPLOYMENT_CATEGORY_LABEL: Record<EmploymentCategory, string> = {
+  employee: "社員",
+  non_employee: "社員以外",
+};

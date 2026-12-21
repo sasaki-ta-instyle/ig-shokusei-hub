@@ -12,7 +12,16 @@ import { db, schema } from "@/db/client";
 import { mondayOf, todayIso } from "@/lib/dates";
 import { buildLedger, sameKindComparison, type Ledger, type LedgerTaskIn } from "./ledger";
 import { laborCost, logHours } from "./labor";
-import { makeWageLookup, type Allowance, type GradeChangeIn, type MemberTool, type PerHeadCost, type WageLookup, type WorkRule } from "./wage";
+import {
+  makeWageLookup,
+  type Allowance,
+  type EmploymentChangeIn,
+  type GradeChangeIn,
+  type MemberTool,
+  type PerHeadCost,
+  type WageLookup,
+  type WorkRule,
+} from "./wage";
 import { PERIOD_MONTHS } from "./budget";
 import { monthlyActual, sumPl, sumPlanPl } from "./monthly";
 import { halfOf, periodMonths, shiftMonth } from "./months";
@@ -87,6 +96,14 @@ async function loadGradesByMember(): Promise<Map<number, GradeChangeIn[]>> {
   return groupByMember(rows);
 }
 
+/** 全メンバーの雇用区分の履歴（メンバー id → 行）。社員以外の人を経費で持つ判定に使う。 */
+async function loadEmploymentByMember(): Promise<Map<number, EmploymentChangeIn[]>> {
+  const rows = await db
+    .select({ memberId: schema.employmentChanges.memberId, effectiveOn: schema.employmentChanges.effectiveOn, category: schema.employmentChanges.category })
+    .from(schema.employmentChanges);
+  return groupByMember(rows);
+}
+
 /** 全メンバーの手当の履歴（メンバー id → 行）。 */
 async function loadAllowancesByMember(): Promise<Map<number, Allowance[]>> {
   const rows = await db
@@ -136,12 +153,12 @@ export async function loadPerHeadCosts(): Promise<PerHeadCost[]> {
 }
 
 /**
- * 時給の引き方（メンバー × ログの週の月曜）。勤務ルール・全メンバーの報酬・手当・人ごとのツール・グレード・1 人あたりの費用・期（法定福利費率）から作る。
- * 報酬が無い人・期に入らない週・勤務ルールの無い日は null（コストに入れず「時給なし」）。その週にグレード I の人は経費で持つ人（EXPENSED）。
+ * 時給の引き方（メンバー × ログの週の月曜）。勤務ルール・全メンバーの報酬・手当・人ごとのツール・グレード・雇用区分・1 人あたりの費用・期（法定福利費率）から作る。
+ * 報酬が無い人・期に入らない週・勤務ルールの無い日は null（コストに入れず「時給なし」）。その週にグレード I か社員以外の人は経費で持つ人（EXPENSED）。
  * 人件費を数える所（PL・台帳・ホーム・プロジェクト）はすべてこれを使う。
  */
 export async function loadWageLookup(): Promise<WageLookup> {
-  const [rules, comps, periods, grades, allowances, perHead, tools] = await Promise.all([
+  const [rules, comps, periods, grades, employment, allowances, perHead, tools] = await Promise.all([
     loadWorkRules(),
     db
       .select({
@@ -152,6 +169,7 @@ export async function loadWageLookup(): Promise<WageLookup> {
       .from(schema.compensationRecords),
     db.select({ startDate: schema.periods.startDate, endDate: schema.periods.endDate, welfarePct: schema.periods.welfarePct }).from(schema.periods),
     loadGradesByMember(),
+    loadEmploymentByMember(),
     loadAllowancesByMember(),
     loadPerHeadCosts(),
     loadToolsByMember(),
@@ -166,6 +184,7 @@ export async function loadWageLookup(): Promise<WageLookup> {
     rules,
     compensation,
     grades,
+    employment,
     allowances,
     perHead,
     tools,
@@ -178,7 +197,7 @@ export async function loadWageLookup(): Promise<WageLookup> {
 
 /**
  * 期の 6 か月それぞれの職制の人件費の素（主な職制がこの職制のメンバーの月収・手当と 1 人あたりの費用。lib/pl/payroll.ts）。
- * 法定福利費は含めない。報酬の付いた人がいなければ null。アーカイブした人もアーカイブした月までは数える。月末にグレード I の人は数えない。
+ * 法定福利費は含めない。報酬の付いた人がいなければ null。アーカイブした人もアーカイブした月までは数える。月末にグレード I か社員以外の人は数えない。
  */
 export async function loadPayrollByMonth(shokuseiId: number, period: { startDate: string; endDate: string }): Promise<PayrollMonth[] | null> {
   const members = await db
@@ -207,8 +226,9 @@ export async function loadPayrollByMonth(shokuseiId: number, period: { startDate
         lte(schema.compensationRecords.effectiveOn, period.endDate),
       ),
     );
-  const [grades, allowances, perHead, tools] = await Promise.all([
+  const [grades, employment, allowances, perHead, tools] = await Promise.all([
     loadGradesByMember(),
+    loadEmploymentByMember(),
     loadAllowancesByMember(),
     loadPerHeadCosts(),
     loadToolsByMember(),
@@ -226,6 +246,7 @@ export async function loadPayrollByMonth(shokuseiId: number, period: { startDate
       allowances: allowances.get(m.id) ?? [],
       tools: tools.get(m.id) ?? [],
       grades: grades.get(m.id) ?? [],
+      employment: employment.get(m.id) ?? [],
     })),
   });
 }

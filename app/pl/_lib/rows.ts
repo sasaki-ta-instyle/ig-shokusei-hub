@@ -72,7 +72,7 @@ export function plRows(
   const legacyPlan = plan !== null && plan.staffLaborCost === null;
   const laborNote = [
     `承認済みのログ ${labor.hours} を、書いた人の給与から出した時給（残業は割増）と、個人インフラ（手当・ツール）を時間あたりにした額で数える（法定福利費は給与・家賃補助・交通費に掛ける）`,
-    labor.expensedHours ? `うち ${labor.expensedHours} は社長（グレード I）の時間で、社員以外の人件費で持つので 0 円` : null,
+    labor.expensedHours ? `うち ${labor.expensedHours} は社長・社員以外（アルバイト・派遣・業務委託）の時間で、社員以外の人件費で持つので 0 円` : null,
     unapproved ? `未承認 ${unapproved.hours}${unapproved.cost ? `・${unapproved.cost}` : ""} は入っていない` : null,
     labor.missingWage ? "時給なしの人のログは円に入っていない" : null,
     labor.show ? null : "円は職制長・上長が見られます",
@@ -92,7 +92,7 @@ export function plRows(
       "staffLaborCost",
       "社員以外の人件費",
       [
-        "派遣・業務委託・社長（支払済み）。社外支出の種類「派遣・業務委託・社長」で入れる",
+        "派遣・業務委託・アルバイト・社長（支払済み）。社外支出の種類「派遣・業務委託・アルバイト・社長」で入れる",
         legacyPlan ? "目標は分ける前に確定したため無い" : null,
         labor.show ? null : "円は職制長・上長が見られます",
       ]
@@ -108,7 +108,7 @@ export function plRows(
       "社外支出",
       [
         `グループ外の外注・ツール・機材（支払済み）${recurringToolPaid && labor.show ? `。うち職制インフラ（毎月）${recurringToolPaid}` : ""}`,
-        legacyPlan ? "目標は派遣・業務委託・社長を含む（分ける前に確定）ため、差は出さない" : null,
+        legacyPlan ? "目標は派遣・業務委託・アルバイト・社長を含む（分ける前に確定）ため、差は出さない" : null,
       ]
         .filter((x) => x !== null)
         .join("。"),

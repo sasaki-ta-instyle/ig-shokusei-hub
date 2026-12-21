@@ -8,12 +8,22 @@
  *   - allowance：手当のうち家賃補助 ＋ 交通費（法定福利費を掛ける分）
  *   - unwelfared：手当のうち確定拠出 ＋ 1 人あたりの費用の合計 ＋ その人のツールの合計（法定福利費を掛けない分）
  * - 入社日が月末より後の月、アーカイブした日より後の月は数えない
- * - 月末時点でグレード I（月収を明かさない社長）の人は数えない（手当・1 人あたりの費用・人ごとのツールも）。人件費ではなく社員以外の人件費（社外支出の種類「派遣・業務委託・社長」）で持つ
+ * - 月末時点でグレード I（月収を明かさない社長）か雇用区分が社員以外（アルバイト・派遣・業務委託）の人は数えない（手当・1 人あたりの費用・人ごとのツールも）。
+ *   人件費ではなく社員以外の人件費（社外支出の種類「派遣・業務委託・アルバイト・社長」）で持つ
  * - 報酬が未登録の人は月収 0 として数え、手当・1 人あたりの費用・人ごとのツールは足す
  * - 「報酬の付いた人が 1 人もいない」（未登録）の判定は月収だけで行う
  */
 import { monthEnd, monthStart } from "./months";
-import { allowanceOn, isExpensedOn, perHeadTotalOn, type Allowance, type GradeChangeIn, type MemberTool, type PerHeadCost } from "./wage";
+import {
+  allowanceOn,
+  isExpensedOn,
+  perHeadTotalOn,
+  type Allowance,
+  type EmploymentChangeIn,
+  type GradeChangeIn,
+  type MemberTool,
+  type PerHeadCost,
+} from "./wage";
 
 export type PayrollMemberIn = {
   id: number;
@@ -26,6 +36,8 @@ export type PayrollMemberIn = {
   allowances?: readonly Allowance[];
   /** グレードの履歴（月末にグレード I の人は数えない）。省略はグレード未登録。 */
   grades?: readonly GradeChangeIn[];
+  /** 雇用区分の履歴（月末に社員以外の人は数えない）。省略・行なしは社員。 */
+  employment?: readonly EmploymentChangeIn[];
   /** 人ごとのツールの履歴。省略はなし。 */
   tools?: readonly MemberTool[];
 };
@@ -63,7 +75,7 @@ export function monthlyPayroll(input: {
       if (m.primaryShokuseiId !== input.shokuseiId) continue;
       if (m.hireDate !== null && m.hireDate > end) continue;
       if (m.archivedOn !== null && m.archivedOn < start) continue;
-      if (isExpensedOn(m.grades ?? [], end)) continue;
+      if (isExpensedOn({ grades: m.grades ?? [], employment: m.employment ?? [] }, end)) continue;
       const a = allowanceOn(m.allowances ?? [], end);
       if (a !== null) {
         allowance += a.housingMonthly + a.commuteMonthly;

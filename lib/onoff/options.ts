@@ -2,6 +2,9 @@
  * 入退社の選択肢の正本（ig-onoff から移したもの）。
  * 元スプレッドシート「Jinjer入社時登録確認」の引用リスト・「制作物 チェックシート」の代表番号から移したもの。
  */
+import type { EmploymentCategory } from "@/db/schema";
+import { ValidationError } from "@/lib/validate";
+import { isoDate } from "./dates";
 
 export const TEAM_KEYS = ["hr", "labor", "ga", "it", "creative"] as const;
 
@@ -56,6 +59,44 @@ export const EMPLOYMENTS = [
   "派遣",
   "業務委託",
 ] as const;
+export type Employment = (typeof EMPLOYMENTS)[number];
+
+/**
+ * 入退社の雇用区分 → 職制ハブの雇用区分（employment_changes.category）。
+ * アルバイト・派遣・業務委託は社員以外（職制 PL で人件費に入れず、社員以外の人件費で持つ）。それ以外は社員。
+ * ig-onoff の取り込み（scripts/import-onoff-lib.mjs の EMPLOYMENT_CATEGORY）に同じ表の写しがある（テストで一致を確かめる）。
+ */
+export const EMPLOYMENT_CATEGORY: Readonly<Record<Employment, EmploymentCategory>> = {
+  正社員: "employee",
+  契約社員: "employee",
+  管理監督者: "employee",
+  アルバイト週5日: "non_employee",
+  アルバイト週4日: "non_employee",
+  アルバイト週3日: "non_employee",
+  アルバイト週2日: "non_employee",
+  アルバイト週1日: "non_employee",
+  派遣: "non_employee",
+  業務委託: "non_employee",
+};
+
+/** 案件の雇用区分から職制ハブの雇用区分を決める。選択肢に無い値（古い値など）は決めずに止める。 */
+export function employmentCategoryOf(employment: string): EmploymentCategory {
+  if (!Object.hasOwn(EMPLOYMENT_CATEGORY, employment)) {
+    throw new ValidationError(`雇用区分「${employment}」は社員か社員以外かを決められません。案件の雇用区分を選び直してください`);
+  }
+  return EMPLOYMENT_CATEGORY[employment as Employment];
+}
+
+/**
+ * 「職制ハブに登録する」で入れる雇用区分の行。適用日＝案件の入社日（無ければ today）、区分は employmentCategoryOf。
+ * today は日本時間の 'YYYY-MM-DD'。
+ */
+export function hubEmploymentRow(
+  c: { employment: string; joinDate: Date | null },
+  today: string,
+): { effectiveOn: string; category: EmploymentCategory; note: string } {
+  return { effectiveOn: c.joinDate ? isoDate(c.joinDate) : today, category: employmentCategoryOf(c.employment), note: `入社の手続き（${c.employment}）` };
+}
 
 /**
  * 社員一覧の初期の並び（会社ごと → 雇用区分の順）。

@@ -172,8 +172,68 @@ export const HUB_TEMPLATES = [
   },
 ];
 
-/** PIN・パスワードらしい文字（中身は出さず、件数と id だけ報告する） */
-export const PIN_LIKE = /pin|パスワード|password|pw|暗証/i;
+/**
+ * 入退社の雇用区分 → 職制ハブの雇用区分（employment_changes.category）。lib/onoff/options.ts の EMPLOYMENT_CATEGORY の写し
+ * （.mjs から TS を読めないため。テストで一致を確かめる）。
+ */
+export const EMPLOYMENT_CATEGORY = {
+  正社員: "employee",
+  契約社員: "employee",
+  管理監督者: "employee",
+  アルバイト週5日: "non_employee",
+  アルバイト週4日: "non_employee",
+  アルバイト週3日: "non_employee",
+  アルバイト週2日: "non_employee",
+  アルバイト週1日: "non_employee",
+  派遣: "non_employee",
+  業務委託: "non_employee",
+};
+
+/** 雇用区分を決める。表に無い値（古い値・空）は null（取り込みは止めず、報告に出す）。 */
+export function employmentCategoryOf(employment) {
+  return typeof employment === "string" && Object.hasOwn(EMPLOYMENT_CATEGORY, employment) ? EMPLOYMENT_CATEGORY[employment] : null;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * ひも付く社員（member_id あり）の雇用区分の行。社員以外だけ入れる（社員は行なしが既定）。
+ * - 適用日 = Person.joinDate、無ければ today（日本時間の取り込み日）
+ * - そのメンバーに雇用区分の行がもう 1 つでもあれば入れない（skippedExisting）
+ * - 決められない値は入れない（undecidable。名前だけ）
+ * - 記録者（created_by）は、アーカイブしていない管理者のうち id が一番小さい人
+ */
+export function planEmployment({ people, links, hubMembers, today }) {
+  const hubById = new Map(hubMembers.map((h) => [h.id, h]));
+  const inserts = [];
+  const skippedExisting = [];
+  const undecidable = [];
+  const problems = [];
+  for (const p of people) {
+    const memberId = links.get(p.id);
+    if (memberId === undefined) continue;
+    const category = employmentCategoryOf(p.employment);
+    if (category === null) {
+      undecidable.push(p.name);
+      continue;
+    }
+    if (category === "employee") continue;
+    const hub = hubById.get(memberId);
+    if (hub?.has_employment) {
+      skippedExisting.push(p.name);
+      continue;
+    }
+    const effectiveOn = p.joinDate ?? today;
+    if (typeof effectiveOn !== "string" || !ISO_DATE.test(effectiveOn)) {
+      problems.push(`雇用区分の適用日が決められません（社員 #${p.id}）`);
+      continue;
+    }
+    inserts.push({ memberId, name: p.name, category, effectiveOn, note: `ig-onoff から移行（${p.employment}）` });
+  }
+  const recorder = hubMembers.filter((h) => h.is_admin && !h.archived).sort((a, b) => a.id - b.id)[0] ?? null;
+  if (inserts.length && !recorder) problems.push("雇用区分を記録する管理者（アーカイブしていない is_admin）が職制ハブにいません");
+  return { inserts, skippedExisting, undecidable, recorder: recorder ? { id: recorder.id, name: recorder.name } : null, problems };
+}
 
 // ───────── env ファイルと接続文字列 ─────────
 
@@ -384,13 +444,6 @@ export function linkPeople(people, hubMembers) {
   return { links, ambiguous: ambiguous.sort((a, b) => a.personId - b.personId) };
 }
 
-/** note・attrs に PIN・パスワードらしい文字がある行の id（中身は返さない） */
-export function pinLikeIds(rows) {
-  return rows
-    .filter((r) => [r.note ?? "", r.attrs ?? ""].some((v) => PIN_LIKE.test(typeof v === "string" ? v : JSON.stringify(v))))
-    .map((r) => r.id);
-}
-
 /** 1 行を比べるための文字列（移したあとの読み直しと突き合わせる） */
 export function fingerprint(row, columns) {
   return JSON.stringify(columns.map((k) => row[k] ?? null));
@@ -406,7 +459,7 @@ export const targetColumns = (spec) => [...spec.cols.map((x) => x.dst), ...(spec
  *  enumValues: { [hr の enum 型]: 値の配列 }
  * 返り値の problems が 1 つでもあれば移さない。
  */
-export function planImport({ source, hubMembers, enumValues, grantBackoffice = false }) {
+export function planImport({ source, hubMembers, enumValues, grantBackoffice = false, today = /** @type {string | null} */ (null) }) {
   const problems = [];
   const warnings = [];
   /** @type {Record<string, Record<string, unknown>[]>} */
@@ -525,10 +578,9 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
     });
   });
 
-  const pin = {
-    hr_assets: pinLikeIds(source.Asset ?? []),
-    hr_accounts: pinLikeIds(source.Account ?? []),
-  };
+  // 職制ハブの雇用区分（ひも付く社員のうち社員以外）
+  const employment = planEmployment({ people: source.Person ?? [], links, hubMembers, today });
+  problems.push(...employment.problems);
 
   // 日時のずれの目安：作成が更新より 1 分以上あと（Prisma は UTC で入れるので、DB の既定 now() が混ざると起きる）
   const tsSkew = {};
@@ -553,7 +605,7 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
     backofficeSkipped,
     hubTemplates,
     hubTemplateNotes,
-    pin,
+    employment: { inserts: employment.inserts, skippedExisting: employment.skippedExisting, undecidable: employment.undecidable, recorder: employment.recorder },
   };
 }
 
@@ -601,8 +653,12 @@ export function renderReport({ sourceCounts, plan, mode, grantBackoffice, source
   L.push("", "-- 職制ハブの手順（hubMember / hubArchive） --");
   if (plan.hubTemplates.length) L.push(`  足す: ${plan.hubTemplates.map((t) => t.input_key).join("・")}`);
   for (const n of plan.hubTemplateNotes) L.push(`  ${n}`);
-  L.push("", "-- PIN・パスワードらしい文字（note・attrs。中身は出さない。移したあと消すか検討） --");
-  for (const [t, list] of Object.entries(plan.pin)) L.push(`  ${t}: ${list.length} 行${list.length ? `（id ${list.join(", ")}）` : ""}`);
+  const emp = plan.employment;
+  L.push("", "-- 職制ハブの雇用区分（ひも付く社員のうち社員以外。社員は行を入れない） --");
+  L.push(`  入れる: ${emp.inserts.length} 人${emp.recorder && emp.inserts.length ? `（記録者 ${emp.recorder.name}）` : ""}`);
+  for (const e of emp.inserts) L.push(`    ${e.name} → ${e.category === "non_employee" ? "社員以外" : "社員"}（${e.effectiveOn} から）`);
+  if (emp.skippedExisting.length) L.push(`  入れない（雇用区分の行がもうある）: ${emp.skippedExisting.join("・")}`);
+  if (emp.undecidable.length) L.push(`  雇用区分を決められない（入れない。移したあと社員のページで記録）: ${emp.undecidable.join("・")}`);
   if (plan.warnings.length) {
     L.push("", "-- 注意 --");
     for (const w of plan.warnings) L.push(`  ${w}`);

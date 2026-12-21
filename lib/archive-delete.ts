@@ -8,7 +8,7 @@
  *   ログ・社外支出・プロジェクトなど、ほかの記録から使われているものは消さずに「何で使われているか」を返す
  *
  * 使われているかの判定は DB の外部キーに任せる（新しい表が増えても漏れない）。
- * 外部キーが cascade の表（メンバーの報酬・グレード・指標の値、プロジェクトのタスク・議事録など）は、持ち主と一緒に消える。
+ * 外部キーが cascade の表（メンバーの報酬・グレード・雇用区分・指標の値、プロジェクトのタスク・議事録など）は、持ち主と一緒に消える。
  */
 import "server-only";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -89,7 +89,7 @@ async function deleteRow(tx: Tx, kind: ArchivedKind, id: number): Promise<void> 
       await tx.delete(schema.brands).where(eq(schema.brands.id, id));
       return;
     case "member":
-      // 報酬・グレード・手当・個人のツール・指標の値・上長メモ・兼務・セッションは cascade で一緒に消える
+      // 報酬・グレード・雇用区分・手当・個人のツール・指標の値・上長メモ・兼務・セッションは cascade で一緒に消える
       await tx.delete(schema.members).where(eq(schema.members.id, id));
       return;
     case "talentMetric":

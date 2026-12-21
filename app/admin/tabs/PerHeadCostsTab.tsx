@@ -68,7 +68,7 @@ export async function PerHeadCostsTab({ readOnly }: { readOnly: boolean }) {
       <ul className="flex flex-col gap-1 text-xs text-muted">
         <li>今日効いている合計：1 人あたり月 {formatYen(total)}</li>
         <li>名前ごとに、適用開始日から次の行の前日まで効きます。額を変えるときは新しい適用開始日の行を足し、やめるときは 0 円の行を足します。</li>
-        <li>ログ 1 時間あたり 月額 ÷（月の所定時間 ＋ 固定残業）を人件費に足します（割増・法定福利費は掛けません）。社長（グレード I）の人には足しません。</li>
+        <li>ログ 1 時間あたり 月額 ÷（月の所定時間 ＋ 固定残業）を人件費に足します（割増・法定福利費は掛けません）。社長（グレード I）と社員以外（アルバイト・派遣・業務委託）の人には足しません。</li>
       </ul>
 
       {readOnly ? null : (
