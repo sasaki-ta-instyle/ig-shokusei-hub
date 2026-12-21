@@ -309,6 +309,12 @@ export const members = pgTable(
    * 作れるのは在籍する職制のプロジェクトだけで、見える範囲はメンバーのまま（lib/authz の project.create）。
    */
   canCreateProject: boolean("can_create_project").notNull().default(false),
+  /**
+   * 入退社（/onoff）を扱えるメンバー。管理者（管理者として見ているとき）はもともと扱える。オーナーの見え方では効かない（lib/authz の onoff.use）。
+   */
+  canManageOnoff: boolean("can_manage_onoff").notNull().default(false),
+  /** Slack のユーザー ID（入退社の週次 DM の送り先）。null = 送らない。 */
+  slackUserId: text("slack_user_id"),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
   /** 上長（ログの承認・台帳とタレントを見る上長ライン）。三人組（360度評価の組）とは別。 */
   leadMemberId: integer("lead_member_id").references((): AnyPgColumn => members.id),
@@ -925,3 +931,398 @@ export const goalPeriodClosures = pgTable("goal_period_closures", {
     .references(() => members.id),
   closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ─── 入退社（/onoff。docs/onoff.md） ──────────────────────────────────
+// 元は別アプリ ig-onoff の Prisma モデル。列・既定値・索引・一意・外部キーの消し方を 1 対 1 で移している。
+// ig-onoff の Member は職制ハブの members を使う（担当者・完了した人・履歴の操作者など）。
+// 社員台帳（hr_people）は members とは別の台帳（アルバイト・業務委託・退職者も入る）。member_id で任意にひも付く。
+
+export const hrPersonStatusEnum = pgEnum("hr_person_status", ["ACTIVE", "LEFT"]);
+export const hrAccountStatusEnum = pgEnum("hr_account_status", ["ACTIVE", "STOPPED", "DELETED"]);
+export const hrServiceActionEnum = pgEnum("hr_service_action", ["CREATE", "DELETE"]);
+export const hrCaseKindEnum = pgEnum("hr_case_kind", ["JOIN", "LEAVE"]);
+export const hrCaseStatusEnum = pgEnum("hr_case_status", ["ACTIVE", "DONE", "CANCELED"]);
+/** 期日の起点。NONE = 期日なし、JOIN_DATE = 入社日、LAST_DAY = 最終出勤日、LEAVE_DATE = 退職日。 */
+export const hrAnchorEnum = pgEnum("hr_anchor", ["NONE", "JOIN_DATE", "LAST_DAY", "LEAVE_DATE"]);
+/** 手順の状態。NA = 対象外。 */
+export const hrTaskStatusEnum = pgEnum("hr_task_status", ["TODO", "DONE", "NA"]);
+/** 現場フォームの受付。REQUESTED = 依頼済み・入力待ち、NEW = 未処理、IMPORTED = 取り込み済み、DISMISSED = 取り込まない。 */
+export const hrIntakeStatusEnum = pgEnum("hr_intake_status", ["REQUESTED", "NEW", "IMPORTED", "DISMISSED"]);
+
+export type HrPersonStatus = (typeof hrPersonStatusEnum.enumValues)[number];
+export type HrAccountStatus = (typeof hrAccountStatusEnum.enumValues)[number];
+export type HrServiceAction = (typeof hrServiceActionEnum.enumValues)[number];
+export type HrCaseKind = (typeof hrCaseKindEnum.enumValues)[number];
+export type HrCaseStatus = (typeof hrCaseStatusEnum.enumValues)[number];
+export type HrAnchor = (typeof hrAnchorEnum.enumValues)[number];
+export type HrTaskStatus = (typeof hrTaskStatusEnum.enumValues)[number];
+export type HrIntakeStatus = (typeof hrIntakeStatusEnum.enumValues)[number];
+
+/** 入退社の表の日付（Prisma の @db.Date と同じく、UTC 0 時の Date で読み書きする）。 */
+const hrDate = (name: string) => date(name, { mode: "date" });
+const hrCreatedAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+/** Prisma の @updatedAt。更新のたびに今の時刻を入れる。 */
+const hrUpdatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/** 担当区分（人事 / 労務 / 総務 / 情シス / 制作）。 */
+export const hrTeams = pgTable("hr_teams", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  /** 担当者未定のタスクを作るときの既定担当者。 */
+  defaultAssigneeId: integer("default_assignee_id").references(() => members.id, { onDelete: "set null" }),
+});
+
+/** 担当区分に入っているメンバー。 */
+export const hrTeamMembers = pgTable(
+  "hr_team_members",
+  {
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    teamId: integer("team_id")
+      .notNull()
+      .references(() => hrTeams.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.teamId] })],
+);
+
+/** 社員（アルバイト・派遣・業務委託・退職者も含む）。入社の案件で自動で増え、画面から手で足すこともできる。 */
+export const hrPeople = pgTable(
+  "hr_people",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    nameKana: text("name_kana"),
+    /** 主なアドレス。 */
+    email: text("email"),
+    /** 照合用のアドレス（主なアドレス以外も。小文字）。 */
+    emails: text("emails").array().notNull().default(sql`'{}'::text[]`),
+    company: text("company"),
+    department: text("department"),
+    employment: text("employment"),
+    /** SmartHR の社員番号など。 */
+    employeeNo: text("employee_no"),
+    status: hrPersonStatusEnum("status").notNull().default("ACTIVE"),
+    joinDate: hrDate("join_date"),
+    leaveDate: hrDate("leave_date"),
+    note: text("note"),
+    /** 職制ハブのメンバー（任意・1 人に 1 つ）。 */
+    memberId: integer("member_id")
+      .unique()
+      .references(() => members.id, { onDelete: "set null" }),
+    createdAt: hrCreatedAt(),
+    updatedAt: hrUpdatedAt(),
+  },
+  (t) => [index("hr_people_status_idx").on(t.status)],
+);
+
+/** 契約しているサービス（Google Workspace・Notion・1Password など）。 */
+export const hrServices = pgTable("hr_services", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  teamId: integer("team_id")
+    .notNull()
+    .references(() => hrTeams.id, { onDelete: "restrict" }),
+  adminUrl: text("admin_url"),
+  /** 契約数（分かれば）。 */
+  seatLimit: integer("seat_limit"),
+  /** サービス固有の項目。[{ key, label, type: "text" | "select" | "multi", options? }]（lib/onoff/accounts.ts の FieldDef）。 */
+  fields: jsonb("fields").notNull().default(sql`'[]'::jsonb`),
+  /** 入社時に作るかの条件。空 = すべて。 */
+  employments: text("employments").array().notNull().default(sql`'{}'::text[]`),
+  companies: text("companies").array().notNull().default(sql`'{}'::text[]`),
+  /** 入社・退職の手順を自動で作るか。 */
+  autoTasks: boolean("auto_tasks").notNull().default(true),
+  renewalDate: hrDate("renewal_date"),
+  /** 月払い / 年払い。 */
+  billing: text("billing"),
+  /** 1 アカウントあたりの月額（円）。 */
+  unitPrice: integer("unit_price"),
+  /** 人数によらない月額（円）。 */
+  fixedPrice: integer("fixed_price"),
+  /** 棚卸し（管理画面の利用者一覧と台帳を突き合わせた日）。 */
+  checkedAt: hrDate("checked_at"),
+  checkedBy: text("checked_by"),
+  note: text("note"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: hrCreatedAt(),
+  updatedAt: hrUpdatedAt(),
+});
+
+/** アカウント（社員に紐づかない共有アカウントもあるので表示名を持つ）。 */
+export const hrAccounts = pgTable(
+  "hr_accounts",
+  {
+    id: serial("id").primaryKey(),
+    serviceId: integer("service_id")
+      .notNull()
+      .references(() => hrServices.id, { onDelete: "cascade" }),
+    personId: integer("person_id").references(() => hrPeople.id, { onDelete: "set null" }),
+    displayName: text("display_name").notNull(),
+    /** メールアドレスやユーザー ID。 */
+    loginId: text("login_id"),
+    status: hrAccountStatusEnum("status").notNull().default("ACTIVE"),
+    startedAt: hrDate("started_at"),
+    endedAt: hrDate("ended_at"),
+    attrs: jsonb("attrs").notNull().default(sql`'{}'::jsonb`),
+    note: text("note"),
+    /** 入社手順の完了で作られた場合（hr_case_tasks.id。外部キーは持たない）。 */
+    createdByTaskId: integer("created_by_task_id"),
+    /** 退職手順の完了で削除済みにした場合。 */
+    deletedByTaskId: integer("deleted_by_task_id"),
+    createdAt: hrCreatedAt(),
+    updatedAt: hrUpdatedAt(),
+  },
+  (t) => [
+    index("hr_accounts_service_status_idx").on(t.serviceId, t.status),
+    index("hr_accounts_person_idx").on(t.personId),
+  ],
+);
+
+/** 入社 / 退職 1 件。作成時にひな形（hr_task_templates）から手順（hr_case_tasks）を縦に展開する。 */
+export const hrCases = pgTable(
+  "hr_cases",
+  {
+    id: serial("id").primaryKey(),
+    kind: hrCaseKindEnum("kind").notNull(),
+    personId: integer("person_id").references(() => hrPeople.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    nameKana: text("name_kana"),
+    nameRoman: text("name_roman"),
+    company: text("company").notNull(),
+    /** 担当・部署（例: CRM）。 */
+    department: text("department"),
+    /** 雇用区分（lib/onoff/options.ts の EMPLOYMENTS）。 */
+    employment: text("employment").notNull(),
+    /** マグネット等のカラー。 */
+    color: text("color"),
+    joinDate: hrDate("join_date"),
+    lastWorkDate: hrDate("last_work_date"),
+    leaveDate: hrDate("leave_date"),
+    status: hrCaseStatusEnum("status").notNull().default("ACTIVE"),
+    note: text("note"),
+    /** 未使用（旧・人ごとのリンク）。 */
+    intakeToken: text("intake_token"),
+    intakeSubmittedAt: timestamp("intake_submitted_at", { withTimezone: true }),
+    /** 入力した人の名前。 */
+    intakeBy: text("intake_by"),
+    /** 現場からの連絡事項。 */
+    intakeNote: text("intake_note"),
+    /** 会社アドレス（名刺に載せるもの。複数なら改行区切り）。 */
+    email: text("email"),
+    /** Dialpad 個人番号。 */
+    dialpad: text("dialpad"),
+    /** PC 管理番号。 */
+    pcAssetNo: text("pc_asset_no"),
+    /** Jinjer 登録項目（入社のみ）。 */
+    jinjer: jsonb("jinjer"),
+    createdById: integer("created_by_id").references(() => members.id, { onDelete: "set null" }),
+    createdAt: hrCreatedAt(),
+    updatedAt: hrUpdatedAt(),
+  },
+  (t) => [
+    index("hr_cases_status_kind_idx").on(t.status, t.kind),
+    index("hr_cases_intake_token_idx").on(t.intakeToken),
+  ],
+);
+
+/** 手順のひな形。 */
+export const hrTaskTemplates = pgTable(
+  "hr_task_templates",
+  {
+    id: serial("id").primaryKey(),
+    kind: hrCaseKindEnum("kind").notNull(),
+    teamId: integer("team_id")
+      .notNull()
+      .references(() => hrTeams.id, { onDelete: "restrict" }),
+    /** 表示用のタイミング（例: 1.5か月前）。並びは offset で決まる。 */
+    timing: text("timing").notNull(),
+    /** 大項目（例: アカウント作成）。 */
+    category: text("category"),
+    title: text("title").notNull(),
+    doneCondition: text("done_condition"),
+    anchor: hrAnchorEnum("anchor").notNull(),
+    offsetDays: integer("offset_days").notNull().default(0),
+    /** true なら土日（と祝日）を除いて数える。 */
+    businessDays: boolean("business_days").notNull().default(false),
+    /** 対象条件。空 = すべて。 */
+    employments: text("employments").array().notNull().default(sql`'{}'::text[]`),
+    companies: text("companies").array().notNull().default(sql`'{}'::text[]`),
+    /** email / dialpad / pcAssetNo — タスク上で案件の値を入力させる。 */
+    inputKey: text("input_key"),
+    /** サービスに紐づく手順（完了するとアカウント台帳が増減する）。 */
+    serviceId: integer("service_id").references(() => hrServices.id, { onDelete: "set null" }),
+    serviceAction: hrServiceActionEnum("service_action"),
+    note: text("note"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    createdAt: hrCreatedAt(),
+    updatedAt: hrUpdatedAt(),
+  },
+  (t) => [index("hr_task_templates_kind_active_idx").on(t.kind, t.active)],
+);
+
+/** 案件ごとの手順。ひな形の内容を作成時点でコピーして持つ（ひな形を直しても進行中の案件は変わらない）。 */
+export const hrCaseTasks = pgTable(
+  "hr_case_tasks",
+  {
+    id: serial("id").primaryKey(),
+    caseId: integer("case_id")
+      .notNull()
+      .references(() => hrCases.id, { onDelete: "cascade" }),
+    templateId: integer("template_id").references(() => hrTaskTemplates.id, { onDelete: "set null" }),
+    teamId: integer("team_id")
+      .notNull()
+      .references(() => hrTeams.id, { onDelete: "restrict" }),
+    timing: text("timing").notNull(),
+    category: text("category"),
+    title: text("title").notNull(),
+    doneCondition: text("done_condition"),
+    anchor: hrAnchorEnum("anchor").notNull(),
+    offsetDays: integer("offset_days").notNull().default(0),
+    businessDays: boolean("business_days").notNull().default(false),
+    inputKey: text("input_key"),
+    serviceId: integer("service_id").references(() => hrServices.id, { onDelete: "set null" }),
+    serviceAction: hrServiceActionEnum("service_action"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    dueDate: hrDate("due_date"),
+    /** 手で期日を変えたら true（基準日を変えても再計算しない）。 */
+    dueOverridden: boolean("due_overridden").notNull().default(false),
+    assigneeId: integer("assignee_id").references(() => members.id, { onDelete: "set null" }),
+    status: hrTaskStatusEnum("status").notNull().default("TODO"),
+    note: text("note"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneById: integer("done_by_id").references(() => members.id, { onDelete: "set null" }),
+    createdAt: hrCreatedAt(),
+    updatedAt: hrUpdatedAt(),
+  },
+  (t) => [
+    index("hr_case_tasks_case_idx").on(t.caseId),
+    index("hr_case_tasks_assignee_status_idx").on(t.assigneeId, t.status),
+    index("hr_case_tasks_team_status_idx").on(t.teamId, t.status),
+    index("hr_case_tasks_status_due_idx").on(t.status, t.dueDate),
+  ],
+);
+
+/** 部署ごとなどの「入社時に作るアカウント」の標準セット。 */
+export const hrAccountSets = pgTable("hr_account_sets", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  serviceIds: integer("service_ids").array().notNull().default(sql`'{}'::integer[]`),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: hrCreatedAt(),
+});
+
+/** 変更履歴（アカウント・サービス・社員・貸与物・手順のチェック・現場フォーム）。操作者が消えても残るよう名前も持つ。 */
+export const hrAuditLogs = pgTable(
+  "hr_audit_logs",
+  {
+    id: serial("id").primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actorId: integer("actor_id").references(() => members.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull(),
+    /** account / service / person / asset / task / case / intake。 */
+    entity: text("entity").notNull(),
+    entityId: integer("entity_id"),
+    /** 社員ページで絞るため。 */
+    personId: integer("person_id"),
+    /** サービスページで絞るため。 */
+    serviceId: integer("service_id"),
+    /** 作成 / 変更 / 削除済みに / 完了 など。 */
+    action: text("action").notNull(),
+    summary: text("summary").notNull(),
+  },
+  (t) => [
+    index("hr_audit_logs_at_idx").on(t.at),
+    index("hr_audit_logs_person_idx").on(t.personId),
+    index("hr_audit_logs_service_idx").on(t.serviceId),
+  ],
+);
+
+/** 現場に配る入社情報フォームのリンク（全員共通・空欄で配る。部署ごとに分けてもよい）。 */
+export const hrIntakeLinks = pgTable("hr_intake_links", {
+  id: serial("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  /** 例: 全社用、メビウス用。 */
+  label: text("label").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: hrCreatedAt(),
+});
+
+/** 現場が送ってきた入社情報（1 送信 = 1 人）。確認して入社の案件に取り込む。 */
+export const hrIntakeSubmissions = pgTable(
+  "hr_intake_submissions",
+  {
+    id: serial("id").primaryKey(),
+    /** 共通リンクから送られたとき。 */
+    linkId: integer("link_id").references(() => hrIntakeLinks.id, { onDelete: "cascade" }),
+    /** 依頼したときの専用リンク。 */
+    requestToken: text("request_token"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    requestedBy: text("requested_by"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    submitterName: text("submitter_name").notNull(),
+    name: text("name").notNull(),
+    joinDate: hrDate("join_date"),
+    /** フォームの内容。 */
+    data: jsonb("data").notNull(),
+    status: hrIntakeStatusEnum("status").notNull().default("NEW"),
+    caseId: integer("case_id").references(() => hrCases.id, { onDelete: "set null" }),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    handledById: integer("handled_by_id").references(() => members.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    index("hr_intake_submissions_status_submitted_idx").on(t.status, t.submittedAt),
+    index("hr_intake_submissions_request_token_idx").on(t.requestToken),
+  ],
+);
+
+/**
+ * 貸与物（PC・携帯・周辺機器・モニター・OA 機器）。種別・状態の選択肢は lib/onoff/assets.ts。
+ * attrs はシートごとの列（F-Secure / IP / 購入日 など）。{ 項目名: 値 }
+ */
+export const hrAssets = pgTable(
+  "hr_assets",
+  {
+    id: serial("id").primaryKey(),
+    category: text("category").notNull(),
+    /** 管理番号（空のものもある）。 */
+    assetNo: text("asset_no"),
+    status: text("status").notNull(),
+    /** デバイス名。 */
+    name: text("name"),
+    /** 容量など。 */
+    spec: text("spec"),
+    personId: integer("person_id").references(() => hrPeople.id, { onDelete: "set null" }),
+    /** 社員以外の利用者（会議室・店舗・税理士用 など）。 */
+    holder: text("holder"),
+    /** 利用部門・設置場所。 */
+    place: text("place"),
+    phone: text("phone"),
+    attrs: jsonb("attrs").notNull().default(sql`'{}'::jsonb`),
+    note: text("note"),
+    createdAt: hrCreatedAt(),
+    updatedAt: hrUpdatedAt(),
+  },
+  (t) => [
+    index("hr_assets_person_idx").on(t.personId),
+    index("hr_assets_category_status_idx").on(t.category, t.status),
+    index("hr_assets_asset_no_idx").on(t.assetNo),
+  ],
+);
+
+export type HrPerson = typeof hrPeople.$inferSelect;
+export type HrService = typeof hrServices.$inferSelect;
+export type HrAccount = typeof hrAccounts.$inferSelect;
+export type HrAsset = typeof hrAssets.$inferSelect;
+export type HrTeam = typeof hrTeams.$inferSelect;
+export type HrAuditLog = typeof hrAuditLogs.$inferSelect;
+export type HrCase = typeof hrCases.$inferSelect;
+export type HrTaskTemplate = typeof hrTaskTemplates.$inferSelect;

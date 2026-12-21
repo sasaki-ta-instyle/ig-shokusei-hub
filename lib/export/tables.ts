@@ -21,9 +21,15 @@ export const EXCLUDED_TABLES: readonly string[] = [
   "r360_answers",
 ];
 
-/** 書き出さない列（表名 → 列名。パスワードのハッシュ・各種トークン）。 */
+/**
+ * 書き出さない列（表名 → 列名。パスワードのハッシュ・各種トークン）。
+ * 入退社の現場フォームのトークンは、知っていればログインなしでフォームを開ける URL の一部なので出さない。
+ */
 export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   members: ["password_hash", "calendar_feed_token", "google_refresh_token"],
+  hr_cases: ["intake_token"],
+  hr_intake_links: ["token"],
+  hr_intake_submissions: ["request_token"],
 };
 
 export type ExportTable = { name: string; columns: string[] };

@@ -22,6 +22,8 @@ export type MemberRow = {
   isAdmin: boolean;
   isOwner: boolean;
   canCreateProject: boolean;
+  canManageOnoff: boolean;
+  slackUserId: string | null;
   primaryShokuseiId: number | null;
   leadMemberId: number | null;
   sortOrder: number;
@@ -80,6 +82,7 @@ export function MembersTab({
                 {m.isAdmin ? <Badge tone="info">{ADMIN_LABEL}</Badge> : null}
                 {m.isOwner ? <Badge tone="info">{OWNER_LABEL}</Badge> : null}
                 {m.role === "member" && m.canCreateProject ? <Badge tone="muted">プロジェクト作成</Badge> : null}
+                {m.canManageOnoff ? <Badge tone="muted">入退社</Badge> : null}
               </span>
             </Td>
             <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
@@ -199,6 +202,20 @@ function MemberForm({
           <span className="block text-xs text-muted">在籍する職制に新規プロジェクトを作れる。作った人はそのプロジェクトにアサインされる。見られる範囲はメンバーのまま。職制長・上長はもともと作れる</span>
         </span>
       </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="canManageOnoff" defaultChecked={member?.canManageOnoff ?? false} className="mt-1" />
+        <span>
+          入退社を扱える
+          <span className="block text-xs text-muted">入退社（社員・アカウント・貸与物）を見て、手順にチェックを入れられる。{ADMIN_LABEL}はもともと扱える</span>
+        </span>
+      </label>
+      <Input
+        label="Slack のユーザー ID（任意）"
+        name="slackUserId"
+        defaultValue={member?.slackUserId ?? ""}
+        placeholder="U0123ABCD"
+        hint="Slack のプロフィールの「メンバー ID をコピー」で出る英数字。入退社の手順の知らせに使う"
+      />
       {member ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="archived" defaultChecked={member.archived} />

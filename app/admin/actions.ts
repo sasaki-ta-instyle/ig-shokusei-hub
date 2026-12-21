@@ -415,6 +415,11 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
     const isAdmin = v.bool(fd, "isAdmin");
     const isOwner = v.bool(fd, "isOwner");
     const canCreateProject = v.bool(fd, "canCreateProject");
+    const canManageOnoff = v.bool(fd, "canManageOnoff");
+    const slackUserId = v.optionalText(fd, "slackUserId", "Slack のユーザー ID", { max: 40 })?.toUpperCase() ?? null;
+    if (slackUserId !== null && !/^[UW][A-Z0-9]{2,39}$/.test(slackUserId)) {
+      throw new v.ValidationError("Slack のユーザー ID は U から始まる英数字で入れてください");
+    }
     const newPassword = v.optionalText(fd, "newPassword", "パスワード", { max: 200 });
     const values = {
       name: v.text(fd, "name", "名前", { max: 40 }),
@@ -424,6 +429,8 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       isAdmin,
       isOwner,
       canCreateProject,
+      canManageOnoff,
+      slackUserId,
       primaryShokuseiId,
       leadMemberId,
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),

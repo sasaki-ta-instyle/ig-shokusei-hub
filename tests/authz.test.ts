@@ -40,6 +40,7 @@ describe("authz", () => {
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",
       "r360.answer", "r360.viewResult", "r360.admin",
       "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt", "goal.closePeriod", "goal.exportCsv",
+      "onoff.use", "onoff.admin",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -395,5 +396,40 @@ describe("目標シート（goal.*）", () => {
     const adminAsOwner = actor("member", { id: 7, isAdmin: true, isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
     expect(can(adminAsOwner, "goal.editLead", m3)).toBe(false);
     expect(can(adminAsOwner, "goal.editMgmt", null)).toBe(false);
+  });
+});
+
+describe("入退社（onoff）", () => {
+  const flagged = actor("member", { canManageOnoff: true });
+  const ownerFlagged = actor("member", { isOwner: true, canManageOnoff: true, primaryShokuseiId: null, shokuseiIds: new Set() });
+
+  it("onoff.use：管理者として見ている管理者と、印のあるメンバーだけ", () => {
+    expect(can(admin, "onoff.use", null)).toBe(true);
+    expect(can(flagged, "onoff.use", null)).toBe(true);
+    expect(can(actor("chief", { canManageOnoff: true }), "onoff.use", null)).toBe(true);
+  });
+
+  it("does not let a plain member, chief or lead use onoff", () => {
+    expect([chief, lead, member].map((a) => can(a, "onoff.use", null))).toEqual([false, false, false]);
+    // 管理者でも、役割で見ているとき（管理者として見ていない）は印が無ければ使えない
+    expect(can(actor("chief", { isAdmin: true }), "onoff.use", null)).toBe(false);
+  });
+
+  it("does not let the owner use onoff even with the flag", () => {
+    expect(can(ownerFlagged, "onoff.use", null)).toBe(false);
+    expect(can(actor("admin", { isOwner: true }), "onoff.use", null)).toBe(false);
+    expect(can(ownerFlagged, "onoff.admin", null)).toBe(false);
+  });
+
+  it("does not give onoff.admin to a flagged member", () => {
+    expect(can(admin, "onoff.admin", null)).toBe(true);
+    expect(can(flagged, "onoff.admin", null)).toBe(false);
+    expect(can(actor("chief", { canManageOnoff: true }), "onoff.admin", null)).toBe(false);
+    expect(can(member, "onoff.admin", null)).toBe(false);
+  });
+
+  it("未ログインは拒否", () => {
+    expect(can(null, "onoff.use", null)).toBe(false);
+    expect(can(null, "onoff.admin", null)).toBe(false);
   });
 });

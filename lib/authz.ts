@@ -29,6 +29,8 @@ export type Actor = {
   isOwner?: boolean;
   /** 役割がメンバーでもプロジェクトを作れる（members.can_create_project）。作る以外の権限は変わらない。無い = 作れない。 */
   canCreateProject?: boolean;
+  /** 入退社（/onoff）を扱える（members.can_manage_onoff）。オーナーの見え方では false。無い = 扱えない。 */
+  canManageOnoff?: boolean;
   /** 管理者が選んでいる見え方（lib/view-mode.ts）。選んでいなければ null。画面の切り替えの表示にだけ使い、判定には使わない。 */
   viewMode?: ViewMode | null;
   primaryShokuseiId: number | null;
@@ -159,6 +161,13 @@ export type Resources = {
   "goal.closePeriod": null;
   /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者とオーナー。円の列は行ごとに talent.viewCompensation で出し分ける。 */
   "goal.exportCsv": null;
+  /**
+   * 入退社（/onoff）の画面を見る・社員／アカウント／貸与物／案件の追加と変更・手順のチェック・CSV。
+   * 管理者（管理者として見ている管理者）と「入退社を扱える」印のあるメンバー。オーナーは印があっても使えない（見るだけの人なので）。
+   */
+  "onoff.use": null;
+  /** 入退社の手順ひな形・担当区分と担当者・現場フォームのリンクの管理。管理者として見ている管理者だけ。 */
+  "onoff.admin": null;
 };
 
 export type Action = keyof Resources;
@@ -369,6 +378,10 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "goal.editMgmt": (a) => a.role === "admin" && !isOwner(a),
   "goal.closePeriod": (a) => a.role === "admin" && !isOwner(a),
   "goal.exportCsv": (a) => a.role === "admin" || isOwner(a),
+
+  // 入退社（docs/onoff.md）。オーナーの見え方（isOwner）は管理者でも外す
+  "onoff.use": (a) => !isOwner(a) && (a.role === "admin" || a.canManageOnoff === true),
+  "onoff.admin": (a) => !isOwner(a) && a.role === "admin",
 };
 
 /** 許可なら true。actor が null（未ログイン）なら常に false。 */

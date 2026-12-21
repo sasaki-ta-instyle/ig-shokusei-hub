@@ -159,6 +159,8 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
         isAdmin: m.isAdmin,
         isOwner: m.isOwner,
         canCreateProject: m.canCreateProject,
+        canManageOnoff: m.canManageOnoff,
+        slackUserId: m.slackUserId,
         primaryShokuseiId: m.primaryShokuseiId,
         leadMemberId: m.leadMemberId,
         sortOrder: m.sortOrder,
