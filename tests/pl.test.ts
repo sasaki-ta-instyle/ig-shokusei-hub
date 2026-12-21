@@ -115,6 +115,7 @@ describe("design.md §16-1：PR 職制の期初計画", () => {
       budget: 4800 * MAN,
       internalSales: 0,
       laborCost: 1920 * MAN,
+      staffLaborCost: 0,
       internalOrders: 1200 * MAN,
       externalSpend: 600 * MAN,
     });
@@ -126,8 +127,8 @@ describe("design.md §16-1：PR 職制の期初計画", () => {
   it("§11-8 の財布（3 か月目の終わり）：使える残り 1,080 万", () => {
     const w = wallet({
       budget: 4800 * MAN,
-      used: { labor: 960 * MAN, orders: 600 * MAN, external: 280 * MAN },
-      committed: { labor: 960 * MAN, orders: 600 * MAN, external: 320 * MAN },
+      used: { labor: 960 * MAN, staff: 0, orders: 600 * MAN, external: 280 * MAN },
+      committed: { labor: 960 * MAN, staff: 0, orders: 600 * MAN, external: 320 * MAN },
     });
     expect(w.used).toBe(1840 * MAN);
     expect(w.committed).toBe(1880 * MAN);

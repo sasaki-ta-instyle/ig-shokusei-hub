@@ -1,6 +1,7 @@
 /**
  * 職制 PL（spec §4）。
- * PL = 収入(予算 ＋ 社内売上) − 支出(人件費 ＋ 社内外注 ＋ 社外支出) = 利益。会社別内訳も同じ式。
+ * PL = 収入(予算 ＋ 社内売上) − 支出(人件費 ＋ 社員以外の人件費 ＋ 社内外注 ＋ 社外支出) = 利益。会社別内訳も同じ式。
+ * 社員以外の人件費 = 社外支出として登録した種類「派遣・業務委託・社長」（lib/pl/expenses.ts）。予算の元には入れない。
  * 媒体費（預かり分）は利益に入れず、別枠で出す。
  */
 import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
@@ -18,31 +19,47 @@ export type PlLines = {
   budget: number;
   internalSales: number;
   laborCost: number;
+  /** 社員以外の人件費（社外支出の種類「派遣・業務委託・社長」）。 */
+  staffLaborCost: number;
   internalOrders: number;
+  /** 社外支出（媒体費と「派遣・業務委託・社長」を除く）。 */
   externalSpend: number;
 };
 
-export type PlResult = PlLines & {
-  income: number;
-  expense: number;
-  profit: number;
-};
+type Totals = { income: number; expense: number; profit: number };
+
+export type PlResult = PlLines & Totals;
 
 export function pl(lines: PlLines): PlResult {
   const income = lines.budget + lines.internalSales;
-  const expense = lines.laborCost + lines.internalOrders + lines.externalSpend;
+  const expense = lines.laborCost + lines.staffLaborCost + lines.internalOrders + lines.externalSpend;
+  return { ...lines, income, expense, profit: income - expense };
+}
+
+/**
+ * 計画（期初に確定した目標）の行。
+ * staffLaborCost = null は社員以外の人件費を分けていない確定（version 1・2）。その分は externalSpend の目標に含まれている。
+ */
+export type PlPlanLines = Omit<PlLines, "staffLaborCost"> & { staffLaborCost: number | null };
+export type PlPlanResult = PlPlanLines & Totals;
+
+/** 計画の行を PL に。staffLaborCost が null の確定は社外支出に含まれているので、支出・利益は保存した行の和のまま。 */
+export function planPl(lines: PlPlanLines): PlPlanResult {
+  const income = lines.budget + lines.internalSales;
+  const expense = lines.laborCost + (lines.staffLaborCost ?? 0) + lines.internalOrders + lines.externalSpend;
   return { ...lines, income, expense, profit: income - expense };
 }
 
 /**
  * plan_snapshots.data の形（期初に確定した計画）。
- * version 2 は月別の計画（byMonth、期の 6 か月）を持つ。version 1 は月別が無い（byMonth = null）。
+ * version 3 は社員以外の人件費を行として持つ。version 2 は持たず（社外支出に含む。staffLaborCost = null）、
+ * version 1 はさらに月別も持たない（byMonth = null）。version 2・3 の月別は期の 6 か月。
  */
 export type PlPlanSnapshot = {
-  version: 1 | 2;
-  lines: PlLines;
-  byCompany: { companyId: CompanyKey; lines: PlLines }[];
-  byMonth: { month: string; lines: PlLines }[] | null;
+  version: 1 | 2 | 3;
+  lines: PlPlanLines;
+  byCompany: { companyId: CompanyKey; lines: PlPlanLines }[];
+  byMonth: { month: string; lines: PlPlanLines }[] | null;
 };
 
 export type CompanyPl = { companyId: CompanyKey } & PlResult;
@@ -165,7 +182,7 @@ export type ShokuseiPlResult = {
   laborHours: number;
   /** 時給が引けないログがある（その分は人件費・約束済みに入っていない。時間には入っている）。 */
   missingWage: boolean;
-  /** laborHours のうち、経費で持つ人（グレード I）の時間。人件費の円には入らない（社外支出の「派遣・業務委託・社長」で持つ）。 */
+  /** laborHours のうち、経費で持つ人（グレード I）の時間。人件費の円には入らない（社員以外の人件費＝社外支出の種類「派遣・業務委託・社長」で持つ）。 */
   expensedHours: number;
   /** 社外支出のうち職制インフラ（毎月）の分（lib/pl/shokusei-tools.ts）。 */
   recurringTool: { paid: number; committed: number };
@@ -184,6 +201,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
     budget: budget.total,
     internalSales: internalSales(input.tasks, id),
     laborCost: labor.cost,
+    staffLaborCost: spend.staffPaid,
     internalOrders: internalOrders(input.tasks, id),
     externalSpend: spend.paid,
   });
@@ -200,12 +218,14 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
       const tasks = input.tasks.filter((t) => keyOf(t.companyId) === key);
       const logs = input.logs.filter((l) => keyOf(l.companyId) === key);
       const expenses = input.expenses.filter((e) => keyOf(e.companyId) === key);
+      const companySpend = externalSpend(expenses, id);
       const result = pl({
         budget: key === NO_COMPANY ? 0 : (budget.byCompany.find((c) => c.companyId === key)?.budget ?? 0),
         internalSales: internalSales(tasks, id),
         laborCost: laborCost(logs, id, wageOf).cost,
+        staffLaborCost: companySpend.staffPaid,
         internalOrders: internalOrders(tasks, id),
-        externalSpend: externalSpend(expenses, id).paid,
+        externalSpend: companySpend.paid,
       });
       return { companyId: key, ...result };
     })
@@ -216,9 +236,10 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
   const weeksLeft = remainingWeeks(input.today, input.periodEnd);
   const w = wallet({
     budget: budget.total,
-    used: { labor: actual.laborCost, orders: actual.internalOrders, external: spend.paid },
+    used: { labor: actual.laborCost, staff: spend.staffPaid, orders: actual.internalOrders, external: spend.paid },
     committed: {
       labor: laborCommitted(avg.cost, weeksLeft),
+      staff: spend.staffCommitted,
       orders: internalOrdersCommitted(input.tasks, id),
       external: spend.committed,
     },

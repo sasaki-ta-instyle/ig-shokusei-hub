@@ -3,8 +3,9 @@
  * 項目・中身・期初（目標）・実績・差、社内オーダーの明細（社内売上・社内外注がどの案件の依頼か）、会社別内訳、財布 4 項目、別枠の媒体費、社外支出。
  * 見られるのは pl.view（admin は全職制、ほかは自職制）。職制に属していない人は全職制の要約（/pl/all）へ。
  * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
- * 人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は cost.viewTotal（admin・自職制の chief/lead）だけ。
- * ほかの人には収入側の円（予算・社内売上）と時間を出す。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す。
+ * 人件費・社員以外の人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は cost.viewTotal（admin・自職制の chief/lead）だけ。
+ * ほかの人には収入側の円（予算・社内売上）と時間を出す。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す
+ * （社外支出の明細のうち、社員以外の人件費に入る種類「派遣・業務委託・社長」の行は cost.viewTotal がある人だけ）。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
 import { showGeneralRatio } from "@/lib/general-ratio";
@@ -18,7 +19,7 @@ import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "
 import { can } from "@/lib/authz";
 import { withBasePath } from "@/lib/base-path";
 import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
-import { diff, laborBreakdown, monthOf, NO_COMPANY, periodMonths, perHeadItemsOn, pl, shokuseiToolMonthly } from "@/lib/pl";
+import { diff, laborBreakdown, monthOf, NO_COMPANY, periodMonths, perHeadItemsOn, planPl, shokuseiToolMonthly } from "@/lib/pl";
 import { getOrderLines, getShokuseiMonthly, getShokuseiPl, loadShokuseiTools } from "@/lib/pl/queries";
 import { loadProject, refOf } from "@/app/p/_lib/data";
 import { todayIso, DATE_INPUT_MAX } from "@/lib/dates";
@@ -29,13 +30,13 @@ import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
 import { plRows, type PlRowValue } from "./_lib/rows";
-import { plKeyVisible, walletView } from "./_lib/visibility";
+import { expenseDetailVisible, plKeyVisible, walletView } from "./_lib/visibility";
 import { addShokuseiTool, confirmPlan, createExpense, deleteShokuseiTool } from "./actions";
 
 export const metadata: Metadata = { title: "職制 PL | 職制ハブ" };
 
 const man = formatManAuto;
-const cell = (v: PlRowValue | null) => (v === null ? "" : v === "unset" ? "未設定" : v === "hidden" ? "—" : man(v));
+const cell = (v: PlRowValue | null) => (v === null ? "" : v === "unset" ? "未設定" : v === "hidden" || v === "none" ? "—" : man(v));
 
 export default async function PlPage({
   searchParams,
@@ -115,20 +116,24 @@ export default async function PlPage({
       ["budget", "予算"],
       ["internalSales", "社内売上"],
       ["laborCost", "人件費"],
+      ["staffLaborCost", "社員以外の人件費"],
       ["internalOrders", "社内外注"],
       ["externalSpend", "社外支出"],
       ["expense", "使い道の計"],
       ["profit", "残り"],
     ] as const
   ).filter(([key]) => plKeyVisible(key, showLabor));
-  const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, pl(c.lines)]));
+  const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, planPl(c.lines)]));
+  // 社外支出の明細：社員以外の人件費に入る行（派遣・業務委託・社長）は cost.viewTotal がある人だけ
+  const shownExpenses = expenseRows.filter((e) => expenseDetailVisible(e.kind, showLabor));
+  const hiddenExpenseCount = expenseRows.length - shownExpenses.length;
 
   return (
     <>
       <PageHeader
         eyebrow="PL"
         title={`${shokusei.name} 職制 PL`}
-        description="予算と社内売上から、人件費・社内外注・社外支出を引いた職制の利益です。実績は承認済みのログだけで数えます。"
+        description="予算と社内売上から、人件費・社員以外の人件費・社内外注・社外支出を引いた職制の利益です。実績は承認済みのログだけで数えます。"
         actions={
           <>
             <Badge tone="warning">数字は仮</Badge>
@@ -177,6 +182,7 @@ export default async function PlPage({
                 value={wv.wallet.used}
                 lines={[
                   [`人件費（承認済み ${formatHours(result.laborHours)}）`, wv.wallet.usedBreakdown.labor],
+                  ["社員以外の人件費（支払済み）", wv.wallet.usedBreakdown.staff],
                   ["社内外注（検収済み）", wv.wallet.usedBreakdown.orders],
                   ["社外支出（支払済み）", wv.wallet.usedBreakdown.external],
                 ]}
@@ -186,6 +192,7 @@ export default async function PlPage({
                 value={wv.wallet.committed}
                 lines={[
                   ["人件費（見込み：直近 4 週の平均コスト × 残り週）", wv.wallet.committedBreakdown.labor],
+                  ["社員以外の人件費（予定・発注済み）", wv.wallet.committedBreakdown.staff],
                   ["社内外注（発注済み・未検収）", wv.wallet.committedBreakdown.orders],
                   ["社外支出（予定・発注済み）", wv.wallet.committedBreakdown.external],
                 ]}
@@ -213,7 +220,7 @@ export default async function PlPage({
         ) : null}
         {result.expensedHours > 0 ? (
           <p className="mt-3 text-xs text-muted">
-            使った時間のうち {formatHours(result.expensedHours)} は社長（グレード I）の時間です。人件費ではなく社外支出（派遣・業務委託・社長）で持つので、人件費の円には入りません。
+            使った時間のうち {formatHours(result.expensedHours)} は社長（グレード I）の時間です。人件費ではなく社員以外の人件費（社外支出の種類「派遣・業務委託・社長」）で持つので、人件費の円には入りません。
           </p>
         ) : null}
         {result.missingWage || result.unapproved.missingWage ? (
@@ -543,10 +550,10 @@ export default async function PlPage({
       <section>
         <div className="mb-4 flex items-baseline gap-3">
           <h3>社外支出</h3>
-          <span className="text-sm text-muted">支払済み = 使った、予定・発注済み = 約束済み。媒体費は別枠</span>
+          <span className="text-sm text-muted">支払済み = 使った、予定・発注済み = 約束済み。媒体費は別枠、派遣・業務委託・社長は PL の「社員以外の人件費」に入る</span>
         </div>
-        {expenseRows.length === 0 ? (
-          <EmptyState title="この期の社外支出はまだありません" />
+        {shownExpenses.length === 0 ? (
+          hiddenExpenseCount > 0 ? null : <EmptyState title="この期の社外支出はまだありません" />
         ) : (
           <Table
             head={
@@ -561,7 +568,7 @@ export default async function PlPage({
               </tr>
             }
           >
-            {expenseRows.map((e) => (
+            {shownExpenses.map((e) => (
               <tr key={e.id}>
                 <Td className="tabular-nums whitespace-nowrap">{formatDate(e.spentOn, { withYear: true })}</Td>
                 <Td>{EXPENSE_KIND_LABEL[e.kind]}</Td>
@@ -576,6 +583,9 @@ export default async function PlPage({
             ))}
           </Table>
         )}
+        {hiddenExpenseCount > 0 ? (
+          <p className="mt-3 text-xs text-muted">派遣・業務委託・社長の行は人の報酬なので、職制長・上長が見られます。</p>
+        ) : null}
         {canAddExpense ? (
           <Card title="社外支出を登録" className="mt-4">
             <ActionForm action={createExpense} submitLabel="登録" className="flex-wrap items-end">

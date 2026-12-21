@@ -8,7 +8,7 @@ import { plKeyVisible, summaryView, walletView } from "@/app/pl/_lib/visibility"
 import { plRows, type PlRow } from "@/app/pl/_lib/rows";
 import { parseMonthlyItem, visibleMonthlyItems } from "@/app/pl/_components/MonthlyPl";
 
-const actual = pl({ budget: 1_000_000, internalSales: 200_000, laborCost: 600_000, internalOrders: 100_000, externalSpend: 50_000 });
+const actual = pl({ budget: 1_000_000, internalSales: 200_000, laborCost: 600_000, staffLaborCost: 0, internalOrders: 100_000, externalSpend: 50_000 });
 const basis = { kind: "ratio" as const, welfarePct: 15, laborSharePct: 60, missingSalary: false };
 const rowsFor = (show: boolean) =>
   plRows(actual, null, { hours: "3h", cost: null }, basis, { show, hours: "40h", missingWage: false }).filter(
@@ -61,7 +61,7 @@ describe("plRows の出し分け", () => {
 });
 
 describe("walletView", () => {
-  const w = wallet({ budget: 1_000_000, used: { labor: 600_000, orders: 100_000, external: 50_000 }, committed: { labor: 100_000, orders: 0, external: 0 } });
+  const w = wallet({ budget: 1_000_000, used: { labor: 600_000, staff: 0, orders: 100_000, external: 50_000 }, committed: { labor: 100_000, staff: 0, orders: 0, external: 0 } });
   it("does not pass used / committed / remaining without cost.viewTotal", () => {
     const v = walletView(w, false);
     expect(v).toEqual({ kind: "budgetOnly", budget: 1_000_000 });

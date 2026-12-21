@@ -14,12 +14,12 @@ import { buildLedger, sameKindComparison, type Ledger, type LedgerTaskIn } from 
 import { laborCost, logHours } from "./labor";
 import { makeWageLookup, type Allowance, type GradeChangeIn, type MemberTool, type PerHeadCost, type WageLookup, type WorkRule } from "./wage";
 import { PERIOD_MONTHS } from "./budget";
-import { monthlyActual, sumPl } from "./monthly";
+import { monthlyActual, sumPl, sumPlanPl } from "./monthly";
 import { halfOf, periodMonths, shiftMonth } from "./months";
 import { monthlyPayroll, type PayrollMonth } from "./payroll";
 import { parsePlanSnapshot } from "./plan";
 import { shokuseiToolExpenses, type ShokuseiToolIn } from "./shokusei-tools";
-import { computeShokuseiPl, pl, type CompanyPl, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
+import { computeShokuseiPl, planPl, type CompanyPl, type PlPlanResult, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 import type { CompanyRatioSet } from "./company-ratio";
 import type { CompanyIn, TaskIn } from "./types";
 
@@ -451,8 +451,8 @@ async function planOf(shokuseiId: number, periodId: number) {
   return row ? parsePlanSnapshot(row.data) : null;
 }
 
-export type MonthlyRow = { month: string; plan: PlResult | null; actual: PlResult; lastYear: PlResult | null };
-export type MonthlyTotal = { plan: PlResult | null; actual: PlResult; lastYear: PlResult | null };
+export type MonthlyRow = { month: string; plan: PlPlanResult | null; actual: PlResult; lastYear: PlResult | null };
+export type MonthlyTotal = { plan: PlPlanResult | null; actual: PlResult; lastYear: PlResult | null };
 
 export type ShokuseiMonthly = {
   rows: MonthlyRow[];
@@ -497,11 +497,11 @@ export async function getShokuseiMonthly(
   const planMonths = plan?.byMonth ?? null;
   const rows: MonthlyRow[] = months.map((month, i) => {
     const pm = planMonths?.find((m) => m.month === month);
-    return { month, plan: pm ? pl(pm.lines) : null, actual: actual[i], lastYear: lastYear ? lastYear[i] : null };
+    return { month, plan: pm ? planPl(pm.lines) : null, actual: actual[i], lastYear: lastYear ? lastYear[i] : null };
   });
   const half: MonthlyTotal & { label: "上期" | "下期" } = {
     label: halfLabel,
-    plan: plan ? pl(plan.lines) : null,
+    plan: plan ? planPl(plan.lines) : null,
     actual: sumPl(actual),
     lastYear: lastYear ? sumPl(lastYear) : null,
   };
@@ -509,7 +509,7 @@ export async function getShokuseiMonthly(
     otherPeriod && otherActual
       ? {
           otherHalf: otherPeriod,
-          plan: plan && otherPlan ? sumPl([plan.lines, otherPlan.lines]) : null,
+          plan: plan && otherPlan ? sumPlanPl([plan.lines, otherPlan.lines]) : null,
           actual: sumPl([...actual, ...otherActual]),
           lastYear: lastYear && otherLastYear ? sumPl([...lastYear, ...otherLastYear]) : null,
         }

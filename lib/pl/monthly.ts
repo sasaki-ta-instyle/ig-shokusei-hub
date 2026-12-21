@@ -6,13 +6,13 @@
  *                今の人件費から出す期（basis = labor）は、期の予算を各月の人件費（法定福利費込み）の比で割る
  *   社内売上・社内外注 = 検収日の月
  *   人件費     = ログの週の月曜の月（期に入れるかどうかと同じ基準）。円はその月のログ 1 行ずつのコストの合計（合計が期の人件費と一致）
- *   社外支出   = 支払日（予定日）の月。期の外の日付は最初か最後の月に寄せる
+ *   社員以外の人件費・社外支出 = 支払日（予定日）の月。期の外の日付は最初か最後の月に寄せる
  *
  * 月別の計画（計画を確定したときに保存）：
  *   予算収入・社内売上 = 実績と同じ置き方
  *   人件費     = 使った分はその月、約束済み（見込み）は今日から期末までの日数で各月に割る
  *   社内外注   = 検収済みは検収日の月、未検収（中止を除く）は締め切りの月。締め切りが無いものは期の最後の月
- *   社外支出   = 払った分・約束済みとも支払日（予定日）の月
+ *   社員以外の人件費・社外支出 = 払った分・約束済みとも支払日（予定日）の月
  * どの行も、月の合計は期の計画・実績の行と必ず一致させる（割り算の端数は allocate で配る）。
  */
 import { PERIOD_MONTHS } from "./budget";
@@ -20,7 +20,7 @@ import { externalSpend } from "./expenses";
 import { laborCost } from "./labor";
 import { internalOrders, internalSales, isInternalOrder } from "./orders";
 import { allocate, monthEnd, monthIndexClamped, monthOf, monthStart } from "./months";
-import { pl, selectBudget, type PlLines, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
+import { pl, planPl, selectBudget, type PlLines, type PlPlanLines, type PlPlanResult, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 
 /** 予算収入の月別（会社ごとに担当月へ均等割り → 足し上げ）。 */
 export function monthlyBudget(input: ShokuseiPlInput, months: readonly string[]): number[] {
@@ -74,15 +74,17 @@ export function monthlyActual(input: ShokuseiPlInput, result: ShokuseiPlResult, 
     (e) => e.spentOn,
   );
   const labor = monthlyLabor(input, months, result.actual.laborCost);
-  return months.map((_, i) =>
-    pl({
+  return months.map((_, i) => {
+    const spend = externalSpend(paid[i], id);
+    return pl({
       budget: budget[i],
       internalSales: internalSales(accepted[i], id),
       laborCost: labor[i],
+      staffLaborCost: spend.staffPaid,
       internalOrders: internalOrders(accepted[i], id),
-      externalSpend: externalSpend(paid[i], id).paid,
-    }),
-  );
+      externalSpend: spend.paid,
+    });
+  });
 }
 
 /** 今日から各月の末日までに残っている日数（今日を含む。過ぎた月は 0）。 */
@@ -125,14 +127,15 @@ export function monthlyPlanLines(input: ShokuseiPlInput, result: ShokuseiPlResul
     input.expenses.filter((e) => e.status === "planned" || e.status === "committed"),
     months,
     (e) => e.spentOn,
-  ).map((es) => externalSpend(es, id).committed);
+  ).map((es) => externalSpend(es, id));
 
   return months.map((_, i) => ({
     budget: actual[i].budget,
     internalSales: actual[i].internalSales,
     laborCost: actual[i].laborCost + laborCommitted[i],
+    staffLaborCost: actual[i].staffLaborCost + plannedSpend[i].staffCommitted,
     internalOrders: actual[i].internalOrders + openOrders[i],
-    externalSpend: actual[i].externalSpend + plannedSpend[i],
+    externalSpend: actual[i].externalSpend + plannedSpend[i].committed,
   }));
 }
 
@@ -147,7 +150,24 @@ export function sumPl(results: readonly PlLines[]): PlResult {
     budget: results.reduce((s, r) => s + r.budget, 0),
     internalSales: results.reduce((s, r) => s + r.internalSales, 0),
     laborCost: results.reduce((s, r) => s + r.laborCost, 0),
+    staffLaborCost: results.reduce((s, r) => s + r.staffLaborCost, 0),
     internalOrders: results.reduce((s, r) => s + r.internalOrders, 0),
     externalSpend: results.reduce((s, r) => s + r.externalSpend, 0),
+  });
+}
+
+/**
+ * 計画の行を足し上げる（通期計の目標）。社員以外の人件費は、どれか 1 つでも分けていない確定（null）なら null
+ * （その分は社外支出の目標に入っているので、足すと二重にも抜けにもなる）。
+ */
+export function sumPlanPl(plans: readonly PlPlanLines[]): PlPlanResult {
+  const staff = plans.every((p) => p.staffLaborCost !== null) ? plans.reduce((s, p) => s + (p.staffLaborCost ?? 0), 0) : null;
+  return planPl({
+    budget: plans.reduce((s, r) => s + r.budget, 0),
+    internalSales: plans.reduce((s, r) => s + r.internalSales, 0),
+    laborCost: plans.reduce((s, r) => s + r.laborCost, 0),
+    staffLaborCost: staff,
+    internalOrders: plans.reduce((s, r) => s + r.internalOrders, 0),
+    externalSpend: plans.reduce((s, r) => s + r.externalSpend, 0),
   });
 }

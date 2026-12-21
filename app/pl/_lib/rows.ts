@@ -2,7 +2,7 @@
  * 職制 PL の表の行（design.md §16-1 の形）。ページと CSV で同じ行を使う。
  * 数字は lib/pl の結果をそのまま置くだけ（ここで式を作らない。差は lib/pl の diff）。
  */
-import { diff, planResult, type BudgetBasisResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
+import { diff, planLineComparable, planResult, type BudgetBasisResult, type PlPlanResult, type PlPlanSnapshot, type PlResult } from "@/lib/pl";
 import { plKeyVisible } from "./visibility";
 
 /** 予算の出し方の入力（companyRatio は labor の期の会社 × 職制の比率。省略は未確定扱い）。 */
@@ -18,8 +18,11 @@ export function budgetNote(basis: BudgetNoteBasis): string {
   return `比率が未確定のため仮に、今の人件費（給与・個人インフラ、法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
 }
 
-/** "hidden" = 見る人に出さない円（cost.viewTotal なし。人件費と、引き算で人件費が出る項目。visibility.ts）。 */
-export type PlRowValue = number | "unset" | "hidden";
+/**
+ * "hidden" = 見る人に出さない円（cost.viewTotal なし。人件費と、引き算で人件費が出る項目。visibility.ts）。
+ * "none" = この行の目標が無い（社員以外の人件費を分けていない確定。lib/pl/plan.ts）。
+ */
+export type PlRowValue = number | "unset" | "hidden" | "none";
 export type PlRow =
   | { kind: "section"; label: string }
   | {
@@ -38,12 +41,13 @@ const line = (
   label: string,
   note: string,
   actual: PlResult,
-  plan: PlResult | null,
+  plan: PlPlanResult | null,
 ): PlRow => {
   // 外部売上はまだ扱わない（0 固定）
   const a = key === "externalSales" ? 0 : actual[key];
   const p = plan === null ? null : key === "externalSales" ? 0 : plan[key];
-  return { kind, key, label, note, plan: p, actual: a, diff: diff(a, p) };
+  const comparable = plan !== null && p !== null && planLineComparable(plan, key);
+  return { kind, key, label, note, plan: plan === null ? null : (p ?? "none"), actual: a, diff: comparable ? diff(a, p) : null };
 };
 
 /** 行の金額を伏せる（計画が無い行は空欄のまま）。 */
@@ -64,9 +68,11 @@ export function plRows(
   recurringToolPaid?: string | null,
 ): PlRow[] {
   const plan = snapshot ? planResult(snapshot) : null;
+  // 社員以外の人件費を分ける前の確定（version 1・2）
+  const legacyPlan = plan !== null && plan.staffLaborCost === null;
   const laborNote = [
     `承認済みのログ ${labor.hours} を、書いた人の給与から出した時給（残業は割増）と、個人インフラ（手当・ツール）を時間あたりにした額で数える（法定福利費は給与・家賃補助・交通費に掛ける）`,
-    labor.expensedHours ? `うち ${labor.expensedHours} は社長（グレード I）の時間で、経費（派遣・業務委託・社長）で持つので 0 円` : null,
+    labor.expensedHours ? `うち ${labor.expensedHours} は社長（グレード I）の時間で、社員以外の人件費で持つので 0 円` : null,
     unapproved ? `未承認 ${unapproved.hours}${unapproved.cost ? `・${unapproved.cost}` : ""} は入っていない` : null,
     labor.missingWage ? "時給なしの人のログは円に入っていない" : null,
     labor.show ? null : "円は職制長・上長が見られます",
@@ -81,12 +87,31 @@ export function plRows(
     line("total", "income", "収入の計", "", actual, plan),
     { kind: "section", label: "支出" },
     line("line", "laborCost", "人件費", laborNote, actual, plan),
+    line(
+      "line",
+      "staffLaborCost",
+      "社員以外の人件費",
+      [
+        "派遣・業務委託・社長（支払済み）。社外支出の種類「派遣・業務委託・社長」で入れる",
+        legacyPlan ? "目標は分ける前に確定したため無い" : null,
+        labor.show ? null : "円は職制長・上長が見られます",
+      ]
+        .filter((x) => x !== null)
+        .join("。"),
+      actual,
+      plan,
+    ),
     line("line", "internalOrders", "社内外注", "他の職制へのオーダー（検収済み）", actual, plan),
     line(
       "line",
       "externalSpend",
       "社外支出",
-      `グループ外の外注・ツール・機材（支払済み）${recurringToolPaid && labor.show ? `。うち職制インフラ（毎月）${recurringToolPaid}` : ""}`,
+      [
+        `グループ外の外注・ツール・機材（支払済み）${recurringToolPaid && labor.show ? `。うち職制インフラ（毎月）${recurringToolPaid}` : ""}`,
+        legacyPlan ? "目標は派遣・業務委託・社長を含む（分ける前に確定）ため、差は出さない" : null,
+      ]
+        .filter((x) => x !== null)
+        .join("。"),
       actual,
       plan,
     ),

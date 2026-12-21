@@ -1,12 +1,12 @@
 /**
  * 職制 PL の CSV（UTF-8 BOM 付き。金額は円）。GET /pl/csv?shokusei=&period=
  * 未ログイン 401 / 権限外（他職制）403 / 不正な指定 400。
- * 人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は
+ * 人件費・社員以外の人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は
  * cost.viewTotal（admin・自職制の chief/lead）だけ。ほかの人には空欄・列なし（時間は中身に書く）。判定は ../_lib/visibility.ts（画面と同じ）。
  */
 import { showGeneralRatio } from "@/lib/general-ratio";
 import { csvResponse, type CsvCell } from "@/lib/csv";
-import { monthLabel, monthOf, NO_COMPANY, type PlResult } from "@/lib/pl";
+import { monthLabel, monthOf, NO_COMPANY, type PlPlanResult, type PlResult } from "@/lib/pl";
 import { getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
 import { todayIso } from "@/lib/dates";
 import { MONTHLY_ITEMS } from "../_components/MonthlyPl";
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies),
   ]);
   const showLabor = can(actor, "cost.viewTotal", { shokuseiId: ctx.shokusei.id, ownerMemberId: null });
-  const yen = (v: number | "unset" | "hidden" | null): CsvCell => (v === "unset" ? "未設定" : v === "hidden" ? null : v);
+  const yen = (v: number | "unset" | "hidden" | "none" | null): CsvCell => (v === "unset" ? "未設定" : v === "hidden" || v === "none" ? null : v);
 
   const rows: CsvCell[][] = [["項目", "中身", "期初（目標）（円）", "実績（円）", "差（円）"]];
   for (const r of plRows(result.actual, plan?.snapshot ?? null, null, result.basis, {
@@ -83,6 +83,7 @@ export async function GET(req: Request) {
       ["budget", "予算"],
       ["internalSales", "社内売上"],
       ["laborCost", "人件費"],
+      ["staffLaborCost", "社員以外の人件費"],
       ["internalOrders", "社内外注"],
       ["externalSpend", "社外支出"],
       ["expense", "使い道の計"],
@@ -99,14 +100,14 @@ export async function GET(req: Request) {
   const monthly = await getShokuseiMonthly(ctx.shokusei.id, ctx.period, result);
   if (monthly) {
     const current = monthOf(todayIso());
-    const groups: { label: string; plan: PlResult | null; actual: PlResult | null; lastYear: PlResult | null }[] = [
+    const groups: { label: string; plan: PlPlanResult | null; actual: PlResult | null; lastYear: PlResult | null }[] = [
       ...monthly.rows.map((r) => ({ label: monthLabel(r.month), plan: r.plan, actual: r.month > current ? null : r.actual, lastYear: r.lastYear })),
       { ...monthly.half, label: `${monthly.half.label}計` },
       ...(monthly.fullYear ? [{ ...monthly.fullYear, label: "通期計" }] : []),
     ];
     rows.push([]);
     rows.push(["月別（円）", ...groups.flatMap((g) => [`${g.label} 目標`, `${g.label} 実績`, `${g.label} 前年`])]);
-    const order = ["budget", "internalSales", "income", "laborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
+    const order = ["budget", "internalSales", "income", "laborCost", "staffLaborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
     for (const key of order) {
       if (!plKeyVisible(key, showLabor)) continue;
       const label = MONTHLY_ITEMS.find((i) => i.key === key)!.label;

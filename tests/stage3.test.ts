@@ -166,7 +166,14 @@ describe("計画のスナップショット", () => {
 
   it("月別がない古い確定（version 1）は byMonth = null で読める", () => {
     const s = planSnapshotFrom(result, monthly());
-    expect(parsePlanSnapshot({ version: 1, lines: s.lines, byCompany: s.byCompany })).toEqual({ ...s, version: 1, byMonth: null });
+    // version 1 は社員以外の人件費を持たない（null。社外支出の目標に含まれている）
+    const legacy = <T extends object>(l: T) => ({ ...l, staffLaborCost: null });
+    expect(parsePlanSnapshot({ version: 1, lines: s.lines, byCompany: s.byCompany })).toEqual({
+      version: 1,
+      lines: legacy(s.lines),
+      byCompany: s.byCompany.map((c) => ({ ...c, lines: legacy(c.lines) })),
+      byMonth: null,
+    });
   });
 
   it("月別の計画：締め切り無しの未検収オーダーは最後の月、約束済みの支出は支払予定日の月、人件費の見込みは残りの日数で割る", () => {

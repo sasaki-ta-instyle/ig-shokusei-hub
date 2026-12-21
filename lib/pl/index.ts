@@ -42,16 +42,19 @@ export {
   splitByHours,
 } from "./orders";
 export { laborCost, expensedHours, logHours, remainingWeeks, recentWeeklyAverageCost, laborCommitted, type LaborCost } from "./labor";
-export { externalSpend, type ExternalSpend } from "./expenses";
+export { externalSpend, expenseLineOf, EXPENSE_LINE_OF_KIND, type ExpenseLine, type ExternalSpend } from "./expenses";
 export { wallet, type Wallet, type WalletBreakdown } from "./wallet";
 export { contributedAmount } from "./contribution";
 export {
   pl,
+  planPl,
   computeShokuseiPl,
   selectBudget,
   type BudgetBasisResult,
   type PlLines,
   type PlResult,
+  type PlPlanLines,
+  type PlPlanResult,
   type PlPlanSnapshot,
   type CompanyPl,
   type MediaFrame,
@@ -79,7 +82,7 @@ export {
   type LedgerTotals,
   type HoursCost,
 } from "./ledger";
-export { planSnapshotFrom, parsePlanSnapshot, planResult, diff } from "./plan";
+export { planSnapshotFrom, parsePlanSnapshot, planResult, planLineComparable, diff } from "./plan";
 export {
   splitActuals,
   hoursCost,
@@ -148,5 +151,5 @@ export {
 } from "./months";
 export { monthlyPayroll, payrollTotals, type PayrollMemberIn, type PayrollMonth } from "./payroll";
 export { personalMonthly, type PersonalMonthly, type PersonalMonthRow } from "./personal-monthly";
-export { monthlyActual, monthlyBudget, monthlyPlanLines, sumPl } from "./monthly";
+export { monthlyActual, monthlyBudget, monthlyPlanLines, sumPl, sumPlanPl } from "./monthly";
 export { recurringToolSpend, shokuseiToolExpenses, shokuseiToolMonthly, type ShokuseiToolIn } from "./shokusei-tools";

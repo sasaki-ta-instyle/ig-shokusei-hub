@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { Table, Td, Th } from "@/components/ui";
 import { formatDiffMan, formatManAuto } from "@/lib/format";
-import { diff, monthLabel, type PlResult } from "@/lib/pl";
+import { diff, monthLabel, planLineComparable, type PlPlanResult, type PlResult } from "@/lib/pl";
 import type { ShokuseiMonthly } from "@/lib/pl/queries";
 import { plKeyVisible } from "../_lib/visibility";
 
@@ -17,6 +17,7 @@ export const MONTHLY_ITEMS = [
   { key: "budget", label: "予算" },
   { key: "internalSales", label: "社内売上" },
   { key: "laborCost", label: "人件費" },
+  { key: "staffLaborCost", label: "社員以外の人件費" },
   { key: "internalOrders", label: "社内外注" },
   { key: "externalSpend", label: "社外支出" },
 ] as const satisfies readonly { key: keyof PlResult; label: string }[];
@@ -37,7 +38,7 @@ export function parseMonthlyItem(v: string | string[] | undefined, showLabor: bo
 
 const man = formatManAuto;
 /** 支出の行は、目標より多いと悪い（差の色を逆にする）。 */
-const EXPENSE_KEYS = new Set<MonthlyItemKey>(["expense", "laborCost", "internalOrders", "externalSpend"]);
+const EXPENSE_KEYS = new Set<MonthlyItemKey>(["expense", "laborCost", "staffLaborCost", "internalOrders", "externalSpend"]);
 
 export function MonthlyPl({
   monthly,
@@ -57,14 +58,15 @@ export function MonthlyPl({
   currentMonth: string;
   hrefFor: (item: MonthlyItemKey) => string;
 }) {
-  const pick = (r: PlResult | null) => (r === null ? null : r[item]);
+  const pick = (r: PlResult | PlPlanResult | null) => (r === null ? null : r[item]);
   const bad = (d: number | null) => d !== null && (EXPENSE_KEYS.has(item) ? d > 0 : d < 0);
 
-  const row = (key: string, label: string, plan: PlResult | null, actual: PlResult | null, lastYear: PlResult | null, opts: { total?: boolean; current?: boolean } = {}) => {
+  const row = (key: string, label: string, plan: PlPlanResult | null, actual: PlResult | null, lastYear: PlResult | null, opts: { total?: boolean; current?: boolean } = {}) => {
     const p = pick(plan);
     const a = pick(actual);
     const ly = pick(lastYear);
-    const d = a === null ? null : diff(a, p);
+    // 社員以外の人件費を分ける前の確定は、その行と社外支出の差を出さない（lib/pl/plan.ts）
+    const d = a === null || (plan !== null && !planLineComparable(plan, item)) ? null : diff(a, p);
     const dy = a === null ? null : diff(a, ly);
     const bg = opts.total ? "!bg-surface-2 font-semibold" : opts.current ? "!bg-surface-3" : "";
     return (
@@ -112,10 +114,13 @@ export function MonthlyPl({
           : null}
       </Table>
       <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
-        <li>予算は{laborBasis ? "期の 6 か月に均等割り（今の人件費から出す期）" : "担当月に均等割り"}、社内売上・社内外注は検収日の月、人件費はログの週（月曜）の月、社外支出は支払日の月で数えます。</li>
+        <li>予算は{laborBasis ? "期の 6 か月に均等割り（今の人件費から出す期）" : "担当月に均等割り"}、社内売上・社内外注は検収日の月、人件費はログの週（月曜）の月、社員以外の人件費・社外支出は支払日の月で数えます。</li>
         <li>
           目標は「目標を確定」した時点の見込みを月に置いたもの（未検収のオーダーは締め切りの月、人件費の見込みは残りの日数で割る）。
           {monthly.planWithoutMonths ? "今の目標は月別を持たない形で確定されているため、月の目標は空欄です。確定し直すと月別が入ります。" : ""}
+          {monthly.half.plan !== null && monthly.half.plan.staffLaborCost === null && showLabor
+            ? "今の目標は社員以外の人件費を分ける前に確定したため、その目標は無く、社外支出の目標に含まれています（差は出しません）。確定し直すと分かれます。"
+            : ""}
         </li>
         <li>
           {monthly.half.label}計の実績は上の PL と同じ数字です（予算は期の全額）。今月より後の月の実績は空欄にしています。

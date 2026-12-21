@@ -3,7 +3,8 @@
  * 使える残り = 予算 − 使った − 約束済み。
  * 人件費の約束済みは見込み（直近 4 週の平均 × 残り週 × 単価）。画面では「見込み」と明記する。
  */
-export type WalletBreakdown = { labor: number; orders: number; external: number };
+/** labor = 人件費、staff = 社員以外の人件費、orders = 社内外注、external = 社外支出。 */
+export type WalletBreakdown = { labor: number; staff: number; orders: number; external: number };
 
 export type Wallet = {
   budget: number;
@@ -14,7 +15,7 @@ export type Wallet = {
   committedBreakdown: WalletBreakdown;
 };
 
-const total = (b: WalletBreakdown) => b.labor + b.orders + b.external;
+const total = (b: WalletBreakdown) => b.labor + b.staff + b.orders + b.external;
 
 export function wallet(input: { budget: number; used: WalletBreakdown; committed: WalletBreakdown }): Wallet {
   const used = total(input.used);
