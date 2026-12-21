@@ -313,7 +313,7 @@ export const members = pgTable(
    * 労務・総務のメンバー（入退社 /onoff・アカウント・貸与物を扱える）。管理者（管理者として見ているとき）はもともと扱える。オーナーの見え方では効かない（lib/authz の onoff.use）。
    */
   isBackoffice: boolean("is_backoffice").notNull().default(false),
-  /** Slack のユーザー ID（入退社の週次 DM の送り先）。null = 送らない。 */
+  /** Slack のユーザー ID（毎朝の Slack DM の送り先。lib/notify）。null なら送るときにメールアドレスで Slack から引いて覚える。 */
   slackUserId: text("slack_user_id"),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
   /** 上長（ログの承認・台帳とタレントを見る上長ライン）。三人組（360度評価の組）とは別。 */

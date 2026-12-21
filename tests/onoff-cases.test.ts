@@ -1,12 +1,11 @@
 /**
  * 入退社 wave 2 の純関数：祝日・営業日・期日の計算と再計算・ひな形の条件・アカウント台帳の動かし方・社員への反映・
- * 名刺の一覧・今週やること・週次通知・現場フォーム（読み方・受け付けるトークン）・定期実行の鍵・middleware の公開範囲。
+ * 名刺の一覧・今週やること・現場フォーム（読み方・受け付けるトークン）・定期実行の鍵・middleware の公開範囲。毎朝の通知は tests/notify.test.ts。
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import type { HrCase } from "@/db/schema";
 import { JP_HOLIDAYS } from "@/lib/holidays-data";
-import { backupSheets, SHEET_CASES, SHEET_INFO } from "@/lib/onoff/backup";
 import {
   caseEmails,
   caseProgress,
@@ -22,13 +21,12 @@ import {
   type TemplateForTask,
 } from "@/lib/onoff/cases";
 import { crRows, crSheetCsv, stepLabel } from "@/lib/onoff/cr-sheet";
-import { checkSecret, cronGate } from "@/lib/onoff/cron-auth";
+import { checkSecret, cronGate } from "@/lib/cron-auth";
 import { addDays, isoDate, parseDate } from "@/lib/onoff/dates";
 import { isJpHoliday } from "@/lib/onoff/holidays";
 import { EMPTY_INTAKE, intakeCaseNote, intakeDataOf, intakeJinjerGroup, intakeTarget, intakeTaskAdjustments, readIntake } from "@/lib/onoff/intake";
 import { addBusinessDays, computeDue, defaultTiming, dueFromInput, endOfWeek, offsetLabel, recalcDues } from "@/lib/onoff/schedule";
 import { homeBucket, readWho, whoKey } from "@/lib/onoff/task-view";
-import { buildWeeklyDigests, digestBlockReason, type DigestTask } from "@/lib/onoff/weekly-notify";
 import { middleware } from "@/middleware";
 import { can, type Actor } from "@/lib/authz";
 import { HUB_TEMPLATES } from "@/db/onoff-seed-data";
@@ -259,7 +257,7 @@ describe("crRows / crSheetCsv", () => {
   });
 });
 
-// ── 今週やること・週次通知 ────────────────────────────────
+// ── 今週やること ────────────────────────────────
 
 describe("今週やること", () => {
   const today = D("2026-12-21"); // 月曜
@@ -279,45 +277,6 @@ describe("今週やること", () => {
     expect(readWho("member-0")).toEqual({ kind: "me" });
     expect(readWho(["all"])).toEqual({ kind: "me" });
     expect(whoKey({ kind: "member", id: 5 })).toBe("member-5");
-  });
-});
-
-describe("buildWeeklyDigests", () => {
-  const today = D("2026-12-21");
-  const t = (id: number, due: string, assigneeId: number | null, teamId = 1): DigestTask => ({ id, title: `手順${id}`, dueDate: D(due), assigneeId, teamId, caseKind: "JOIN", caseName: "山田" });
-  const members = [
-    { id: 1, name: "A", slackUserId: "U01", teamIds: new Set([1]) },
-    { id: 2, name: "B", slackUserId: null, teamIds: new Set([2]) },
-    { id: 3, name: "C", slackUserId: "U03", teamIds: new Set<number>() },
-  ];
-  it("担当者に送る。担当者未定はその担当区分の全員に。手順の無い人には作らない", () => {
-    const ds = buildWeeklyDigests([t(1, "2026-12-18", 1), t(2, "2026-12-24", null, 1), t(3, "2026-12-24", null, 2)], members, today, "https://x/onoff");
-    expect(ds.map((d) => [d.name, d.lines.length])).toEqual([
-      ["A", 2],
-      ["B", 1],
-    ]);
-    expect(ds[0].lines[0]).toMatch(/^:red_circle: /);
-    expect(ds[0].text).toContain("期限切れ 1件");
-    expect(JSON.stringify(ds[0].blocks)).toContain("https://x/onoff");
-  });
-  it("送らない理由のある人も手順はまとめ、理由を付けて返す（送るかは実行側が決める）", () => {
-    const ds = buildWeeklyDigests([t(1, "2026-12-24", 1)], [{ ...members[0], blockedReason: "アーカイブ済み" }], today, "u");
-    expect(ds.map((d) => [d.name, d.blockedReason])).toEqual([["A", "アーカイブ済み"]]);
-  });
-  it("週次 DM は入退社を使える人（管理者・労務・総務の印）だけ。オーナー・印なし・アーカイブ済みには送らない", () => {
-    const base = { id: 1, name: "A", role: "member" as const, isAdmin: false, isOwner: false, isBackoffice: false, archived: false };
-    expect(digestBlockReason({ ...base, isBackoffice: true })).toBeNull();
-    expect(digestBlockReason({ ...base, role: "chief", isAdmin: true })).toBeNull();
-    expect(digestBlockReason(base)).toMatch(/入退社を使えない/);
-    expect(digestBlockReason({ ...base, role: "chief" })).toMatch(/入退社を使えない/);
-    expect(digestBlockReason({ ...base, isBackoffice: true, isOwner: true })).toMatch(/入退社を使えない/);
-    expect(digestBlockReason({ ...base, isAdmin: true, isOwner: true })).toMatch(/入退社を使えない/);
-    expect(digestBlockReason({ ...base, isBackoffice: true, archived: true })).toBe("アーカイブ済み");
-  });
-  it("30 行を超えたら残りは件数だけ", () => {
-    const many = Array.from({ length: 35 }, (_, i) => t(i + 1, "2026-12-24", 1));
-    const [d] = buildWeeklyDigests(many, members, today, "u");
-    expect(JSON.stringify(d.blocks)).toContain("…ほか 5件");
   });
 });
 
@@ -404,7 +363,7 @@ describe("cron の鍵", () => {
   afterEach(() => {
     delete process.env[ENV];
   });
-  const req = (h?: string) => new Request("http://x/api/onoff/cron/weekly-notify", { headers: h === undefined ? {} : { "x-cron-secret": h } });
+  const req = (h?: string) => new Request("http://x/api/cron/notify", { headers: h === undefined ? {} : { "x-cron-secret": h } });
   it("cron rejects missing secret（ヘッダが無い・違う → 401）", async () => {
     process.env[ENV] = "s3cret";
     expect(cronGate(req(), ENV, "x-cron-secret")?.status).toBe(401);
@@ -424,17 +383,6 @@ describe("cron の鍵", () => {
   });
 });
 
-// ── バックアップ ──────────────────────────────────────
-
-describe("backupSheets", () => {
-  it("does not include intake tokens（現場フォームのトークンは出さない）", () => {
-    const sheets = backupSheets({ cases: [], tasks: [], people: [], accounts: [], assets: [] }, (id) => `u/${id}`, D("2026-12-21"), new Date("2026-12-21T00:00:00Z"));
-    expect(Object.keys(sheets)).toContain(SHEET_CASES);
-    expect(Object.keys(sheets)).toContain(SHEET_INFO);
-    expect(JSON.stringify(sheets)).not.toMatch(/token|トークン/i);
-  });
-});
-
 // ── middleware の公開範囲 ───────────────────────────────
 
 describe("middleware（入退社の公開範囲）", () => {
@@ -449,14 +397,13 @@ describe("middleware（入退社の公開範囲）", () => {
   const run = (path: string, method = "GET") => middleware(new NextRequest(new URL(`http://localhost${path}`), { method }));
   const passes = (r: Response) => r.headers.get("x-middleware-next") === "1";
 
-  it("passes /onoff-form/x（ページとその送信）と /api/onoff/cron/*", async () => {
+  it("passes /onoff-form/x（ページとその送信）と /api/cron/*", async () => {
     expect(passes(await run("/onoff-form/x"))).toBe(true);
     expect(passes(await run("/onoff-form/x", "POST"))).toBe(true);
-    expect(passes(await run("/api/onoff/cron/weekly-notify"))).toBe(true);
-    expect(passes(await run("/api/onoff/cron/backup-data"))).toBe(true);
+    expect(passes(await run("/api/cron/notify", "POST"))).toBe(true);
   });
   it("still blocks /onoff と似た名前のパス", async () => {
-    for (const p of ["/onoff", "/onoff/cases", "/onoff/intake", "/onoff-form", "/onoff-formx/y", "/api/onoff/cases/cr-sheet", "/api/onoff/cron"]) {
+    for (const p of ["/onoff", "/onoff/cases", "/onoff/intake", "/onoff-form", "/onoff-formx/y", "/api/onoff/cases/cr-sheet", "/api/cron", "/api/onoff/cron/weekly-notify", "/api/onoff/cron/backup-data"]) {
       const r = await run(p);
       expect(passes(r), p).toBe(false);
       expect([307, 401], p).toContain(r.status);

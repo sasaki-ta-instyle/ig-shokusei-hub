@@ -5,7 +5,7 @@
 ## なぜ職制ハブの中に置くか
 
 - 人の情報（入社日・職制・上長・報酬）と、その人に渡したアカウント・貸与物を 1 か所で見られる。入退社のたびに 2 つのアプリを直さなくてよい
-- ログイン（Google・instyle.group）・権限（lib/authz.ts）・DB（ConoHa Postgres）・バックアップを職制ハブのものに揃える。別アプリの入口を開けたままにしない
+- ログイン（Google・instyle.group）・権限（lib/authz.ts）・DB（ConoHa Postgres）・バックアップ（サーバの毎晩の DB バックアップ）・通知を職制ハブのものに揃える。別アプリの入口を開けたままにしない
 
 ## 誰が使えるか
 
@@ -67,7 +67,7 @@ Prisma の enum は Postgres の enum（`hr_*`）にする。値は ig-onoff と
 | `/onoff/assets` ほか | 貸与物・CSV | `/assets/...` |
 | `/onoff/admin/templates` `/onoff/admin/teams` | 手順ひな形、担当区分と担当者・現場フォームの共通リンク（作る・止める） | `/admin/...` |
 | `/onoff-form/[token]` | 現場の入社情報フォーム（ログイン不要、middleware の例外。使っている共通リンクか、依頼中・未処理の依頼リンクだけ受け付ける） | `/form/[token]` |
-| `/api/onoff/...` | CSV の出力、cron（週次 Slack・バックアップ用 JSON） | `/api/...` |
+| `/api/onoff/...` | CSV の出力 | `/api/...`（cron は職制ハブの `/api/cron/notify` に。バックアップ用 JSON は持たない） |
 
 左メニューに「入退社」を 1 つ（`onoff.use` の人だけ）。中の切り替えはタブ。見た目は職制ハブの部品（components/ui）に揃える。
 
@@ -75,8 +75,8 @@ Prisma の enum は Postgres の enum（`hr_*`）にする。値は ig-onoff と
 
 ## 定期実行・外部
 
-- 週次 Slack DM：`/api/onoff/cron/weekly-notify`（ヘッダ `X-Cron-Secret` = `ONOFF_CRON_SECRET`、`SLACK_BOT_TOKEN`）。サーバの deploy ユーザーの crontab を職制ハブに向け直す
-- バックアップ：`/api/onoff/cron/backup-data`（ヘッダ `X-Backup-Token` = `ONOFF_BACKUP_TOKEN`）。バックアップ用スプシの Apps Script の取得先を職制ハブに向け直す。職制ハブの DB は毎晩のサーバ・外部バックアップにも入る
+- Slack DM：職制ハブの毎朝の通知（spec §10、`/api/cron/notify`）の「入退社の手順」の節。期限切れと今日が期日の手順を、営業日の 9:30 に担当者（未定なら担当区分の全員）へ送る。受け取るのは「労務・総務」の印のある人だけ（管理者でも印が無ければ送らない）。切り替えは、サーバの deploy ユーザーの crontab で ig-onoff の週次の行を消し、`30 9 * * *` で職制ハブの `/api/cron/notify` を呼ぶ行にする（ヘッダ `X-Cron-Secret` = `CRON_SECRET`、`SLACK_BOT_TOKEN`）
+- バックアップ：スプレッドシートへの書き出しは持たない。職制ハブの DB は毎晩のサーバ・外部バックアップに入る。ig-onoff のバックアップ用スプシの Apps Script は、ig-onoff を止めるときに止める
 - env が無いときは、その機能だけ止まる（503 を返す）。アプリ全体は止めない。ヘッダが無い・違うときは 401（比べるのは時間差の出ない比較）
 - 開発用の初期データ：`pnpm onoff:seed`（担当区分 5 つと手順ひな形。`hr_teams` が空のときだけ。職制ハブの手順 2 つは無ければ足す。本番では止まる）
 

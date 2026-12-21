@@ -1,6 +1,6 @@
 /**
  * Slack への送り方（Bot Token の DM）。SDK は使わず fetch で chat.postMessage を呼ぶ。
- * channel にユーザー ID（U…）を渡すと、Bot とその人の DM に届く。Bot に chat:write の権限が要る。
+ * channel にユーザー ID（U…）を渡すと、Bot とその人の DM に届く。Bot に chat:write の権限が要る。毎朝の通知（lib/notify）が使う。
  */
 import "server-only";
 

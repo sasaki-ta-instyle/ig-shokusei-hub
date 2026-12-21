@@ -1,0 +1,26 @@
+/**
+ * 通知の宛先がそのプロジェクトを見てよいか（純関数）。判定は lib/authz の project.view に任せる（画面と同じ線）。
+ * 宛先は自分の役割で見ている形にする（管理者も「管理者として見る」にはしない。見え方を選ばないときと同じ）。部下は使わないので空。
+ */
+import { can, type Actor, type ProjectRef } from "@/lib/authz";
+import type { NotifyMember } from "./digest";
+
+export function notifyActor(m: NotifyMember): Actor {
+  return {
+    id: m.id,
+    name: m.name,
+    role: m.role,
+    baseRole: m.role,
+    isAdmin: m.isAdmin,
+    isOwner: m.isOwner,
+    isBackoffice: m.isBackoffice,
+    primaryShokuseiId: null,
+    shokuseiIds: new Set(m.shokuseiIds),
+    subordinateIds: new Set<number>(),
+  };
+}
+
+/** ref のプロジェクトを m が見てよいか。 */
+export function canSeeProject(ref: ProjectRef): (m: NotifyMember) => boolean {
+  return (m) => can(notifyActor(m), "project.view", ref);
+}

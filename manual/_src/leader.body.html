@@ -39,6 +39,7 @@
           <li><a href="#create">プロジェクトを作る</a></li>
           <li><a href="#property">プロパティと予算時間</a></li>
           <li><a href="#tasks">タスク・KPI・判定</a></li>
+          <li><a href="#slack">毎朝の Slack</a></li>
           <li><a href="#meeting">議事録からタスクを作る</a></li>
         </ul>
       </div>
@@ -235,6 +236,23 @@
         <p>状態が「完了」になったら、担当と話して <span class="ui">期待以上</span> <span class="ui">期待どおり</span> <span class="ui">届かず</span> を選び、理由を 1 行書きます。これが職制 DB の「KPI 達成」とホームの数字になります。</p>
       </div></div>
       <p>行の左の点々をつかんで並べ替え。いらないタスクは右のゴミ箱で消します（ログが付いたタスクは消せないので、状態を <span class="ui">中止</span> に）。</p>
+    </section>
+
+    <section id="slack">
+      <div class="section-eyebrow">プロジェクト</div>
+      <h2 class="section-title">毎朝の Slack</h2>
+      <p class="section-lead">期限を過ぎたプロジェクトとタスクは、平日（土日・祝日を除く）の朝 9:30 に Slack の DM で届きます。</p>
+      <div class="table-wrap"><table>
+        <tr><th>届くもの</th><th>届く人</th></tr>
+        <tr><td>終了日を過ぎたプロジェクト（アーカイブしていないもの）</td><td>プロジェクトの主と、その職制の職制長・上長</td></tr>
+        <tr><td>締め切りを過ぎたタスク（完了・中止でないもの）</td><td>タスクの担当と、プロジェクトの主</td></tr>
+      </table></div>
+      <ul>
+        <li>1 人に 1 通にまとめて届きます。何も無い日は届きません</li>
+        <li>名前を押すと、そのプロジェクトのページが開きます</li>
+        <li>終わったプロジェクトはアーカイブ、終わったタスクは <span class="ui">完了</span>（やめたら <span class="ui">中止</span>）にすると届かなくなります。続けるなら終了日・締め切りを延ばします</li>
+        <li>非公開のプロジェクトは、そのプロジェクトを見られる人にだけ届きます</li>
+      </ul>
     </section>
 
     <section id="meeting">

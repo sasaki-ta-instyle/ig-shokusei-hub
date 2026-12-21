@@ -8,7 +8,7 @@
 
 - 公開：`https://app.instyle.group/ig-shokusei-hub/`（ConoHa、PM2 `app-ig-shokusei-hub`、PORT **3017**）
 - ログインは env `AUTH_MODE` で切り替える（値なし・不明な値は起動エラー）
-  - `password`：ログイン必須（全ページ・全 API）。例外は `/login`・`/api/auth/login`・`/api/auth/google/*`・`/api/health` と、ログインの代わりに秘密の値で通す 3 つ：`/api/calendar/feed/<token>`（iCal。URL のトークン）・`/onoff-form/<token>`（現場の入社情報フォームと送信。URL のトークンで受け付けるかを決める。§9）・`/api/onoff/cron/*`（入退社の定期実行。ヘッダの秘密の値。§9）。公開ページから呼べる Server Action は、各 action が自分で権限を確かめる
+  - `password`：ログイン必須（全ページ・全 API）。例外は `/login`・`/api/auth/login`・`/api/auth/google/*`・`/api/health` と、ログインの代わりに秘密の値で通す 3 つ：`/api/calendar/feed/<token>`（iCal。URL のトークン）・`/onoff-form/<token>`（現場の入社情報フォームと送信。URL のトークンで受け付けるかを決める。§9）・`/api/cron/*`（定期実行。ヘッダの秘密の値。§10）。公開ページから呼べる Server Action は、各 action が自分で権限を確かめる
   - `open`：パスワードなし。「表示する人」を選ぶと、そのメンバーの権限で動く（cookie `igsh_viewas`、無ければ admin）。試験公開はこちら
 - DB：ConoHa Postgres（`pg` + Drizzle）。開発はローカル Postgres 16（`postgres://localhost:5432/ig_shokusei_hub`）
 - デザイン：フラット（`../design-system/design-system_flat/design.md`）。設計ビューポート 1366×900
@@ -57,7 +57,7 @@ company_shokusei_ratios id, period_id→, shokusei_id→, company_id→, ratio_p
                    (unique period×shokusei×company。会社 × 職制の比率：labor の期の予算 = 会社の売上予算 × ratio_pct ＋ fixed_amount。
                     ratio_pct と fixed_amount はどちらか一方だけ（check）、どちらも 0 以上。売上予算が 0 の会社は比率が出せないので fixed_amount＝グループ本体の負担)
 members            id, name, email unique null, role enum('chief','lead','member'), is_admin bool, is_owner bool, can_create_project bool,
-                   is_backoffice bool (「労務・総務」の印。入退社を使える。§3・§9), slack_user_id text null (入退社の週次 DM の宛先), primary_shokusei_id→ null,
+                   is_backoffice bool (「労務・総務」の印。入退社を使える。§3・§9), slack_user_id text null (毎朝の Slack DM の宛先。空なら送るときにメールで引いて覚える。§10), primary_shokusei_id→ null,
                    lead_member_id→members null (上長。承認・上長ラインもこれ。三人組とは別), password_hash, color, sort_order, hire_date date null (入社日), birth_date date null (生年月日), mbti text null (INTJ / INTJ-A の形), archived_at
 member_shokusei    member_id→, shokusei_id→  (pk 両方。兼務)
 sessions           id text pk, member_id→, created_at, last_seen_at, expires_at
@@ -266,7 +266,8 @@ AUTH_MODE=open では誰でも「表示する人」を選べて本人確認が�
 | `/onoff/assets` `/onoff/assets/[id]` ほか | 貸与物（貸与 / 保管 / 廃棄 / すべて × 種別）・返却・CSV |
 | `/onoff/admin/templates` `/onoff/admin/teams` | 手順ひな形、担当区分と担当者・現場フォームのリンク（`onoff.admin`） |
 | `/onoff-form/[token]` | 現場の入社情報フォーム（ログイン不要。使っている共通リンクか、依頼中・未処理の依頼リンクだけ受け付ける。ほかは 404） |
-| `/api/onoff/...` | CSV の出力（`onoff.use`）、`/api/onoff/cron/weekly-notify`（週次 Slack DM）・`/api/onoff/cron/backup-data`（バックアップ用 JSON）はヘッダの秘密の値で通す（§9） |
+| `/api/onoff/...` | CSV の出力（`onoff.use`） |
+| `/api/cron/notify` | 毎朝の Slack DM（ヘッダの秘密の値で通す。§10） |
 | `/admin` | マスタ：期 / 職制と社内外注の単価 / 会社と売上予算（下に「ブランド・プロジェクト」の節：会社・名前・並び順・アーカイブの表と追加欄。並びは会社の並び → ブランドの並び順。会社の選択肢はアーカイブしていない会社。管理者だけ編集、職制長は閲覧だけ）/ 会社 × 職制の比率（期ごと。管理者・職制長が見られ、管理者だけが「今の人件費から比率を決める」を押せる。押すとその期の全職制（アーカイブ除く）について今の人件費からの予算を出し、比率（売上予算 0 の会社は固定額）にして、その期の行を全部置き換える（確認あり）。報酬が未登録・会社に分けられない職制は決めずに名前を出す。予算の出し方が「今の人件費から」の期だけ押せる。表は会社ごとの行に、売上予算・職制ごとの比率（% は小数 2 桁、固定額の会社は額）・会社の合計 %・グループ本体の負担（固定額）、最後の行に職制ごとの予算、上に決めた日時と人・全職制の予算の合計。新しい期を作ると今の期の比率を引き継ぐ）/ 業態比率 / 担当表 / メンバー（role・職制・兼務・上長・パスワード再設定・管理者・オーナー・プロジェクトを作れる・労務・総務・Slack のユーザー ID・アーカイブ。一覧に今日の雇用区分（社員 / 社員以外）を出し、編集のモーダルの下で雇用区分を適用日ごとに記録・間違えた行を消す。入退社の社員ページと同じ部品）/ 勤務ルール（管理者だけ。適用開始日・始業・終業・休憩・固定残業・割増・夏期休暇・年末年始休暇の追加・編集・削除。適用開始日は 1 つずつ、最後の 1 行は消せない）/ 1 人あたりの費用（名前・適用開始日・月額の追加・編集・削除。管理者だけ編集、職制長は閲覧。説明「全員に掛かるツールなどの月額。人件費に入り、ログの時間に応じて職制に付く。法定福利費は掛けない」と今日効いている合計）/ タレント。メンバーのタブの下に台帳の CSV 取り込み：見出しは `name,email,role,is_admin,primary_shokusei,extra_shokusei,lead,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on,dc_monthly,housing_monthly,commute_monthly,allowance_effective_on`。雛形は `/admin/members/csv`（在籍中の全員。入社日・生年月日・MBTI はタレントを入力できる人だけ埋め、グレード・報酬・手当は空で出す）。手当（dc_monthly・housing_monthly・commute_monthly）は allowance_effective_on の日から効く行として足す（同じ人・同じ日は上書き）。3 つのうちどれかを入れたら適用日は必須、適用日だけは入れられない。空の手当のセルはその日に効いている今の額のまま（無ければ 0）。行と人は、メールが同じ人 → メールが空で名前が同じ人（メールを足す）→ どちらも無ければ新しい人、の順で合わせる。新しい人は名前・メール・役割・主な職制が必須で、パスワードは使わない（Google でログイン）。役割は chief/lead/member か 職制長/上長/メンバー、職制はコードか名前、兼務は `;` 区切り、上長はメールか名前（同じ CSV の行も指せる）、兼務・上長は `-` で外す。空のセルは触らない（ただし last_bonus は報酬の行の一部で、報酬を入れる行で空なら「もらっていない」= null。報酬の無い行には入れられない。グレード I の行には入れられない）。「確かめる」で変わる中身を行ごとに出し、「取り込む」で 1 回のトランザクションで書く。1 行でも誤り（アーカイブ済みの人・職制、名前・メール・人のページの URL の重なり、自分を上長、管理者が 0 人になる等）があれば何も入れない。全体は master.edit、タレントの列（入社日〜報酬・手当）は canEditTalent が要る。メンバーのメールは、@ より前が画面のルート名と同じもの・他のメンバーと同じものを保存できない（人のページの URL になるため）。タレントのタブはタレントを入力できる人だけ：指標の定義（追加・表示名・見られる範囲・前期と比べるか・並び順・アーカイブ）と CSV 取り込み（指標 `email,metric_key,period,value,note` / 基本情報 `email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on`。空のセルは触らない。1 行でも誤りがあれば何も入れず、行番号つきで誤りを返す。同じ人・同じ期間（適用日）は上書き） |
 
 PL の「期初（目標）」列は、期初に保存したスナップショット（画面では「目標」と呼ぶ。コードと表の名前は plan のまま。`/pl` の「目標を確定」→ `plan_snapshots` テーブルに JSON 保存。押せるのは admin と自職制の chief。上書きは確認あり）。無ければ空欄。
@@ -462,6 +463,27 @@ AUTH_MODE=open では本人確認が無いため、回答・結果・運用を�
 - 手順から作るメンバーは、役割メンバー・管理者でない・誰にも知らせないパスワードの基本の人だけ（`lib/members/hub-member.ts`）。同じトランザクションで雇用区分の行を 1 つ入れる：適用日は案件の入社日（無ければ今日）、区分は案件の雇用区分がアルバイト・派遣・業務委託なら社員以外、それ以外は社員（`lib/onoff/options.ts` の employmentCategoryOf。選択肢に無い古い値なら登録を止める）。メールは会社のドメイン（`GOOGLE_ALLOWED_DOMAIN`、無ければ instyle.group）、名前・@ より前の決まりは 管理 → メンバー と同じ（`lib/members/identity.ts`）。退職の手順「職制ハブのメンバーをアーカイブする」（`input_key = hubArchive`）はひも付いたメンバーをアーカイブする。管理者・オーナー・在籍中の部下がいる人は止める。どちらの手順もチェックだけでは完了にしない
 - 雇用区分（`employment_changes`）を記録・消せるのは、管理者（`master.edit`）と入退社で登録する人（`onoff.registerMember`）。判定は `lib/authz.ts` の canSetEmployment。画面は 管理 → メンバー の編集と、メンバーにひも付いた入退社の社員ページ（`app/admin/tabs/EmploymentEditor.tsx`、保存は `app/admin/employment-actions.ts`）
 - 人のページの「入退社」の欄（§5 `/<handle>`）と、社員一覧・人ごとの表の一目の列（`lib/onoff/glance.ts`）で、一人のアカウント・貸与物・手続きの進み具合・職制ハブの状態を見る
-- 週次の Slack DM（`/api/onoff/cron/weekly-notify`）：期限切れと今週の日曜までが期日の未完了の手順を、担当者（未定なら担当区分の全員）へ。送るのは今も `onoff.use` を通る（管理者、または労務・総務の印がありオーナーでない）・アーカイブしていない人だけ（`lib/onoff/weekly-notify.ts` の digestBlockReason。担当者や担当区分に残っていても、印を外した人・アーカイブした人には送らない）。宛先は members.slack_user_id。空ならメールアドレスで Slack（users.lookupByEmail）から引いて覚える。送らなかった人は理由を付けて結果（skipped）に出す。env `ONOFF_CRON_SECRET`・`SLACK_BOT_TOKEN`
-- バックアップ用 JSON（`/api/onoff/cron/backup-data`）：env `ONOFF_BACKUP_TOKEN`。どちらも env が無ければその API だけ 503、ヘッダが無い・違えば 401
+- 期限切れと今日が期日の手順は、毎朝の Slack DM（§10）の「入退社の手順」の節で、担当者（未定なら担当区分の全員）に届く
 
+## 10. 毎朝の通知（Slack DM、`lib/notify/`）
+
+期限が過ぎたもの・今日やるものを、毎朝 1 人 1 通の Slack DM で知らせる。画面を開かなくても、自分が動かすものが分かるようにするため。
+
+- いつ：営業日の 9:30（日本時間）。サーバの crontab は毎日呼び、土日・祝日（`lib/onoff/holidays.ts`）は `/api/cron/notify` が送らずに `{skipped:"holiday"}` を返す
+- 中身：1 人 1 通。節は種類ごと（終了日を過ぎたプロジェクト → 期日を過ぎたタスク → 入退社の手順）、節の中は期限切れが先。1 節 30 行・約 2,800 字まで、残りは件数だけ。最後に職制ハブへのボタン。行のある人にだけ送る
+- 種類と宛先：
+
+| 種類（`lib/notify/providers/`） | 載せるもの | 宛先 |
+|---|---|---|
+| `projects` 終了日を過ぎたプロジェクト | 終了日 < 今日で、アーカイブしていない（ステータス・アーカイブ済みとも）。完了のステータスは無い（終わったらアーカイブ） | 主（`owner_member_id`）と、そのプロジェクトの職制の職制長・上長（役割が chief / lead で、主か兼務でその職制にいる人） |
+| `tasks` 期日を過ぎたタスク | 期日 < 今日で、完了・中止でない。アーカイブしていないプロジェクトのもの | 担当者（`assignee_member_id`）と、そのプロジェクトの主 |
+| `onoff` 入退社の手順 | 期日 ≤ 今日の未完了の手順（進行中の案件） | 担当者。未定なら担当区分に入っている全員。受け取るのは「労務・総務」の印のある人だけ（管理者でも印が無ければ送らない。オーナーには送らない）。`/onoff` を開ける範囲（`onoff.use`）とは別 |
+
+- 送らないもの：アーカイブ済みの人。種類ごとに受け取れない人（`DigestProvider.blockReason`）。プロジェクト・タスクは、宛先ごとに `lib/authz` の `project.view`（自分の役割で見ている形。管理者も「管理者として見る」にはしない）を通った人にだけ送る（非公開のプロジェクトを、見られない人に名前ごと知らせない）。送らなかった人は結果（skipped）に理由を出し、見られないものは名前を出さず件数だけ
+- 重なり：同じ行に 2 つの理由（主で職制長、担当者で主 など）で当たっても 1 行だけ
+- 宛先の Slack：`members.slack_user_id`。空なら送るときにメールアドレスで Slack（users.lookupByEmail）から引いて覚える。見つからなければ skipped
+- API：`POST /api/cron/notify`（GET も可）。ヘッダ `X-Cron-Secret` = env `CRON_SECRET`（無ければ 503、ヘッダが無い・違えば 401。比べるのは時間差の出ない比較、`lib/cron-auth.ts`）。送るには `SLACK_BOT_TOKEN`（`chat:write`・`users:read.email`）。`?dryRun=1` で送らずに中身（preview）と送らない人（skipped）を返す。dryRun のときだけ `?today=YYYY-MM-DD` で日付を変えて確かめられる。種類ごとの読み込みに失敗したら、その種類は載せずに errors に出し、ほかの種類は送る
+
+### 種類を足すとき
+
+`lib/notify/providers/` に `DigestProvider`（`key`・節の見出し `title`・受け取れない理由 `blockReason`（任意）・`collect(ctx)`）を 1 ファイル置き、`lib/notify/registry.ts` の `PROVIDERS` に 1 行足す。`collect` は宛先ごとに `DigestItem`（宛先・重なりを消す `key`・1 行・リンク・期限切れか・並び・見てよいか `visibleTo`）を返す。プロジェクトにひも付く行は `lib/notify/visibility.ts` の `canSeeProject` を `visibleTo` に付ける。組み立て（`lib/notify/digest.ts` の buildDigests）と送り方（`lib/notify/run.ts`）は変えなくてよい。
