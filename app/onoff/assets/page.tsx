@@ -6,7 +6,7 @@ import { and, asc, count, eq, ilike, inArray, notInArray, or, type SQL } from "d
 import { db, schema } from "@/db/client";
 import { Badge, ButtonLink, PageHeader, Table, Tabs, Td, Th } from "@/components/ui";
 import { withBasePath } from "@/lib/base-path";
-import { ASSET_CATEGORIES, ASSET_VIEWS, HELD_STATUSES, assetInView, assetViewStatuses, holderLabel, type AssetView } from "@/lib/onoff/assets";
+import { ASSET_CATEGORIES, ASSET_VIEWS, assetInView, assetViewStatuses, holderLabel, isHeldStatus, type AssetView } from "@/lib/onoff/assets";
 import { requireOnoffPage } from "../_lib/guard";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -54,7 +54,7 @@ export default async function OnoffAssetsPage({ searchParams }: { searchParams: 
   const viewCount = (v: AssetView) => byStatus.filter((x) => assetInView(v, x.status)).reduce((n, x) => n + x.n, 0);
   const order = (c: string) => (ASSET_CATEGORIES as readonly string[]).indexOf(c);
   const assets = rows.map((r) => ({ ...r.a, person: r.person })).sort((a, b) => order(a.category) - order(b.category));
-  const leftHeld = assets.filter((a) => a.person?.status === "LEFT" && HELD_STATUSES.includes(a.status)).length;
+  const leftHeld = assets.filter((a) => a.person?.status === "LEFT" && isHeldStatus(a.status)).length;
   const href = (patch: Record<string, string>) => {
     const u = new URLSearchParams({ ...(category ? { c: category } : {}), ...(view !== "lent" ? { v: view } : {}), ...(q ? { q } : {}), ...patch });
     for (const [k, v] of [...u.entries()]) if (!v) u.delete(k);
@@ -81,7 +81,7 @@ export default async function OnoffAssetsPage({ searchParams }: { searchParams: 
         }
       />
 
-      {leftHeld > 0 ? <p className="notice notice-error mb-4">退職した社員が利用中のままの貸与物が {leftHeld} 件あります（この一覧の中）。</p> : null}
+      {leftHeld > 0 ? <p className="notice notice-error mb-4">退職した社員が持ったままの貸与物が {leftHeld} 件あります（この一覧の中）。</p> : null}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
         <Tabs

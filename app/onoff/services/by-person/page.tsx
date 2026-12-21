@@ -64,7 +64,7 @@ export default async function OnoffAccountsByPersonPage({ searchParams }: { sear
         />
         <form className="flex flex-wrap items-center gap-2" action={withBasePath("/onoff/services/by-person")}>
           {f.status !== "ACTIVE" ? <input type="hidden" name="status" value={f.status} /> : null}
-          <select name="company" className="select w-48" defaultValue={f.company} aria-label="所属会社">
+          <select name="company" className="select !w-48 shrink-0" defaultValue={f.company} aria-label="所属会社">
             <option value="">すべての会社</option>
             {companies.map((c) => (
               <option key={c} value={c}>
@@ -72,8 +72,8 @@ export default async function OnoffAccountsByPersonPage({ searchParams }: { sear
               </option>
             ))}
           </select>
-          <input name="q" className="input w-56" defaultValue={f.q} placeholder="名前・部署で探す" aria-label="名前・部署で探す" />
-          <label className="flex items-center gap-2 text-sm">
+          <input name="q" className="input !w-56 shrink-0" defaultValue={f.q} placeholder="名前・部署で探す" aria-label="名前・部署で探す" />
+          <label className="flex items-center gap-2 whitespace-nowrap text-sm">
             <input type="checkbox" name="has" value="1" defaultChecked={f.onlyWithAccounts} /> アカウントがある人だけ
           </label>
           <button className="btn btn-secondary btn-sm" type="submit">

@@ -1,11 +1,14 @@
+import { db } from "@/db/client";
 import { ActionForm, PageHeader } from "@/components/ui";
 import { PersonFields } from "../../_components/PersonFields";
 import { STACK_FORM } from "../../_components/ui";
 import { requireOnoffPage } from "../../_lib/guard";
 import { createPerson } from "../actions";
+import { loadLinkableMembers } from "../hub-link";
 
 export default async function OnoffNewPersonPage() {
   await requireOnoffPage();
+  const hubMembers = await loadLinkableMembers(db, null);
   return (
     <>
       <PageHeader
@@ -15,7 +18,7 @@ export default async function OnoffNewPersonPage() {
       />
       <div className="card max-w-4xl">
         <ActionForm action={createPerson} submitLabel="追加" className={`${STACK_FORM} gap-4`}>
-          <PersonFields />
+          <PersonFields hubMembers={hubMembers} />
         </ActionForm>
       </div>
     </>

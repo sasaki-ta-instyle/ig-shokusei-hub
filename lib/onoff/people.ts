@@ -56,3 +56,22 @@ export function sortPeople<P extends Pick<HrPerson, "name" | "nameKana" | "compa
     return c * dir || ja.compare(kana(a), kana(b));
   });
 }
+
+/**
+ * 社員を職制ハブのメンバーにひも付けてよいか（だめなら理由）。純関数。DB は app/onoff/people/hub-link.ts。
+ * - 今のひも付けのまま・外す（null）はいつでもよい
+ * - 新しく付けるメンバーは、いること・アーカイブしていないこと・ほかの社員にひも付いていないこと
+ */
+export function memberLinkError(
+  next: number | null,
+  current: number | null,
+  member: { name: string; archived: boolean } | null,
+  linkedPerson: { id: number; name: string } | null,
+  personId: number | null,
+): string | null {
+  if (next === null || next === current) return null;
+  if (!member) return "職制ハブのメンバーが見つかりません";
+  if (member.archived) return `${member.name} さんはアーカイブ済みなので、ひも付けられません`;
+  if (linkedPerson && linkedPerson.id !== personId) return `${member.name} さんは社員「${linkedPerson.name}」にひも付いています。先にそちらを外してください`;
+  return null;
+}

@@ -8,7 +8,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ActionForm, Badge, ButtonLink, Card, EmptyState, Input, PageHeader, Select } from "@/components/ui";
 import { ACCOUNT_STATUS, attrSummary, attrsOf, serviceFields } from "@/lib/onoff/accounts";
-import { HELD_STATUSES, assetLabel } from "@/lib/onoff/assets";
+import { assetLabel, isHeldStatus } from "@/lib/onoff/assets";
 import { caseBaseLabel, fmtDate } from "@/lib/onoff/dates";
 import { loadAuditLogs } from "@/lib/onoff/queries";
 import { AccountFields } from "../../_components/AccountFields";
@@ -18,6 +18,7 @@ import { requireOnoffPage } from "../../_lib/guard";
 import { returnAsset } from "../../assets/actions";
 import { createAccount, updateAccount } from "../../services/actions";
 import { updatePerson } from "../actions";
+import { loadLinkableMembers } from "../hub-link";
 
 export default async function OnoffPersonPage({ params }: { params: Promise<{ id: string }> }) {
   await requireOnoffPage();
@@ -36,6 +37,7 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
     db.select().from(S).where(eq(S.active, true)).orderBy(asc(S.sortOrder), asc(S.id)),
     loadAuditLogs({ personId: id }),
   ]);
+  const hubMembers = await loadLinkableMembers(db, p.memberId);
   const live = accounts.filter((r) => r.a.status !== "DELETED");
   const gone = accounts.filter((r) => r.a.status === "DELETED");
   const held = new Set(live.map((r) => r.a.serviceId));
@@ -117,7 +119,7 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
                     </span>
                     <span className="flex items-center gap-3">
                       <span className="text-sm">{a.status}</span>
-                      {HELD_STATUSES.includes(a.status) ? (
+                      {isHeldStatus(a.status) ? (
                         <ActionForm action={returnAsset} submitLabel="返却された" submitVariant="secondary">
                           <input type="hidden" name="id" value={a.id} />
                         </ActionForm>
@@ -189,7 +191,7 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
           <Fold title="社員情報を編集">
             <ActionForm action={updatePerson} submitLabel="保存" className={`${STACK_FORM} gap-4 [&_.grid]:grid-cols-1`}>
               <input type="hidden" name="id" value={p.id} />
-              <PersonFields p={p} />
+              <PersonFields p={p} hubMembers={hubMembers} />
             </ActionForm>
           </Fold>
           {p.note ? <div className="card text-sm">{p.note}</div> : null}

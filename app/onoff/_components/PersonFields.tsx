@@ -3,8 +3,13 @@ import { Input, Select, Textarea } from "@/components/ui";
 import { isoDate } from "@/lib/onoff/dates";
 import { COMPANIES, EMPLOYMENTS } from "@/lib/onoff/options";
 
-/** 社員の入力欄（新規・編集で共通）。 */
-export function PersonFields({ p }: { p?: HrPerson }) {
+/** 職制ハブのメンバーの選択肢（app/onoff/people/hub-link.ts の loadLinkableMembers）。 */
+export type HubMemberOption = { id: number; name: string; email: string | null; archived: boolean };
+
+/**
+ * 社員の入力欄（新規・編集で共通）。「職制ハブのメンバー」は、まだ誰ともひも付いていないメンバーと今のメンバー。空 = ひも付けない（外す）。
+ */
+export function PersonFields({ p, hubMembers }: { p?: HrPerson; hubMembers: HubMemberOption[] }) {
   const extra = p?.emails.filter((e) => e !== p.email).join("\n") ?? "";
   return (
     <>
@@ -43,6 +48,16 @@ export function PersonFields({ p }: { p?: HrPerson }) {
           <Textarea label="ほかのアドレス（アカウントの照合用・改行区切り）" name="emails" rows={2} defaultValue={extra} />
         </div>
       </div>
+      <Select
+        label="職制ハブのメンバー"
+        name="memberId"
+        defaultValue={p?.memberId ?? ""}
+        options={[
+          { value: "", label: "ひも付けない" },
+          ...hubMembers.map((m) => ({ value: m.id, label: `${m.name}${m.email ? `（${m.email}）` : ""}${m.archived ? "・アーカイブ済み" : ""}` })),
+        ]}
+      />
+      <p className="-mt-2 text-xs text-muted">職制ハブにログインする人だけ。ひも付けると、職制ハブの人のページに入退社の欄が出て、退職の手順でアーカイブできます。</p>
       <Input label="メモ" name="note" defaultValue={p?.note ?? ""} />
     </>
   );

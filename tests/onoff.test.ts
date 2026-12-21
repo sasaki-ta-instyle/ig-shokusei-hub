@@ -8,12 +8,13 @@ import { buildMatrix, cellLabel, readMatrixFilter } from "@/lib/onoff/account-ma
 import { importAccountMatrix, matrixRows, readCell } from "@/lib/onoff/account-matrix-csv";
 import { attrSummary, checkStatus, monthlyCost, nextRenewal, parseFieldDefs, readAttrs, type FieldDef } from "@/lib/onoff/accounts";
 import { accountRows, importAccounts, parseAttrs, type AccountInsert, type AccountPatch } from "@/lib/onoff/accounts-csv";
-import { assetInView, assetRows, csvToAttrs, importAssets, linesToAttrs, normalizeStatus, type AssetInsert, type AssetPatch } from "@/lib/onoff/assets";
+import { HELD_STATUSES, assetInView, assetRows, isHeldStatus, csvToAttrs, importAssets, linesToAttrs, normalizeStatus, type AssetInsert, type AssetPatch } from "@/lib/onoff/assets";
 import { contractRows, diffContracts, parseContractCsv } from "@/lib/onoff/contracts";
 import { decodeCsv, readCsv, toCsv, unescapeCell } from "@/lib/onoff/csv";
+import { isOverdueDue } from "@/lib/onoff/glance";
 import { caseBaseLabel, parseDate, parseLooseDate, todayJst } from "@/lib/onoff/dates";
 import { hasServiceColumns, importPeople, peopleRows, type PersonInsert, type PersonPatch } from "@/lib/onoff/people-csv";
-import { readPeopleSort, sortPeople } from "@/lib/onoff/people";
+import { memberLinkError, readPeopleSort, sortPeople } from "@/lib/onoff/people";
 import { readAdminCsv, reconcile } from "@/lib/onoff/reconcile";
 import { groupServiceAccounts, readServiceSort, sortServiceAccounts } from "@/lib/onoff/service-accounts";
 import { planServiceTemplates } from "@/lib/onoff/templates";
@@ -514,6 +515,15 @@ describe("社員一覧の並べ替え", () => {
 // ── 貸与物 ─────────────────────────────────────────────────
 
 describe("貸与物", () => {
+  it("人が持っている状態はリースも含み、一覧の「貸与」の枠と同じ", () => {
+    expect([...HELD_STATUSES].sort()).toEqual(["リース", "利用中", "利用予定"].sort());
+    for (const s of ["利用中", "利用予定", "リース", "保管", "廃棄予定", "廃棄済み", "譲渡", "故障", "使用不可", "返却済み"]) {
+      expect(isHeldStatus(s)).toBe(assetInView("lent", s));
+    }
+  });
+  it("does not treat stored or disposed assets as held（保管・廃棄・返却済みは返してもらう対象にしない）", () => {
+    for (const s of ["保管", "廃棄済み", "返却済み", "故障"]) expect(isHeldStatus(s)).toBe(false);
+  });
   it("枠：貸与・保管以外はすべて「廃棄」の枠", () => {
     expect(assetInView("lent", "リース")).toBe(true);
     expect(assetInView("stock", "保管")).toBe(true);
@@ -720,5 +730,33 @@ describe("案件の基準日の表示", () => {
   it("入社は入社日、退職は最終出勤と退職日", () => {
     expect(caseBaseLabel({ kind: "JOIN", joinDate: D("2026-04-01"), lastWorkDate: null, leaveDate: null })).toBe("入社 2026/4/1（水）");
     expect(caseBaseLabel({ kind: "LEAVE", joinDate: null, lastWorkDate: D("2026-03-20"), leaveDate: D("2026-03-31") })).toBe("最終出勤 2026/3/20（金） / 退職 2026/3/31（火）");
+  });
+});
+
+describe("社員と職制ハブのメンバーのひも付け", () => {
+  const m = { name: "見本 太郎", archived: false };
+  it("外す・今のまま・まだ誰ともひも付いていない在籍中のメンバーは通す", () => {
+    expect(memberLinkError(null, 5, null, null, 1)).toBeNull();
+    expect(memberLinkError(5, 5, { ...m, archived: true }, { id: 1, name: "見本 太郎" }, 1)).toBeNull();
+    expect(memberLinkError(5, null, m, null, 1)).toBeNull();
+    expect(memberLinkError(5, null, m, { id: 1, name: "見本 太郎" }, 1)).toBeNull();
+  });
+  it("does not link a member already linked to another person（ほかの社員にひも付いているメンバーは止める）", () => {
+    expect(memberLinkError(5, null, m, { id: 2, name: "別の人" }, 1)).toMatch(/社員「別の人」にひも付いています/);
+    expect(memberLinkError(5, null, m, { id: 2, name: "別の人" }, null)).toMatch(/ひも付いています/);
+  });
+  it("does not link a missing or archived member（いない・アーカイブ済みのメンバーは止める）", () => {
+    expect(memberLinkError(5, null, null, null, 1)).toBe("職制ハブのメンバーが見つかりません");
+    expect(memberLinkError(5, 3, { ...m, archived: true }, null, 1)).toMatch(/アーカイブ済み/);
+  });
+});
+
+describe("一目の次の期日", () => {
+  it("今日より前だけ期限切れ。今日・先・期日なしは期限切れにしない", () => {
+    const today = new Date(Date.UTC(2026, 11, 21));
+    expect(isOverdueDue(new Date(Date.UTC(2026, 11, 20)), today)).toBe(true);
+    expect(isOverdueDue(today, today)).toBe(false);
+    expect(isOverdueDue(new Date(Date.UTC(2026, 11, 22)), today)).toBe(false);
+    expect(isOverdueDue(null, today)).toBe(false);
   });
 });

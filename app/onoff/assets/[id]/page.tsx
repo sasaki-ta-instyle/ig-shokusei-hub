@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { asc, eq, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ActionForm, Badge, Card, PageHeader } from "@/components/ui";
-import { HELD_STATUSES, assetAttrs, holderLabel } from "@/lib/onoff/assets";
+import { assetAttrs, holderLabel, isHeldStatus } from "@/lib/onoff/assets";
 import { loadAuditLogs } from "@/lib/onoff/queries";
 import { AssetFields } from "../../_components/AssetFields";
 import { BackLink, Fold, History, STACK_FORM } from "../../_components/ui";
@@ -46,7 +46,7 @@ export default async function OnoffAssetPage({ params }: { params: Promise<{ id:
         title={a.assetNo || "（番号なし）"}
         description={[a.name, a.spec].filter(Boolean).join("・") || undefined}
         actions={
-          (a.personId || a.holder) && HELD_STATUSES.includes(a.status) ? (
+          (a.personId || a.holder) && isHeldStatus(a.status) ? (
             <ActionForm action={returnAsset} submitLabel="返却された（保管にする）" submitVariant="secondary">
               <input type="hidden" name="id" value={a.id} />
             </ActionForm>

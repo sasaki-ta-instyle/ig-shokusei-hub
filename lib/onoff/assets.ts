@@ -12,8 +12,13 @@ export const ASSET_CATEGORIES = ["ノートPC", "デスクトップPC", "携帯�
 
 /** 利用状況。元スプシの値をそのまま使う（「保管中」は「保管」に寄せる）。 */
 export const ASSET_STATUSES = ["利用中", "利用予定", "リース", "保管", "廃棄予定", "廃棄済み", "譲渡", "故障", "使用不可", "返却済み"] as const;
-/** 誰かが持っている状態（退職時に返してもらうもの）。 */
-export const HELD_STATUSES: readonly string[] = ["利用中", "利用予定"];
+/**
+ * 誰かが持っている状態（一覧の「貸与」の枠。退職時に返してもらうもの）。リースも人が持っているので含む。
+ * 貸与の枠・退職の手続きの「返してもらう貸与物」・一目の数・人のページ・退職者が持ったままの知らせは、どれもこれ 1 つで決める。
+ */
+export const HELD_STATUSES: readonly string[] = ["利用中", "利用予定", "リース"];
+/** 状態が「人が持っている」か。 */
+export const isHeldStatus = (status: string): boolean => HELD_STATUSES.includes(status);
 
 /** 一覧の枠。貸与・保管以外（廃棄・譲渡・故障・使用不可・返却済み など）はすべて「廃棄」の枠。 */
 export const ASSET_VIEWS = [
@@ -23,7 +28,7 @@ export const ASSET_VIEWS = [
   { key: "all", label: "すべて" },
 ] as const;
 export type AssetView = (typeof ASSET_VIEWS)[number]["key"];
-const LENT: readonly string[] = ["利用中", "利用予定", "リース"];
+const LENT = HELD_STATUSES;
 const STOCK: readonly string[] = ["保管"];
 
 /** 状態がその枠に入るか。 */

@@ -28,7 +28,7 @@ import { isJpHoliday } from "@/lib/onoff/holidays";
 import { EMPTY_INTAKE, intakeCaseNote, intakeDataOf, intakeJinjerGroup, intakeTarget, intakeTaskAdjustments, readIntake } from "@/lib/onoff/intake";
 import { addBusinessDays, computeDue, defaultTiming, dueFromInput, endOfWeek, offsetLabel, recalcDues } from "@/lib/onoff/schedule";
 import { homeBucket, readWho, whoKey } from "@/lib/onoff/task-view";
-import { buildWeeklyDigests, type DigestTask } from "@/lib/onoff/weekly-notify";
+import { buildWeeklyDigests, digestBlockReason, type DigestTask } from "@/lib/onoff/weekly-notify";
 import { middleware } from "@/middleware";
 import { can, type Actor } from "@/lib/authz";
 import { HUB_TEMPLATES } from "@/db/onoff-seed-data";
@@ -299,6 +299,20 @@ describe("buildWeeklyDigests", () => {
     expect(ds[0].lines[0]).toMatch(/^:red_circle: /);
     expect(ds[0].text).toContain("期限切れ 1件");
     expect(JSON.stringify(ds[0].blocks)).toContain("https://x/onoff");
+  });
+  it("送らない理由のある人も手順はまとめ、理由を付けて返す（送るかは実行側が決める）", () => {
+    const ds = buildWeeklyDigests([t(1, "2026-12-24", 1)], [{ ...members[0], blockedReason: "アーカイブ済み" }], today, "u");
+    expect(ds.map((d) => [d.name, d.blockedReason])).toEqual([["A", "アーカイブ済み"]]);
+  });
+  it("週次 DM は入退社を使える人（管理者・労務・総務の印）だけ。オーナー・印なし・アーカイブ済みには送らない", () => {
+    const base = { id: 1, name: "A", role: "member" as const, isAdmin: false, isOwner: false, isBackoffice: false, archived: false };
+    expect(digestBlockReason({ ...base, isBackoffice: true })).toBeNull();
+    expect(digestBlockReason({ ...base, role: "chief", isAdmin: true })).toBeNull();
+    expect(digestBlockReason(base)).toMatch(/入退社を使えない/);
+    expect(digestBlockReason({ ...base, role: "chief" })).toMatch(/入退社を使えない/);
+    expect(digestBlockReason({ ...base, isBackoffice: true, isOwner: true })).toMatch(/入退社を使えない/);
+    expect(digestBlockReason({ ...base, isAdmin: true, isOwner: true })).toMatch(/入退社を使えない/);
+    expect(digestBlockReason({ ...base, isBackoffice: true, archived: true })).toBe("アーカイブ済み");
   });
   it("30 行を超えたら残りは件数だけ", () => {
     const many = Array.from({ length: 35 }, (_, i) => t(i + 1, "2026-12-24", 1));

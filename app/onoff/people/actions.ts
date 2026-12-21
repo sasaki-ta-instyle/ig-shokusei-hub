@@ -1,6 +1,7 @@
 "use server";
 /**
  * 社員（hr_people）の保存。入口で requireOnoff（onoff.use）→ 入力検証（lib/validate）→ 保存と変更履歴（同じトランザクション）。
+ * 「職制ハブのメンバー」のひも付けも同じ保存で直す（./hub-link.ts。ほかの社員にひも付いているメンバーは選べない）。
  */
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -15,8 +16,10 @@ import { loadLedger } from "@/lib/onoff/queries";
 import { makeStore, writeAudit } from "@/lib/onoff/store";
 import { onoffAction, requireOnoff, revalidateOnoff, toActionError, type ActionResult } from "../_lib/guard";
 import { csvFile, optDate } from "../_lib/input";
+import { auditMemberLink, isMemberLinkConflict, readMemberLink } from "./hub-link";
 
 const NOTE_MAX = 2000;
+const LINK_CONFLICT = "そのメンバーはほかの社員にひも付いています。画面を開き直して選び直してください";
 
 function personFields(fd: FormData) {
   const email = v.optionalText(fd, "email", "メールアドレス", { max: 200 })?.toLowerCase() ?? null;
@@ -46,11 +49,14 @@ export async function createPerson(_prev: ActionResult, fd: FormData): Promise<A
   try {
     const data = personFields(fd);
     id = await db.transaction(async (tx) => {
-      const [p] = await tx.insert(schema.hrPeople).values(data).returning();
+      const memberId = await readMemberLink(tx, fd, null, null);
+      const [p] = await tx.insert(schema.hrPeople).values({ ...data, memberId }).returning();
       await writeAudit(tx, actor, { entity: "person", entityId: p.id, personId: p.id, action: "追加", summary: `社員を追加：${p.name}` });
+      await auditMemberLink(tx, actor, p, null, memberId);
       return p.id;
     });
   } catch (err) {
+    if (isMemberLinkConflict(err)) return { ok: false, error: LINK_CONFLICT };
     return toActionError(err);
   }
   revalidateOnoff();
@@ -61,18 +67,25 @@ export async function updatePerson(_prev: ActionResult, fd: FormData): Promise<A
   return onoffAction(async (actor) => {
     const id = v.id(fd, "id", "社員");
     const data = personFields(fd);
-    await db.transaction(async (tx) => {
-      const [before] = await tx.select().from(schema.hrPeople).where(eq(schema.hrPeople.id, id)).for("update");
-      if (!before) throw new v.ValidationError("社員が見つかりません");
-      await tx.update(schema.hrPeople).set(data).where(eq(schema.hrPeople.id, id));
-      await writeAudit(tx, actor, {
-        entity: "person",
-        entityId: id,
-        personId: id,
-        action: "変更",
-        summary: `${data.name}：${before.status !== data.status ? `在籍状況を「${data.status === "LEFT" ? "退職" : "在籍"}」に` : "社員情報を変更"}`,
+    try {
+      await db.transaction(async (tx) => {
+        const [before] = await tx.select().from(schema.hrPeople).where(eq(schema.hrPeople.id, id)).for("update");
+        if (!before) throw new v.ValidationError("社員が見つかりません");
+        const memberId = await readMemberLink(tx, fd, id, before.memberId);
+        await tx.update(schema.hrPeople).set({ ...data, memberId }).where(eq(schema.hrPeople.id, id));
+        await writeAudit(tx, actor, {
+          entity: "person",
+          entityId: id,
+          personId: id,
+          action: "変更",
+          summary: `${data.name}：${before.status !== data.status ? `在籍状況を「${data.status === "LEFT" ? "退職" : "在籍"}」に` : "社員情報を変更"}`,
+        });
+        await auditMemberLink(tx, actor, { id, name: data.name }, before.memberId, memberId);
       });
-    });
+    } catch (err) {
+      if (isMemberLinkConflict(err)) throw new v.ValidationError(LINK_CONFLICT);
+      throw err;
+    }
     return "保存しました";
   });
 }
