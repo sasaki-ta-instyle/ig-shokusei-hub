@@ -6,7 +6,7 @@ import "server-only";
 import { and, asc, eq, isNull, max, ne, sql } from "drizzle-orm";
 import { forbidden, notFound } from "next/navigation";
 import { db, schema } from "@/db/client";
-import { assertCan, type Actor } from "@/lib/authz";
+import { assertCan, can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { PROJECT_STATUSES } from "@/lib/status";
 import { taskStatusEnum, judgementEnum } from "@/db/schema";
@@ -176,7 +176,7 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
   assertKnownKeys(src, PROJECT_KEYS);
   // KGI・測る時期・結果だけの更新は主もできる（project.editKgi）。ほかの項目が 1 つでも混ざれば project.editProps
   const keys = Object.keys(src);
-  if (keys.length > 0 && keys.every((k) => KGI_KEYS.has(k))) {
+  if (keys.length > 0 && keys.every((k) => KGI_KEYS.has(k)) && !can(actor, "project.editProps", refOf(p))) {
     assertCan(actor, "project.editKgi", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
   } else {
     assertCan(actor, "project.editProps", refOf(p));

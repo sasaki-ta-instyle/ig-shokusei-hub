@@ -10,7 +10,7 @@ import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/stat
 import { formatDate } from "@/lib/format";
 import { SaverMessage, useSaver } from "./useSaver";
 import { SavedSelect } from "./SavedSelect";
-import { DATE_INPUT_MAX } from "@/lib/dates";
+import { SavedDateInput } from "./SavedDateInput";
 
 export type ProjectPropsData = {
   id: number;
@@ -147,14 +147,7 @@ export function ProjectProps({
 
   const dateField = (key: "startDate" | "endDate" | "kgiMeasureAt", label: string) =>
     editable(key) ? (
-      <input
-        key={`${key}:${p[key] ?? ""}`}
-        aria-label={label}
-        type="date" max={DATE_INPUT_MAX}
-        className="input"
-        defaultValue={p[key] ?? ""}
-        onChange={(e) => void save({ [key]: e.target.value || null })}
-      />
+      <SavedDateInput aria-label={label} className="input" value={p[key]} onSave={(v) => save({ [key]: v })} />
     ) : (
       <span className="num text-left">{formatDate(p[key], { withYear: true })}</span>
     );

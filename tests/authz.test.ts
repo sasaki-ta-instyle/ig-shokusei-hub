@@ -68,12 +68,15 @@ describe("authz", () => {
     expect(can(member, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
   });
 
-  it("プロジェクトを作れるメンバー：自職制に作れるだけで、見る・直す範囲はメンバーのまま", () => {
+  it("プロジェクトを作れるメンバー：自職制に作れて、アサインされたものはプロパティも直せる。見る範囲はメンバーのまま", () => {
     const maker = actor("member", { canCreateProject: true });
     expect(can(member, "project.create", { shokuseiId: PR })).toBe(false);
     expect(can(maker, "project.create", { shokuseiId: PR })).toBe(true);
     expect(can(maker, "project.create", { shokuseiId: CR })).toBe(false);
-    expect(can(maker, "project.editProps", { ...ownPublic, memberIds: [10] })).toBe(false);
+    expect(can(maker, "project.editProps", { ...ownPublic, memberIds: [maker.id] })).toBe(true);
+    expect(can(maker, "project.editProps", { ...ownPublic, memberIds: [99] })).toBe(false);
+    expect(can(maker, "project.editProps", { ...otherPublic, memberIds: [maker.id] })).toBe(false);
+    expect(can(member, "project.editProps", { ...ownPublic, memberIds: [member.id] })).toBe(false);
     expect(can(maker, "project.archive", { ...ownPublic, memberIds: [10] })).toBe(false);
     expect(can(maker, "project.delete", { shokuseiId: PR })).toBe(false);
     expect(can(maker, "project.view", { ...ownPublic, isPrivate: true })).toBe(false);

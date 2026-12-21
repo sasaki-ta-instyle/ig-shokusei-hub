@@ -238,13 +238,17 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "master.view": (a) => a.role === "admin" || a.role === "chief",
   "master.edit": (a) => a.role === "admin",
 
-  // メンバーは管理者が許可した人だけ（作るだけ。見る・直す範囲はメンバーのまま。作った人はアサインされる）
+  // メンバーは管理者が許可した人だけ（作った人はアサインされる）。見る範囲はメンバーのまま
   "project.create": (a, r) =>
     a.role === "admin" ||
     ((a.role === "chief" || a.role === "lead" || (a.role === "member" && a.canCreateProject === true)) &&
       inOwnShokusei(a, r.shokuseiId)),
+  // 作れるメンバーは、自職制でアサインされているプロジェクトのプロパティも直せる（作ったものを自分で整えられるように）。
+  // アーカイブ・削除は職制長・上長のまま
   "project.editProps": (a, r) =>
-    a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)),
+    a.role === "admin" ||
+    ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId)) ||
+    (a.role === "member" && a.canCreateProject === true && inOwnShokusei(a, r.shokuseiId) && isParticipant(a, r)),
   // KGI を持つ主（職制長・上長でなくても）は、自分のプロジェクトの KGI と結果を直せる（design.md §6-1）
   "project.editKgi": (a, r) =>
     a.role === "admin" ||
