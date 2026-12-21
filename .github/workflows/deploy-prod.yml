@@ -76,6 +76,8 @@ jobs:
           mkdir -p _deploy/db _deploy/scripts
           cp -r db/migrations _deploy/db/migrations
           cp scripts/migrate.mjs _deploy/scripts/migrate.mjs
+          # ig-onoff からの一回限りの移行（docs/onoff.md「データの移し方」）。サーバで手で流す
+          cp scripts/import-onoff.mjs scripts/import-onoff-lib.mjs _deploy/scripts/
           test -d node_modules/drizzle-orm || { echo "::error::node_modules/drizzle-orm not found"; exit 1; }
           rm -rf _deploy/node_modules/drizzle-orm
           cp -RL node_modules/drizzle-orm _deploy/node_modules/drizzle-orm

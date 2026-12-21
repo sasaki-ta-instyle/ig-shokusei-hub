@@ -1,0 +1,451 @@
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <a href="#top" aria-label="ページの先頭へ"><img src="https://cpc.instyle.group/_shared/static/logo.svg" alt="INSTYLE GROUP"></a>
+      <div class="sidebar-brand-label">職制ハブ マニュアル / 入退社</div>
+    </div>
+
+    <details class="toc-collapse" open>
+      <summary>目次</summary>
+      <div class="toc-section">
+        <div class="toc-title">概要</div>
+        <ul class="toc-list">
+          <li><a href="#top">トップ</a></li>
+          <li><a href="#about">入退社でできること</a></li>
+          <li><a href="#flow">入社・退職の流れ</a></li>
+          <li><a href="#week">今週やること</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">手続き</div>
+        <ul class="toc-list">
+          <li><a href="#join">入社を登録する</a></li>
+          <li><a href="#tasks">手順を進める</a></li>
+          <li><a href="#hub-register">職制ハブに登録する</a></li>
+          <li><a href="#leave">退職を進める</a></li>
+          <li><a href="#hub-archive">職制ハブでアーカイブする</a></li>
+          <li><a href="#finish">手続きを完了にする</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">台帳</div>
+        <ul class="toc-list">
+          <li><a href="#people">社員</a></li>
+          <li><a href="#accounts">アカウント</a></li>
+          <li><a href="#contracts">契約と更新・棚卸し</a></li>
+          <li><a href="#csv">CSV で出す・入れる</a></li>
+          <li><a href="#assets">貸与物</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">現場とのやり取り</div>
+        <ul class="toc-list">
+          <li><a href="#intake">入社情報フォームと受付</a></li>
+          <li><a href="#cards">名刺・マグネット</a></li>
+          <li><a href="#slack">毎週月曜の Slack</a></li>
+          <li><a href="#person">人のページの「入退社」</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">管理者だけ</div>
+        <ul class="toc-list">
+          <li><a href="#admin">管理者だけの操作</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
+        <div class="toc-title">困ったとき</div>
+        <ul class="toc-list">
+          <li><a href="#faq">よくある質問</a></li>
+        </ul>
+      </div>
+    </details>
+  </aside>
+
+  <main class="main">
+
+    <header class="hero" id="top">
+      <span class="hero-eyebrow">職制ハブ マニュアル / 入退社・労務・総務向け</span>
+      <h1>入社から退職まで、<br>一人を一目で見る</h1>
+      <p>入退社は、入社・退職の手続き、職制ハブへの登録、アカウント、貸与物を 1 か所で持つ画面です。左メニューに <span class="ui">入退社</span> が出ている人（「労務・総務」の印のある人と管理者）が使えます。このページでは、毎週の手順の進め方と、社員・アカウント・貸与物の台帳の見方を説明します。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://app.instyle.group/ig-shokusei-hub/onoff" target="_blank" rel="noopener">入退社を開く</a>
+        <a class="btn btn-secondary" href="#week">今週やることへ</a>
+      </div>
+      <p style="margin-top:20px;font-size:0.75rem;">画面の写真はテスト用のデータです。人の名前・数字は本物ではありません。</p>
+    </header>
+
+    <section id="about">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">入退社でできること</h2>
+      <p class="section-lead">入社・退職のたびに、手順・アカウント・貸与物・職制ハブを別々に直さなくて済むようにします。</p>
+      <div class="table-wrap"><table>
+        <tr><th>タブ</th><th>中身</th></tr>
+        <tr><td><span class="ui">今週やること</span></td><td>自分（と自分の担当区分）の、まだ済んでいない手順を期日ごとに並べる</td></tr>
+        <tr><td><span class="ui">入社・退職者</span></td><td>1 人 1 枚の手続き。開くと、その人の手順を担当区分の区別なく時系列で見られる</td></tr>
+        <tr><td><span class="ui">受付</span></td><td>現場のフォームから届いた入社情報。確かめて取り込むと入社の手続きが始まる</td></tr>
+        <tr><td><span class="ui">社員</span></td><td>社員の台帳。アルバイト・派遣・業務委託・退職した人も入る</td></tr>
+        <tr><td><span class="ui">アカウント</span></td><td>契約しているサービスと、だれがアカウントを持っているか。契約と更新日、棚卸し</td></tr>
+        <tr><td><span class="ui">貸与物</span></td><td>PC・携帯・周辺機器・モニター・OA 機器と、だれに貸しているか</td></tr>
+      </table></div>
+      <h3>社員と職制ハブのメンバーは別の台帳です</h3>
+      <p>入退社の「社員」は、ログインしない人（アルバイト・派遣・業務委託・退職した人）も入る台帳です。職制ハブのメンバー（ログインして使う人）とは別に持ち、同じ人はひも付けて扱います。ひも付けは、入社の手順 <span class="ui">職制ハブに登録する</span> で付くほか、手続きの会社アドレスがメンバーのメールと同じなら自動で付きます。</p>
+      <p>ひも付いている人は、社員の一覧・人ごとの表の <span class="ui">職制ハブ</span> の列に「登録済み」と出て、職制ハブの人のページに <a href="#person">入退社の欄</a> が出ます。</p>
+    </section>
+
+    <section id="flow">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">入社・退職の流れ</h2>
+      <p class="section-lead">どちらも「手続きを登録 → 手順にチェック → 完了」の 3 段です。</p>
+      <h3>入社</h3>
+      <ol>
+        <li>入社を登録する（現場のフォームから取り込むか、<span class="ui">入社・退職を登録</span>）。社員の台帳に入る</li>
+        <li>並んだ手順を、期日に合わせてチェックしていく</li>
+        <li>入社日の 3 営業日前までに <span class="ui">職制ハブに登録する</span>（ログインできるようにする）</li>
+        <li>アカウントの作成の手順にチェックすると、その人のアカウントが台帳に増える</li>
+        <li>PC などを渡したら、貸与物の利用者にその人を選ぶ</li>
+        <li>全部済んだら <span class="ui">すべて完了にする</span></li>
+      </ol>
+      <h3>退職</h3>
+      <ol>
+        <li>社員のページで <span class="ui">退職の手続きを始める</span>。その人が持っているアカウントの削除の手順だけが並ぶ</li>
+        <li>各サービスで消したら、削除の手順にチェック（台帳のアカウントが削除済みになる）</li>
+        <li>貸与物が返ってきたら <span class="ui">返却された</span></li>
+        <li>退職日に <span class="ui">職制ハブのメンバーをアーカイブする</span>（ログインできなくなる）</li>
+        <li>全部済んだら <span class="ui">すべて完了にする</span>。社員の台帳が「退職」になる</li>
+      </ol>
+    </section>
+
+    <section id="week">
+      <div class="section-eyebrow">概要</div>
+      <h2 class="section-title">今週やること</h2>
+      <p class="section-lead">入退社を開くと最初に出る画面です。まずここから片付けます。</p>
+      <figure class="shot"><a href="img/o-week.png" target="_blank"><img src="img/o-week.png" alt="今週やることの画面" loading="lazy"></a><figcaption>期限切れ → 今週 → 来週 → 再来週以降 → 期日なし の順に並ぶ</figcaption></figure>
+      <ul>
+        <li>出るのは、進行中の手続きの、まだ済んでいない手順だけです</li>
+        <li>最初は <span class="ui">自分</span>：自分が担当の手順と、自分の担当区分で担当者が決まっていない手順</li>
+        <li>上のタブで担当区分ごと・<span class="ui">全員</span>、右の選択で担当者ごとに切り替えられます</li>
+        <li>上の 3 つの数字は、期限切れ・今週の期日・まだ済んでいない手順の合計です</li>
+        <li>更新日が 30 日以内に来る契約も <span class="ui">更新が近い契約</span> に出ます。<span class="ui">自分</span> では自分の担当区分のサービスだけです（<a href="#contracts">契約と更新</a>）</li>
+      </ul>
+      <p>手順の行は、ここでそのままチェックできます。行を押して開くと、担当者・期日・メモを直せ、<span class="ui">（名前）の手続きを開く</span> でその人の手続きのページに移れます。</p>
+    </section>
+
+    <section id="join">
+      <div class="section-eyebrow">手続き</div>
+      <h2 class="section-title">入社を登録する</h2>
+      <p class="section-lead">現場のフォームから届いたものは <a href="#intake">受付</a> から取り込みます。フォームを使わないときは、ここから登録します。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">入社・退職者</span> → <span class="ui">入社・退職を登録</span> で <span class="ui">入社</span> を選ぶ</h3>
+        <p>氏名・所属会社・雇用区分・入社日（発令日）は必ず入れます。フリガナ・ローマ字・担当・部署・カラーは名刺などに使います。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3><span class="ui">作るアカウント</span> を確かめる</h3>
+        <p>所属会社と雇用区分から、作るサービスに最初からチェックが付きます。部署ごとの <span class="ui">標準セット</span> を押すとまとめて切り替わります。チェックしたサービスだけ「アカウントを作成する」手順が入ります。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3><span class="ui">登録して手順を作る</span></h3>
+        <p>雇用区分と所属会社に合った手順が、期日つきで並びます。期日は入社日から自動で出ます。社員の台帳にもこの人が入ります。</p>
+      </div></div>
+      <h3>手続きのページ</h3>
+      <figure class="shot"><a href="img/o-case.png" target="_blank"><img src="img/o-case.png" alt="入社の手続きのページ" loading="lazy"></a><figcaption>左に進み具合と手順、右にアカウント・貸与物・入力する情報</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>どこ</th><th>中身</th></tr>
+        <tr><td>進み具合</td><td>担当区分ごとの 済んだ数 / 手順の数（対象外は数えない）</td></tr>
+        <tr><td>手順</td><td>期日の順。上のタブで担当区分を絞る・<span class="ui">未完了だけ表示</span></td></tr>
+        <tr><td><span class="ui">作成済みのアカウント</span></td><td>作成の手順にチェックすると増える</td></tr>
+        <tr><td><span class="ui">貸している貸与物</span></td><td>貸与物の利用者にこの人を選ぶと出る</td></tr>
+        <tr><td><span class="ui">入力する情報</span></td><td>会社アドレス・Dialpad 個人番号・PC 管理番号。名刺表と職制ハブの登録に使う。パスワードは書かない（1Password で渡す）</td></tr>
+        <tr><td><span class="ui">Jinjer 登録項目</span></td><td>Jinjer に入れる値の控え。正社員の値が最初から入っている。業務委託・派遣は原則登録しない</td></tr>
+        <tr><td><span class="ui">作るアカウントを追加</span></td><td>あとから作成の手順を足す</td></tr>
+        <tr><td><span class="ui">この人だけの手順を追加</span></td><td>ひな形に無い臨時の作業を 1 件足す</td></tr>
+        <tr><td><span class="ui">基本情報を編集</span></td><td>入社日などを直すと、手で変えていない期日は計算し直す。会社・雇用区分を変えても手順は増減しないので、要るものは足す・対象外にする</td></tr>
+        <tr><td><span class="ui">変更履歴</span></td><td>だれがいつ何をしたか</td></tr>
+      </table></div>
+    </section>
+
+    <section id="tasks">
+      <div class="section-eyebrow">手続き</div>
+      <h2 class="section-title">手順を進める</h2>
+      <p class="section-lead">済んだら左のチェック。行を押すと、担当者・期日・メモを直せます。</p>
+      <ul>
+        <li><strong>チェック</strong>：完了。外すと未完了に戻る</li>
+        <li><strong><span class="ui">この人は対象外にする</span></strong>：この人には要らない手順。進み具合に数えない。<span class="ui">未着手に戻す</span> で戻せる</li>
+        <li><strong>担当者</strong>：未定にすると、その担当区分の全員の「今週やること」に出る</li>
+        <li><strong>期日</strong>：手で変えると期日の横に「＊」が付く。<span class="ui">期日を自動計算に戻す</span> で戻せる</li>
+        <li><strong>完了の条件</strong>：手順を開くと出る（「送付完了」など）</li>
+        <li><strong>入力する値のある手順</strong>：会社アドレスなどは手順の中で入れられる。行に「未入力」と赤く出る</li>
+        <li><strong>この人だけの手順</strong>：開いて <span class="ui">削除</span> できる。ひな形からの手順は消さずに対象外にする</li>
+      </ul>
+      <div class="callout"><div class="callout-icon info">i</div><div><strong>アカウントの手順は台帳とつながっています</strong><p>「〇〇のアカウントを作成する」にチェックすると、その人のアカウントが台帳に入ります。「〇〇のアカウントを削除する」にチェックすると削除済みになります。チェックを外すと元に戻ります。</p></div></div>
+    </section>
+
+    <section id="hub-register">
+      <div class="section-eyebrow">手続き</div>
+      <h2 class="section-title">職制ハブに登録する</h2>
+      <p class="section-lead">入社日の 3 営業日前が期日の手順です。ここで職制ハブのメンバーを作り、ログインできるようにします。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>手順 <span class="ui">職制ハブに登録する</span> を開く</h3>
+        <p>行には「職制ハブ：未登録」と赤く出ています。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>名前・メール・入社日・主な職制・上長を入れて <span class="ui">職制ハブに登録する</span></h3>
+        <ul>
+          <li>名前・入社日・メールは手続きから入っています（メールは「会社アドレス」を入れてあれば）</li>
+          <li>メールは会社のアドレス（@instyle.group）だけ。Google ログインに使い、@ より前が人のページの URL になります</li>
+          <li>ほかのメンバーと同じ名前・同じメール・@ より前が同じものは登録できません</li>
+          <li>役割はメンバーで作られます。職制長・上長にする・兼務・グレード・報酬は、ここでは入れません（管理 → メンバー と人のページ）</li>
+        </ul>
+      </div></div>
+      <p>登録すると社員の台帳とひも付き、手順は完了になります。この手順はチェックだけでは完了にできません（先に登録が要ります）。</p>
+    </section>
+
+    <section id="leave">
+      <div class="section-eyebrow">手続き</div>
+      <h2 class="section-title">退職を進める</h2>
+      <p class="section-lead">社員のページから始めると、その人が実際に持っているアカウントの削除だけが並びます。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">社員</span> → その人 → <span class="ui">退職の手続きを始める</span></h3>
+        <p>種別が退職になり、氏名・会社などが写ります。<span class="ui">入社・退職を登録</span> で退職を選び、<span class="ui">社員一覧から選ぶ</span> で選んでも同じです。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>最終出勤日・退職日を入れて <span class="ui">登録して手順を作る</span></h3>
+        <p>どちらか片方でも登録できます。期日は最終出勤日と退職日から出ます（片方しか無ければ、ある方から）。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>右の <span class="ui">削除が必要なアカウント</span> を空にする</h3>
+        <p>各サービスで実際に消してから、削除の手順にチェックします。チェックするとここから消えます。手順の無いサービスは、サービスのページで「削除済み」にします。</p>
+      </div></div>
+      <div class="step"><div class="step-num">4</div><div class="step-body">
+        <h3>右の <span class="ui">返してもらう貸与物</span> を空にする</h3>
+        <p>返ってきたら <span class="ui">返却された</span>。利用者が外れて「保管」になります。</p>
+      </div></div>
+      <div class="callout"><div class="callout-icon warn">!</div><div><strong>社員一覧にいない人の退職</strong><p><span class="ui">一覧にいない人（下に入力）</span> で登録すると、持っているアカウントが分からないので、削除の手順は条件に合うものが全部並びます。要らないものは対象外にします。職制ハブのアーカイブもできません。</p></div></div>
+    </section>
+
+    <section id="hub-archive">
+      <div class="section-eyebrow">手続き</div>
+      <h2 class="section-title">職制ハブでアーカイブする</h2>
+      <p class="section-lead">退職日が期日の手順です。ひも付いた職制ハブのメンバーをアーカイブします。</p>
+      <p>手順 <span class="ui">職制ハブのメンバーをアーカイブする</span> を開き、<span class="ui">職制ハブのメンバーをアーカイブする</span> を押します（確認が出ます）。アーカイブするとログインできなくなり、メンバーの一覧から外れます。ログや数字は残ります。</p>
+      <ul>
+        <li><strong>だれかの上長になっている人</strong>：止まります。上長を付け替えてからもう一度押します</li>
+        <li><strong>管理者・オーナーの人</strong>：ここではアーカイブできません（管理 → メンバー）</li>
+        <li><strong>職制ハブにひも付いていない人</strong>（アルバイトなど）：要らないので <span class="ui">この人は対象外にする</span></li>
+      </ul>
+      <p>この手順も、チェックだけでは完了にできません（アーカイブが済んでから）。</p>
+    </section>
+
+    <section id="finish">
+      <div class="section-eyebrow">手続き</div>
+      <h2 class="section-title">手続きを完了にする</h2>
+      <p>手続きのページの上の <span class="ui">すべて完了にする</span> を押します。内定辞退などで取りやめるときは <span class="ui">中止（内定辞退など）</span>。どちらも <span class="ui">進行中に戻す</span> で戻せます。</p>
+      <ul>
+        <li>退職を完了にすると、社員の台帳が「退職」になり、退職日が入ります（戻すと在籍に戻る）</li>
+        <li>完了・中止の手続きは「今週やること」に出なくなります。<span class="ui">入社・退職者</span> の状態のタブで見られます</li>
+      </ul>
+    </section>
+
+    <section id="people">
+      <div class="section-eyebrow">台帳</div>
+      <h2 class="section-title">社員</h2>
+      <p class="section-lead">入社の登録で自動で増えます。手順を使わない人は <span class="ui">社員を追加</span> で手で足します。</p>
+      <figure class="shot"><a href="img/o-people.png" target="_blank"><img src="img/o-people.png" alt="社員の一覧" loading="lazy"></a><figcaption>右の 4 列で、その人の今が一目で分かる</figcaption></figure>
+      <div class="table-wrap"><table>
+        <tr><th>列</th><th>中身</th></tr>
+        <tr><td>アカウント</td><td>削除済み以外の数。退職した人に残っていると赤く「〇 残っている」</td></tr>
+        <tr><td>貸与物</td><td>利用中・利用予定で貸している数</td></tr>
+        <tr><td>職制ハブ</td><td>登録済み（押すと人のページ）/ アーカイブ済み / 未登録</td></tr>
+        <tr><td>進行中の手続き</td><td>入社・退職の 済んだ数 / 手順の数 と、次の期日。押すと手続きのページ</td></tr>
+      </table></div>
+      <ul>
+        <li>上のタブで 在籍 / 退職 / すべて。右の欄で名前・会社・アドレスを探す。見出しを押すと並べ替え</li>
+        <li>退職した人にアカウントが残っていると、上に赤い知らせが出ます</li>
+        <li>社員のページでは、持っているアカウントをその場で直せ、アカウントの追加・貸与物の返却・変更履歴が見られます</li>
+      </ul>
+    </section>
+
+    <section id="accounts">
+      <div class="section-eyebrow">台帳</div>
+      <h2 class="section-title">アカウント</h2>
+      <p class="section-lead">Google Workspace・Slack・Jinjer・SmartHR・Sansan・お弁当など、会社で契約しているサービスごとに、だれがアカウントを持っているかを持ちます。</p>
+      <p>上のタブで見方を切り替えます。</p>
+      <div class="table-wrap"><table>
+        <tr><th>見方</th><th>中身</th></tr>
+        <tr><td><span class="ui">サービスごと</span></td><td>サービスのカード、更新が近い契約（60 日以内）、月額の合計（概算）と会社別・空き席、標準セット</td></tr>
+        <tr><td><span class="ui">人ごと</span></td><td>人 × サービスの表。● は利用中、数字は 1 人で複数（グループアドレスなど）</td></tr>
+        <tr><td><span class="ui">契約ごと</span></td><td>更新日・支払い・契約数と使っている数・費用の概算（<a href="#contracts">次の章</a>）</td></tr>
+      </table></div>
+      <figure class="shot"><a href="img/o-by-person.png" target="_blank"><img src="img/o-by-person.png" alt="人ごとのアカウントの表" loading="lazy"></a><figcaption>人ごと：職制ハブ・貸与物の数も並ぶので、1 行でその人の全体が見える</figcaption></figure>
+      <h3>サービスのページ</h3>
+      <ul>
+        <li>アカウントの状態は 利用中 / 停止中 / 削除済み。左のチェックで選んで <span class="ui">選んだアカウントを変更</span> でまとめて変えられる</li>
+        <li><span class="ui">アカウントを追加</span>：人を選んで足す。メール / ID が空なら社員のアドレス</li>
+        <li><span class="ui">サービスの設定を変える</span>：契約数・月額・更新日・管理画面の URL、入社時に作る対象（雇用区分・会社）、サービスだけの項目（権限など）</li>
+        <li>入社・退職の手順に入れるサービスは、設定の <span class="ui">入社時の「アカウントを作成する」、退職時の「アカウントを削除する」を自動で手順に入れる</span> にチェック</li>
+        <li>解約したら <span class="ui">使っている</span> を外す（手順にも出なくなる）</li>
+      </ul>
+      <h3>退職した人の消し忘れを見る</h3>
+      <p><span class="ui">人ごと</span> → <span class="ui">退職（消し忘れの確認）</span>。残っている数が赤く出ます。各サービスで消したことを確かめてから、左のチェックで人を選び <span class="ui">選んだ人のアカウントをすべて削除済みにする</span>。</p>
+    </section>
+
+    <section id="contracts">
+      <div class="section-eyebrow">台帳</div>
+      <h2 class="section-title">契約と更新・棚卸し</h2>
+      <p class="section-lead">更新の手続きと、台帳と実際の利用者のずれを、ここで拾います。</p>
+      <h3>更新</h3>
+      <ul>
+        <li><span class="ui">契約ごと</span> は更新日の近い順。上に月額・年額の合計（概算）、60 日以内に更新、契約数を超えている、要棚卸しの数</li>
+        <li>更新日が 30 日以内に来る契約は「今週やること」にも出ます（14 日以内は赤）</li>
+        <li>更新の手続きが済んだら、サービスのページの <span class="ui">更新済みにする（次回へ進める）</span></li>
+        <li>月額 = 固定の月額 ＋ 1 アカウントの月額 × 契約数（契約数が無ければ利用中の数）。空き = 契約数 −（利用中 ＋ 停止中）。年払いは月割り</li>
+        <li><span class="ui">まとめて編集</span> で表のまま直せます</li>
+      </ul>
+      <h3>棚卸し</h3>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>サービスの管理画面から、利用者一覧を CSV で書き出す</h3>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>サービスのページの <span class="ui">管理画面の利用者一覧と突き合わせる（棚卸し）</span> で読ませて <span class="ui">台帳と比べる</span></h3>
+        <p>「台帳にだけある（管理画面では消えている）」と「管理画面にだけある（台帳に無い）」が出ます。その場で台帳を直せます。メールの列は自動で探します。CSV が出せないサービスは、管理画面を見ながら台帳を直します。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>直し終えたら日付を入れて <span class="ui">棚卸しした</span></h3>
+        <p>日付が残り、契約ごとの表の「棚卸し」に出ます。</p>
+      </div></div>
+    </section>
+
+    <section id="csv">
+      <div class="section-eyebrow">台帳</div>
+      <h2 class="section-title">CSV で出す・入れる</h2>
+      <p class="section-lead">まとめて直すときは、出した CSV を直して戻します。どの取り込みも、最初は <span class="ui">確認だけ</span> にチェックが入っています。</p>
+      <div class="table-wrap"><table>
+        <tr><th>どこ</th><th>出す</th><th>入れる</th></tr>
+        <tr><td>社員</td><td><span class="ui">CSV で出力</span></td><td><span class="ui">CSV で取り込み</span></td></tr>
+        <tr><td>アカウント（サービスごと）</td><td>サービスのページ・一覧</td><td><span class="ui">CSV で取り込み</span>。空欄のセルは今の値を消さない</td></tr>
+        <tr><td>アカウント（人ごと）</td><td><span class="ui">この表を CSV で出力</span>（絞り込んだまま出る）</td><td>● を付けたり消したりして戻す。<span class="ui">空欄のセルを「アカウントなし」として扱う</span> にすると残っているものを削除済みにする</td></tr>
+        <tr><td>契約</td><td>—</td><td><span class="ui">CSV でまとめて入れる</span></td></tr>
+        <tr><td>貸与物</td><td><span class="ui">CSV で出力</span></td><td><span class="ui">CSV で取り込み</span>。元の「貸与状況一覧」スプシの CSV もそのまま読める</td></tr>
+      </table></div>
+      <p>CSV で入れたアカウントは、入社・退職の手順を動かしません。読み方の細かい決まりは、各取り込み画面の「読み方」にあります。</p>
+    </section>
+
+    <section id="assets">
+      <div class="section-eyebrow">台帳</div>
+      <h2 class="section-title">貸与物</h2>
+      <p class="section-lead">MacBook Air などの PC、携帯、マウス・トラックパッド・キーボードなどの周辺機器、モニター、OA 機器・タブレットと、だれに貸しているか。</p>
+      <ul>
+        <li>上のタブで 貸与 / 保管 / 廃棄 / すべて、下のタブで種別。管理番号・利用者・デバイス名で探せる</li>
+        <li><span class="ui">貸与物を追加</span>：種別・管理番号・状態・デバイス名・仕様・電話番号・利用者・利用部門・設置場所・その他の項目・備考</li>
+        <li>社員に貸すときは <span class="ui">利用者（社員）</span> でその人を選ぶ。会議室・店舗など社員でないときは <span class="ui">利用者（社員以外）</span></li>
+        <li>返ってきたら <span class="ui">返却された（保管にする）</span>。利用者が外れて「保管」になる</li>
+        <li>利用者が退職した人だと「退職」と赤く出る。退職した人が利用中のまま持っていると、上に赤い知らせが出る</li>
+        <li>社員に貸しているものは、その人の社員のページと、退職の手続きの <span class="ui">返してもらう貸与物</span> にも出る</li>
+      </ul>
+      <div class="table-wrap"><table>
+        <tr><th>状態</th><th>出るタブ</th></tr>
+        <tr><td>利用中・利用予定・リース</td><td>貸与</td></tr>
+        <tr><td>保管</td><td>保管</td></tr>
+        <tr><td>廃棄予定・廃棄済み・譲渡・故障・使用不可・返却済み</td><td>廃棄</td></tr>
+      </table></div>
+    </section>
+
+    <section id="intake">
+      <div class="section-eyebrow">現場とのやり取り</div>
+      <h2 class="section-title">入社情報フォームと受付</h2>
+      <p class="section-lead">入社する人の PC・名刺・アカウント・Slack などは、現場の担当者にフォームで入れてもらいます。</p>
+      <h3>フォームを渡す</h3>
+      <ul>
+        <li><strong>共通リンク</strong>：全員共通の空欄のフォーム。<span class="ui">受付</span> の右の <span class="ui">現場に配る共通リンク</span> をそのまま現場に渡す</li>
+        <li><strong>依頼リンク</strong>：<span class="ui">入社する方を入れて現場に頼む</span> に氏名・入社日・雇用形態・所属会社を入れて <span class="ui">依頼リンクを作る</span>。その人専用のリンクができ、残りを現場が入れる。状態は「依頼中」</li>
+      </ul>
+      <p>フォームはログインなしで開けます。リンクを知っている人はだれでも送れるので、社外には出しません。</p>
+      <h3>受け付けて取り込む</h3>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">受付（件数）</span> を開く</h3>
+        <p>届いたものは「未処理」に入ります。<span class="ui">受付</span> のタブの横の数は未処理の件数です。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>1 件を開き、内容を確かめて直す</h3>
+        <p>右の <span class="ui">現場が入力した内容</span> に、現場が入れたものがそのまま出ます。作るアカウントには現場の希望がチェック済みです。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3><span class="ui">入社として取り込む</span></h3>
+        <p>入社の手続きが始まり、社員の台帳に入ります。OA 機器・名刺・Slack・グループアドレス・必要なツール・連絡事項は手続きのメモに入り、PC・名刺・Slack の手順にも書き込まれます。重複やテストは <span class="ui">取り込まない（重複・テストなど）</span>。</p>
+      </div></div>
+      <p>依頼中のものは、現場から届く前でも取り込めます。取り込むまでは、現場が送り直すと上書きされます。</p>
+    </section>
+
+    <section id="cards">
+      <div class="section-eyebrow">現場とのやり取り</div>
+      <h2 class="section-title">名刺・マグネット</h2>
+      <p class="section-lead"><span class="ui">入社・退職者</span> → <span class="ui">名刺・マグネットの一覧</span>。CR に渡す名刺・マグネット・ポータル用の情報の一覧です。</p>
+      <ul>
+        <li>入社日・氏名・英字・雇用形態・カラー・所属（名刺のロゴ）・担当・アドレス・Dialpad・代表番号と、関係する手順の期日・状態が並ぶ</li>
+        <li>足りないところは「未入力」と赤く出る。氏名を押すとその人の手続きのページで直せる（英字・カラー・所属・担当は「基本情報を編集」、アドレスと Dialpad は「入力する情報」）</li>
+        <li>目安：マグネットは 5 営業日前までに氏名とカラー、名刺は約 3 週間（8 名ほどまとめて発注）</li>
+      </ul>
+    </section>
+
+    <section id="slack">
+      <div class="section-eyebrow">現場とのやり取り</div>
+      <h2 class="section-title">毎週月曜の Slack</h2>
+      <p class="section-lead">毎週月曜に、その週にやる手順が Slack の DM で届きます。</p>
+      <ul>
+        <li>中身は、期限切れの手順と、その週の日曜までが期日の手順（進行中の手続きのもの）。期限切れには赤い印</li>
+        <li>届くのは手順の担当者。担当者が未定の手順は、その担当区分の全員に届く</li>
+        <li>DM の <span class="ui">今週やることを開く</span> から、そのまま画面に行ける</li>
+        <li>届くのは、職制ハブの 管理 → メンバー に Slack のユーザー ID が入っている人だけです</li>
+      </ul>
+      <p>Slack のユーザー ID は、Slack の自分のプロフィールの「メンバー ID をコピー」で出る英数字（U から始まるもの）です。</p>
+    </section>
+
+    <section id="person">
+      <div class="section-eyebrow">現場とのやり取り</div>
+      <h2 class="section-title">人のページの「入退社」</h2>
+      <p>職制ハブにひも付いている人は、職制ハブの人のページ（左の <span class="ui">メンバー</span> から名前）に <span class="ui">入退社</span> の欄が出ます。使っているアカウントと状態・貸している貸与物・入社と退職の手続きと、入退社の社員のページへのリンクです。この欄は入退社を使える人にだけ出て、本人やほかのメンバーには出ません。</p>
+    </section>
+
+    <section id="admin">
+      <div class="section-eyebrow">管理者だけ</div>
+      <h2 class="section-title">管理者だけの操作</h2>
+      <p class="section-lead">この章は、管理者として見ている管理者だけができる操作です。「労務・総務」の印の人には、下の画面は出ません。</p>
+      <h3>だれが入退社を使えるか</h3>
+      <p><span class="ui">管理</span> → <span class="ui">メンバー</span> の編集で <span class="ui">労務・総務</span> にチェックを入れた人と、管理者として見ている管理者です。オーナーは印があっても使えません。印のある人ができることは、手順のチェック、手続き・社員・アカウント・貸与物の追加と変更、CSV、職制ハブへの登録とアーカイブです。同じ画面の <span class="ui">Slack のユーザー ID</span> は <a href="#slack">月曜の Slack</a> の宛先です。</p>
+      <h3>手順ひな形</h3>
+      <p><span class="ui">手順ひな形</span> のタブ。入社・退職を登録したときに並ぶ手順の元です。</p>
+      <ul>
+        <li>やること・担当区分・大項目・完了の条件・期日の起点（入社日 / 最終出勤日 / 退職日 / 期日なし）と日数（前はマイナス）・土日祝を除くか・対象の雇用区分と会社・手順の中で入力させる値・補足</li>
+        <li>直した内容は、これから登録する人から効きます。進行中の人にも足すときは <span class="ui">進行中の人のうち、条件に合い、まだこの手順が無い人にも追加する</span></li>
+        <li>やめるときは <span class="ui">使わない手順にする</span>（進行中の人からは消えない）</li>
+        <li>アカウントの作成・削除の手順は、サービスの設定から作られます</li>
+        <li>「手順の中で入力させる値」で <span class="ui">職制ハブに登録</span>（入社）・<span class="ui">職制ハブのアーカイブ</span>（退職）を選んだ手順が、<a href="#hub-register">職制ハブに登録する</a>・<a href="#hub-archive">アーカイブする</a> の手順になります</li>
+      </ul>
+      <h3>担当区分と担当者</h3>
+      <p><span class="ui">担当者</span> のタブ。担当区分（人事・労務・総務・情シス・CR）ごとに、メンバーと既定の担当者を決めます。</p>
+      <ul>
+        <li>選べるのは入退社を使える人だけ。印を外した人は「（入退社の印なし）」と出る</li>
+        <li>既定の担当者は、新しく並ぶ手順の担当者。未定にすると、その区分のメンバー全員の「今週やること」と Slack に出る</li>
+        <li>手順ひな形・手順・サービスで使っている区分は削除できない</li>
+      </ul>
+      <h3>現場フォームのリンク</h3>
+      <p><span class="ui">担当者</span> のタブの下の <span class="ui">現場フォームのリンク</span>。名前を入れて <span class="ui">リンクを作る</span>。漏れたら <span class="ui">止める</span> を押し、新しいリンクを作って配り直します。止めたリンクからは送れません。</p>
+    </section>
+
+    <section id="faq">
+      <div class="section-eyebrow">困ったとき</div>
+      <h2 class="section-title">よくある質問</h2>
+      <details class="faq"><summary>手順にチェックが入らない（職制ハブの手順）</summary><p>「職制ハブに登録する」は登録が、「職制ハブのメンバーをアーカイブする」はアーカイブが済むまで完了にできません。手順を開いてボタンを押します。職制ハブにひも付いていない人の退職なら、対象外にします。</p></details>
+      <details class="faq"><summary>アーカイブで「〇〇さんの上長です」と止まる</summary><p>その人がだれかの上長になっています。管理 → メンバー で部下の上長を付け替えてから、もう一度押します。</p></details>
+      <details class="faq"><summary>登録で「メールは @instyle.group のアドレスにしてください」と出る</summary><p>職制ハブには会社のアドレスでしか登録できません。手続きの「入力する情報」の会社アドレスを確かめます。</p></details>
+      <details class="faq"><summary>退職の手続きにアカウントの削除の手順が出ない</summary><p>削除の手順は、その人が台帳で持っているアカウント（削除済み以外）の分だけ出ます。台帳に無いアカウントは、社員のページで足すか、サービスのページで削除済みにします。</p></details>
+      <details class="faq"><summary>Slack の DM が届かない</summary><p>Slack のユーザー ID が職制ハブに入っていないか、その週の手順の担当者・担当区分に入っていません。ID はプロフィールの「メンバー ID をコピー」で出ます。</p></details>
+      <details class="faq"><summary>入社日が変わった</summary><p>手続きのページの <span class="ui">基本情報を編集</span> で入社日を直します。手で変えていない期日は新しい日付で計算し直します。</p></details>
+    </section>
+
+    <footer>
+      INSTYLE GROUP / 職制ハブ マニュアル（入退社・労務・総務向け）<br>
+      アプリ：<a href="https://app.instyle.group/ig-shokusei-hub/onoff">app.instyle.group/ig-shokusei-hub/onoff</a>
+    </footer>
+  </main>
+</div>

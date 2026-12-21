@@ -1,4 +1,4 @@
-"""職制ハブ マニュアルの組み立て。_src/*.body.html と style.css から leader.html / member.html / admin.html を作る。
+"""職制ハブ マニュアルの組み立て。_src/*.body.html と style.css から leader.html / member.html / admin.html / onoff.html を作る。
 
 使い方: python3 _src/build.py   （ig-shokusei-hub-manual/ で実行）
 公開先: cpc.instyle.group/html/ig-shokusei-hub-manual/
@@ -22,7 +22,11 @@ PAGES = {
     },
     "admin": {
         "title": "職制ハブ 使い方（管理者向け） | INSTYLE GROUP",
-        "description": "職制ハブの管理者向けマニュアル。見え方の切り替えとオーナーの見え方、管理画面のタブごとの使い方、アーカイブと削除、人のページで入れるもの。",
+        "description": "職制ハブの管理者向けマニュアル。見え方の切り替えとオーナーの見え方、管理画面のタブごとの使い方、アーカイブと削除、人のページで入れるもの、入退社で管理者が決めること。",
+    },
+    "onoff": {
+        "title": "職制ハブ 使い方（入退社・労務・総務向け） | INSTYLE GROUP",
+        "description": "職制ハブの入退社マニュアル。今週やること、入社・退職の手順と職制ハブへの登録・アーカイブ、社員・アカウント・貸与物の台帳、現場の入社情報フォーム。",
     },
 }
 

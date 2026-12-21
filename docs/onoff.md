@@ -62,11 +62,13 @@ Prisma の enum は Postgres の enum（`hr_*`）にする。値は ig-onoff と
 | `/onoff/people` ほか | 社員台帳・CSV | `/people/...` |
 | `/onoff/services` ほか | アカウント（サービスごと・人ごと・契約・棚卸し・CSV） | `/services/...` |
 | `/onoff/assets` ほか | 貸与物・CSV | `/assets/...` |
-| `/onoff/admin/templates` `/onoff/admin/teams` | 手順ひな形、担当区分と担当者 | `/admin/...` |
+| `/onoff/admin/templates` `/onoff/admin/teams` | 手順ひな形、担当区分と担当者・現場フォームの共通リンク（作る・止める） | `/admin/...` |
 | `/onoff-form/[token]` | 現場の入社情報フォーム（ログイン不要、middleware の例外。使っている共通リンクか、依頼中・未処理の依頼リンクだけ受け付ける） | `/form/[token]` |
 | `/api/onoff/...` | CSV の出力、cron（週次 Slack・バックアップ用 JSON） | `/api/...` |
 
 左メニューに「入退社」を 1 つ（`onoff.use` の人だけ）。中の切り替えはタブ。見た目は職制ハブの部品（components/ui）に揃える。
+
+使い方のマニュアルは `manual/_src/onoff.body.html`（公開は `onoff.html`）。左メニューの「使い方」に、`onoff.use` の人だけ役割のマニュアルと並べて出す（`lib/manual-links.ts`）。管理者だけの操作は、その中の「管理者だけの操作」と管理者向けマニュアルの「入退社」に書く。
 
 ## 定期実行・外部
 

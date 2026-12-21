@@ -5,8 +5,10 @@
  * - 職制長・上長：職制長・上長向け
  * - メンバー：メンバー向け
  * 管理者がほかの役割で見ているときは、その役割の分に管理者向けを足す（見え方の切り替えは管理者向けに書いてあるため）。
+ * 入退社を使える人（onoff.use：管理者として見ている管理者と「労務・総務」の印のある人）には、入退社のマニュアルも足す。
+ * 判定は lib/authz の can に任せる（サイドバーの「入退社」と同じ判定）。
  */
-import type { Actor } from "@/lib/authz";
+import { can, type Actor } from "@/lib/authz";
 
 export const MANUAL_BASE_URL = "https://cpc.instyle.group/html/ig-shokusei-hub-manual/";
 
@@ -15,10 +17,12 @@ export type ManualLink = { href: string; label: string };
 const ADMIN: ManualLink = { href: `${MANUAL_BASE_URL}admin.html`, label: "使い方（管理者）" };
 const LEADER: ManualLink = { href: `${MANUAL_BASE_URL}leader.html`, label: "使い方" };
 const MEMBER: ManualLink = { href: `${MANUAL_BASE_URL}member.html`, label: "使い方" };
+const ONOFF: ManualLink = { href: `${MANUAL_BASE_URL}onoff.html`, label: "使い方（入退社）" };
 
-export function manualLinksFor(actor: Pick<Actor, "role" | "isAdmin" | "isOwner">): ManualLink[] {
+export function manualLinksFor(actor: Actor): ManualLink[] {
   if (actor.isOwner === true) return [];
-  if (actor.role === "admin") return [ADMIN];
+  const onoff = can(actor, "onoff.use", null) ? [ONOFF] : [];
+  if (actor.role === "admin") return [ADMIN, ...onoff];
   const own = actor.role === "member" ? MEMBER : LEADER;
-  return actor.isAdmin ? [own, ADMIN] : [own];
+  return [own, ...onoff, ...(actor.isAdmin ? [ADMIN] : [])];
 }

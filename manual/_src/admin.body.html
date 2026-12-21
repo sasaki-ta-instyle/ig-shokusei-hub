@@ -44,6 +44,12 @@
         </ul>
       </div>
       <div class="toc-section">
+        <div class="toc-title">入退社</div>
+        <ul class="toc-list">
+          <li><a href="#onoff">入退社</a></li>
+        </ul>
+      </div>
+      <div class="toc-section">
         <div class="toc-title">困ったとき</div>
         <ul class="toc-list">
           <li><a href="#faq">よくある質問</a></li>
@@ -79,6 +85,7 @@
         <tr><td>だれの個人インフラ（手当・個人のツール）でも入れる</td><td>人のページ</td></tr>
         <tr><td>全職制のプロジェクト・ログの承認・台帳・PL を扱う</td><td>各画面</td></tr>
         <tr><td>アーカイブしたものを削除する</td><td><span class="ui">管理</span> の表・プロジェクトのページ</td></tr>
+        <tr><td>入退社の手順・台帳を扱う。手順ひな形・担当者・現場フォームのリンクを決める</td><td><span class="ui">入退社</span>（<a href="#onoff">入退社</a>）</td></tr>
       </table></div>
       <div class="callout"><div class="callout-icon warn">!</div><div><strong>管理者の印は外し切れません</strong><p>管理者が 1 人もいなくなる保存は止まります（「管理者が 1 人もいなくなるため保存できません」）。印を渡すときは、先に相手に付けてから自分のを外します。</p></div></div>
     </section>
@@ -243,7 +250,7 @@
       <div class="section-eyebrow">管理画面</div>
       <h2 class="section-title">メンバー</h2>
       <p class="section-lead">人の役割・職制・上長・印をここで持ちます。</p>
-      <figure class="shot"><a href="img/a-members.png" target="_blank"><img src="img/a-members.png" alt="メンバーの一覧" loading="lazy"></a><figcaption>役割の横に「管理者」「オーナー」の印が出ます</figcaption></figure>
+      <figure class="shot"><a href="img/a-members.png" target="_blank"><img src="img/a-members.png" alt="メンバーの一覧" loading="lazy"></a><figcaption>役割の横に「管理者」「オーナー」「労務・総務」などの印が出ます</figcaption></figure>
       <p><span class="ui">メンバーを追加</span> か、行の <span class="ui">編集</span> で開きます。</p>
       <figure class="shot narrow"><a href="img/a-member-edit.png" target="_blank"><img src="img/a-member-edit.png" alt="メンバーの編集" loading="lazy"></a></figure>
       <div class="table-wrap"><table>
@@ -258,8 +265,11 @@
         <tr><td>管理者</td><td>マスタの編集・全職制を見る印</td></tr>
         <tr><td>オーナー</td><td>評価面談で全員の人のページを見る印（<a href="#owner">オーナーの見え方</a>）</td></tr>
         <tr><td>プロジェクトを作れる</td><td>役割がメンバーの人に、在籍する職制のプロジェクトを作らせる印。作った人はそのプロジェクトのメンバーに入る。在籍する職制で自分が入っているプロジェクトは、プロパティ（ステータス・期間・主・メンバーなど）も直せる。アーカイブ・削除と見られる範囲はメンバーのまま。職制長・上長はチェックが無くても作れる</td></tr>
-        <tr><td>アーカイブ</td><td>辞めた人。ログインできなくなり、一覧の状態が「アーカイブ」になる。ログや数字は残る</td></tr>
+        <tr><td>労務・総務</td><td>入退社（左メニューの <span class="ui">入退社</span>）を使う印。手順のチェック、手続き・社員・アカウント・貸与物の追加と変更、CSV、手順からの職制ハブへの登録とアーカイブができる。手順ひな形・担当者・フォームのリンクは管理者だけ。管理者はもともと使える。オーナーは印があっても使えない。使い方は <a href="onoff.html">入退社のマニュアル</a></td></tr>
+        <tr><td>Slack のユーザー ID（任意）</td><td>入退社の毎週月曜の DM の宛先。Slack のプロフィールの「メンバー ID をコピー」で出る英数字（<code>U0123ABCD</code> の形）。空の人には届かない</td></tr>
+        <tr><td>アーカイブ</td><td>辞めた人。ログインできなくなり、一覧の状態が「アーカイブ」になる。ログや数字は残る。入退社の退職の手順からもアーカイブできる</td></tr>
       </table></div>
+      <p>入退社の入社の手順 <span class="ui">職制ハブに登録する</span> で作られたメンバーは、役割がメンバー・管理者でない形で入ります。職制長・上長にする・兼務・グレード・報酬はここと人のページで入れます。</p>
     </section>
 
     <section id="member-csv">
@@ -440,7 +450,27 @@
         <li>個人インフラは本人も入れられます。上長・職制長はほかの人の分を入れられません</li>
         <li>まとめて入れるときは <a href="#member-csv">メンバーの CSV</a> か <a href="#talent">タレントの CSV</a> を使います</li>
       </ul>
+      <p>入退社の社員台帳にひも付いている人のページには、<span class="ui">入退社</span> の欄（アカウント・貸与物・入社と退職の手続き）が出ます。見られるのは入退社を使える人（管理者として見ている管理者と「労務・総務」の印のある人）だけです。</p>
       <div class="callout"><div class="callout-icon warn">!</div><div><strong>報酬が無いと人件費が 0 円になります</strong><p>報酬が無い人のログは時間だけ数え、円には入りません（PL に「時給なし」と出ます）。入社した人は、早めに報酬を入れます。</p></div></div>
+    </section>
+
+    <section id="onoff">
+      <div class="section-eyebrow">入退社</div>
+      <h2 class="section-title">入退社</h2>
+      <p class="section-lead">入社・退職の手順、職制ハブへの登録とアーカイブ、アカウントと貸与物の台帳を、左メニューの <span class="ui">入退社</span> で持ちます。</p>
+      <p>使い方は <a href="onoff.html">入退社のマニュアル</a> にまとめてあります。管理者は見え方を <span class="ui">管理者</span> にしているときに使え、次の 3 つは管理者だけです（入退社のマニュアルの「管理者だけの操作」）。</p>
+      <div class="table-wrap"><table>
+        <tr><th>タブ</th><th>決めること</th></tr>
+        <tr><td><span class="ui">手順ひな形</span></td><td>入社・退職を登録したときに並ぶ手順（文言・担当区分・期日・対象の雇用区分と会社）</td></tr>
+        <tr><td><span class="ui">担当者</span></td><td>担当区分（人事・労務・総務・情シス・CR）ごとのメンバーと既定の担当者</td></tr>
+        <tr><td><span class="ui">担当者</span> の下の <span class="ui">現場フォームのリンク</span></td><td>現場に配る入社情報フォームのリンクを作る・止める</td></tr>
+      </table></div>
+      <ul>
+        <li>使える人は、<a href="#members">メンバー</a> の <span class="ui">労務・総務</span> の印で決めます。担当区分に入れられるのも、この印のある人と管理者です</li>
+        <li>毎週月曜の Slack の DM は、メンバーの <span class="ui">Slack のユーザー ID</span> が入っている人にだけ届きます</li>
+        <li>入社の手順から作られたメンバーは役割がメンバーです。役割・兼務・上長・グレード・報酬は <a href="#members">メンバー</a> と <a href="#person">人のページ</a> で整えます</li>
+        <li>退職の手順からのアーカイブは、管理者・オーナー・だれかの上長になっている人では止まります。その人は <a href="#members">メンバー</a> で扱います</li>
+      </ul>
     </section>
 
     <section id="faq">
