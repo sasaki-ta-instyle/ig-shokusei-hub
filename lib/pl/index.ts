@@ -153,6 +153,7 @@ export {
   shiftMonth,
 } from "./months";
 export { monthlyPayroll, payrollTotals, type PayrollMemberIn, type PayrollMonth } from "./payroll";
+export { personCost, sumPersonCosts, type PersonCost, type PersonCostIn, type PersonCostAccountIn, type PersonCostMonthly, type PersonCostAnnual } from "./person-cost";
 export { personalMonthly, type PersonalMonthly, type PersonalMonthRow } from "./personal-monthly";
 export { monthlyActual, monthlyBudget, monthlyPlanLines, sumPl, sumPlanPl } from "./monthly";
 export { recurringToolSpend, shokuseiToolExpenses, shokuseiToolMonthly, type ShokuseiToolIn } from "./shokusei-tools";

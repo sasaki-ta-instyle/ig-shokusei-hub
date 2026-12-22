@@ -46,6 +46,11 @@ export function computeInfraEdit(actor: Actor | null, memberId: number, mode: Au
   return mode !== "open" && can(actor, "talent.editInfra", { memberId });
 }
 
+/** 一人にかかっている金額（lib/authz の cost.viewPersonTotal）。月収が透けるので open では閉じる（本人確認が無いため）。 */
+export function computePersonCostView(actor: Actor | null, subject: { memberId: number; primaryShokuseiId: number | null }, mode: AuthMode): boolean {
+  return mode !== "open" && can(actor, "cost.viewPersonTotal", subject);
+}
+
 /** 上長メモの直し・削除（書いた本人か管理者）。 */
 export function computeEditLeadNote(actor: Actor | null, about: MemberRef, authorId: number, mode: AuthMode): boolean {
   return mode !== "open" && can(actor, "talent.editLeadNote", { about, authorId });

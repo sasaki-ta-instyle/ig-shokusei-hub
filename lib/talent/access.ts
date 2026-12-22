@@ -10,6 +10,7 @@ import { parseR360Scope, r360OpenTo } from "@/lib/r360/audience";
 import {
   computeEditLeadNote,
   computeInfraEdit,
+  computePersonCostView,
   computeR360Admin,
   computeR360Answer,
   computeR360View,
@@ -30,6 +31,10 @@ export function canEditTalent(actor: Actor | null): boolean {
 
 export function canEditInfra(actor: Actor | null, memberId: number): boolean {
   return computeInfraEdit(actor, memberId, getAuthMode());
+}
+
+export function canViewPersonCost(actor: Actor | null, subject: { memberId: number; primaryShokuseiId: number | null }): boolean {
+  return computePersonCostView(actor, subject, getAuthMode());
 }
 
 export function canEditLeadNote(actor: Actor | null, about: MemberRef, authorId: number): boolean {

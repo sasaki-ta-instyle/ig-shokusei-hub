@@ -37,6 +37,10 @@ import { Board } from "./_components/Board";
 import { NewProjectButton } from "./_components/NewProjectButton";
 import { defaultOwnerId, ownerCandidates } from "@/app/p/_lib/owners";
 import { ReceivedStatus } from "./_components/ReceivedStatus";
+import { canViewPersonCost } from "@/lib/talent/access";
+import { loadPersonCosts } from "@/lib/pl/queries";
+import { sumPersonCosts } from "@/lib/pl";
+import { PersonCostTable } from "@/components/person-cost/PersonCost";
 
 const TABS = [
   { key: "table", label: "表" },
@@ -309,6 +313,15 @@ async function MembersTab({ actor, shokuseiId, today }: { actor: Actor; shokusei
   }
   const changes = await loadGradeChanges(members.map((m) => m.id));
   const primaryCount = members.filter((m) => m.kind === "primary").length;
+  // かかっている金額：主な職制がこの職制の人のうち、見られる人の分だけ読む（cost.viewPersonTotal。管理者と主な職制の職制長）
+  const costMembers = members.filter((m) => m.kind === "primary" && canViewPersonCost(actor, { memberId: m.id, primaryShokuseiId: m.primaryShokuseiId }));
+  const costs = costMembers.length > 0 ? await loadPersonCosts(costMembers.map((m) => m.id), today) : null;
+  const costRows = costs
+    ? costMembers.flatMap((m) => {
+        const cost = costs.get(m.id);
+        return cost ? [{ id: m.id, name: m.name, handle: handles.get(m.id) ?? null, cost }] : [];
+      })
+    : [];
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">
@@ -340,6 +353,13 @@ async function MembersTab({ actor, shokuseiId, today }: { actor: Actor; shokusei
           );
         })}
       </Table>
+      {costRows.length > 0 ? (
+        <section className="mt-6 flex flex-col gap-3" aria-label="かかっている金額">
+          <h3>かかっている金額</h3>
+          <PersonCostTable rows={costRows} total={sumPersonCosts(costRows.map((r) => r.cost))} />
+          {members.some((m) => m.kind === "primary" && m.id === actor.id) ? <p className="text-xs text-muted">自分の分は表にも合計にも入っていません。</p> : null}
+        </section>
+      ) : null}
     </div>
   );
 }

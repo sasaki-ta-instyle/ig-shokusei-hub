@@ -35,7 +35,7 @@ describe("authz", () => {
   it("RULES は Action を網羅している", () => {
     const actions: Action[] = [
       "master.view", "master.edit", "project.create", "project.editProps", "project.editKgi", "project.archive", "project.delete", "archive.delete",
-      "project.editContent", "project.view", "log.write", "log.approve", "log.selfApprove", "ledger.view", "cost.viewTotal", "cost.viewByMember",
+      "project.editContent", "project.view", "log.write", "log.approve", "log.selfApprove", "ledger.view", "cost.viewTotal", "cost.viewByMember", "cost.viewPersonTotal",
       "pl.viewSummary", "pl.view", "pl.confirmPlan", "agency.manage", "expense.create", "task.accept", "task.workReceived", "task.assignReceived",
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",
       "r360.answer", "r360.viewResult", "r360.admin",
@@ -431,5 +431,42 @@ describe("入退社（onoff）", () => {
   it("未ログインは拒否", () => {
     expect(can(null, "onoff.use", null)).toBe(false);
     expect(can(null, "onoff.admin", null)).toBe(false);
+  });
+});
+
+describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", () => {
+  const inOwn = { memberId: 5, primaryShokuseiId: PR };
+  const inOther = { memberId: 6, primaryShokuseiId: CR };
+
+  it("管理者と、主な職制が同じ職制長だけが見られる", () => {
+    expect([admin, chief, lead, member].map((a) => can(a, "cost.viewPersonTotal", inOwn))).toEqual([true, true, false, false]);
+    expect(can(admin, "cost.viewPersonTotal", inOther)).toBe(true);
+  });
+
+  it("does not let a lead see person totals", () => {
+    expect(can(lead, "cost.viewPersonTotal", inOwn)).toBe(false);
+    expect(can(actor("lead", { subordinateIds: new Set([5]) }), "cost.viewPersonTotal", inOwn)).toBe(false);
+  });
+
+  it("does not let a chief see another 職制's member totals", () => {
+    expect(can(chief, "cost.viewPersonTotal", inOther)).toBe(false);
+    // 兼務で入っている職制の人も見ない（主な職制が同じときだけ）
+    expect(can(actor("chief", { shokuseiIds: new Set([PR, CR]) }), "cost.viewPersonTotal", inOther)).toBe(false);
+  });
+
+  it("does not let anyone see their own total (admin included)", () => {
+    expect([admin, chief, lead, member].map((a) => can(a, "cost.viewPersonTotal", { memberId: a.id, primaryShokuseiId: PR }))).toEqual([false, false, false, false]);
+  });
+
+  it("does not let an owner view see person totals", () => {
+    expect(can(actor("member", { isOwner: true }), "cost.viewPersonTotal", inOwn)).toBe(false);
+    expect(can(actor("admin", { isOwner: true }), "cost.viewPersonTotal", inOwn)).toBe(false);
+  });
+
+  it("fails closed when the person has no primary 職制 (chief) and for null actor", () => {
+    expect(can(chief, "cost.viewPersonTotal", { memberId: 5, primaryShokuseiId: null })).toBe(false);
+    expect(can(actor("chief", { primaryShokuseiId: null }), "cost.viewPersonTotal", { memberId: 5, primaryShokuseiId: null })).toBe(false);
+    expect(can(admin, "cost.viewPersonTotal", { memberId: 5, primaryShokuseiId: null })).toBe(true);
+    expect(can(null, "cost.viewPersonTotal", inOwn)).toBe(false);
   });
 });

@@ -14,7 +14,9 @@ import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatYearMonth, formatYen } from "@/lib/format";
-import { canEditInfra, canEditLeadNote, canViewR360, talentAccess } from "@/lib/talent/access";
+import { canEditInfra, canEditLeadNote, canViewPersonCost, canViewR360, talentAccess } from "@/lib/talent/access";
+import { loadPersonCosts } from "@/lib/pl/queries";
+import { PersonCostDetail } from "@/components/person-cost/PersonCost";
 import { latestResultFor } from "@/lib/r360/data";
 import { groupPeersOf } from "@/lib/r360/groups";
 import { R360Block } from "./R360Block";
@@ -105,6 +107,10 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       ? { visible: true, auto: (await loadAutoValueScores([memberId], goalPeriod.code)).get(memberId) ?? null }
       : { visible: false };
   if (!basic) notFound();
+  // 一人にかかっている金額：管理者と、主な職制が同じ職制長だけ（cost.viewPersonTotal）。見られないときは読まない
+  const personCost = canViewPersonCost(viewer, { memberId, primaryShokuseiId: basic.primaryShokuseiId })
+    ? ((await loadPersonCosts([memberId], today)).get(memberId) ?? null)
+    : null;
 
   const grade = currentGrade(changes, today);
   const lastChange = access.detail ? lastPromotionOrDemotion(changes, today) : null;
@@ -332,6 +338,13 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
           defaultOpen={ownerView}
           shokuseiId={basic.primaryShokuseiId}
         />
+      ) : null}
+
+      {/* かかっている金額（月収・手当・法定福利費・ツール・PL外のアカウント）。管理者と主な職制の職制長だけ */}
+      {personCost ? (
+        <Reveal title="かかっている金額" note="月収・手当・法定福利費・個人インフラ・PL外のアカウントの月と年の合計">
+          <PersonCostDetail cost={personCost} />
+        </Reveal>
       ) : null}
 
       {/* 入退社（アカウント・貸与物・手続き）。onoff.use の人だけ、社員台帳にひも付いているときだけ */}

@@ -67,6 +67,7 @@
           <li><a href="#pl">職制 PL と財布</a></li>
           <li><a href="#plall">全職制の要約</a></li>
           <li><a href="#people">人のページと上長メモ</a></li>
+          <li><a href="#personcost">かかっている金額（職制長）</a></li>
         </ul>
       </div>
       <div class="toc-section">
@@ -116,6 +117,7 @@
         <tr><td>自分のログ</td><td class="c">保存した時点で承認済み</td><td class="c">職制長が承認</td></tr>
         <tr><td>職制 PL の目標を確定・社外支出を登録</td><td class="c">◯</td><td class="c">✕</td></tr>
         <tr><td>部下の報酬を見る</td><td class="c">◯</td><td class="c">✕</td></tr>
+        <tr><td>職制の人に<strong>かかっている金額</strong>を見る</td><td class="c">◯</td><td class="c">✕</td></tr>
       </table></div>
     </section>
 
@@ -453,6 +455,27 @@
       <figure class="shot"><a href="img/memo.png" target="_blank"><img src="img/memo.png" alt="上長メモ" loading="lazy"></a><figcaption>「他責」のような評価の言葉ではなく、見たこと・聞いたことを書きます。評価のときの材料になります</figcaption></figure>
     </section>
 
+    <section id="personcost">
+      <div class="section-eyebrow">数字を見る</div>
+      <h2 class="section-title">かかっている金額（職制長）</h2>
+      <p class="section-lead">職制の人ひとりに、会社がいくら払っているかを月と年で見られます。見られるのは<strong>職制長だけ</strong>で、相手は<strong>主な職制が自分と同じ人</strong>です（兼務で入っている人・自分の分は出ません）。上長・メンバーには見えません。</p>
+      <ul>
+        <li><strong>職制 DB の <span class="ui">メンバー</span> タブ</strong>：一覧の下に「かかっている金額」の表が出ます。人ごとの行と合計行です</li>
+        <li><strong>人のページ</strong>：「かかっている金額」を押すと開きます。内訳の月額・年額と、PL外のアカウントのサービスごとの数と額が出ます</li>
+      </ul>
+      <div class="table-wrap"><table>
+        <tr><th>項目</th><th>中身</th></tr>
+        <tr><td>月収</td><td>今の月収。グレード I・社員以外（アルバイト・派遣・業務委託）の人は 0 で、理由が名前の下に出ます</td></tr>
+        <tr><td>手当</td><td>家賃補助・交通費</td></tr>
+        <tr><td>法定福利費</td><td>（月収 ＋ 手当）× 今の期の率</td></tr>
+        <tr><td>個人のツール</td><td>その人だけが使うツール（人のページの個人インフラ）</td></tr>
+        <tr><td>確定拠出・共通のツール</td><td>確定拠出と、全員に掛かるツール</td></tr>
+        <tr><td>PL外のアカウント</td><td>SmartHR・ジンジャーなど、職制 PL のインフラに入っていないサービスのアカウント。1 アカウントあたりの月額で数えます</td></tr>
+        <tr><td>年の合計</td><td>月の合計の 12 か月分に、直近 1 年のボーナスとその法定福利費を足した額</td></tr>
+      </table></div>
+      <p>どれも今日の時点の額です。月額が決まっていないサービスや、まだ入っていない月収は 0 で数え、そのことを書いて出します。</p>
+    </section>
+
     <section id="perm">
       <div class="section-eyebrow">困ったとき</div>
       <h2 class="section-title">権限の早見表</h2>
@@ -469,6 +492,7 @@
         <tr><td>プロジェクト合計の円を見る</td><td class="c">主なら◯</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>人ごとの円を見る</td><td class="c">自分だけ</td><td class="c">自分だけ</td><td class="c">自分だけ</td></tr>
         <tr><td>部下の報酬を見る</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
+        <tr><td>職制の人にかかっている金額を見る</td><td class="c">✕</td><td class="c">✕</td><td class="c">主な職制が同じ人</td></tr>
         <tr><td>PL の目標確定・社外支出の登録</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
         <tr><td>代行のプロジェクトを作る・率を見る・変える</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
         <tr><td>アーカイブしたものを削除する</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>

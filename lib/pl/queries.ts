@@ -6,7 +6,7 @@
  * 未承認のログは実績に入れず、unapproved として別に返す（画面で「未承認 ◯h」と並べる）。
  */
 import "server-only";
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db/client";
 import { mondayOf, todayIso } from "@/lib/dates";
@@ -28,6 +28,7 @@ import { PERIOD_MONTHS } from "./budget";
 import { monthlyActual, sumPl, sumPlanPl } from "./monthly";
 import { halfOf, periodMonths, shiftMonth } from "./months";
 import { monthlyPayroll, type PayrollMonth } from "./payroll";
+import { personCost, type PersonCost, type PersonCostAccountIn } from "./person-cost";
 import { parsePlanSnapshot } from "./plan";
 import { shokuseiToolExpenses, type ShokuseiToolIn } from "./shokusei-tools";
 import { computeAgency, type AgencyContractIn, type AgencyResult } from "./agency";
@@ -252,6 +253,82 @@ export async function loadPayrollByMonth(shokuseiId: number, period: { startDate
       employment: employment.get(m.id) ?? [],
     })),
   });
+}
+
+/**
+ * 一人にかかっている金額（lib/pl/person-cost.ts）を、今日の時点でメンバーごとに出す。
+ * 呼ぶ側で cost.viewPersonTotal（lib/talent/access の canViewPersonCost）を済ませた人の id だけを渡すこと（見られない人の月収を読まない）。
+ * PL に入らないアカウント：入退社の社員台帳でそのメンバーにひも付いた人の、利用中（ACTIVE）のアカウントのうち、
+ * 使っているサービスで、職制ハブのインフラ（hr_service_infra）に名前が 1 つも付いていないもの。
+ */
+export async function loadPersonCosts(memberIds: readonly number[], today: string = todayIso()): Promise<Map<number, PersonCost>> {
+  const out = new Map<number, PersonCost>();
+  if (memberIds.length === 0) return out;
+  const ids = [...new Set(memberIds)];
+  const A = schema.hrAccounts;
+  const P = schema.hrPeople;
+  const S = schema.hrServices;
+  const [comps, allowances, tools, grades, employment, perHead, period, accounts] = await Promise.all([
+    db
+      .select({
+        memberId: schema.compensationRecords.memberId,
+        effectiveOn: schema.compensationRecords.effectiveOn,
+        monthlySalary: schema.compensationRecords.monthlySalary,
+        lastBonus: schema.compensationRecords.lastBonus,
+      })
+      .from(schema.compensationRecords)
+      .where(inArray(schema.compensationRecords.memberId, ids)),
+    loadAllowancesByMember(),
+    loadToolsByMember(),
+    loadGradesByMember(),
+    loadEmploymentByMember(),
+    loadPerHeadCosts(),
+    db
+      .select({ welfarePct: schema.periods.welfarePct })
+      .from(schema.periods)
+      .where(and(lte(schema.periods.startDate, today), gte(schema.periods.endDate, today)))
+      .limit(1),
+    db
+      .select({ memberId: P.memberId, service: S.name, unitPrice: S.unitPrice })
+      .from(A)
+      .innerJoin(P, eq(P.id, A.personId))
+      .innerJoin(S, eq(S.id, A.serviceId))
+      .where(
+        and(
+          inArray(P.memberId, ids),
+          eq(A.status, "ACTIVE"),
+          eq(S.active, true),
+          notExists(db.select({ one: sql`1` }).from(schema.hrServiceInfra).where(eq(schema.hrServiceInfra.serviceId, S.id))),
+        ),
+      ),
+  ]);
+  const welfarePct = period[0] ? Number(period[0].welfarePct) : null;
+  const accountsBy = new Map<number, PersonCostAccountIn[]>();
+  for (const a of accounts) {
+    if (a.memberId === null) continue;
+    const list = accountsBy.get(a.memberId);
+    const row = { service: a.service, unitPrice: a.unitPrice };
+    if (list) list.push(row);
+    else accountsBy.set(a.memberId, [row]);
+  }
+  for (const id of ids) {
+    out.set(
+      id,
+      personCost(
+        {
+          memberId: id,
+          compensation: comps.filter((c) => c.memberId === id),
+          allowances: allowances.get(id) ?? [],
+          tools: tools.get(id) ?? [],
+          grades: grades.get(id) ?? [],
+          employment: employment.get(id) ?? [],
+          nonPlAccounts: accountsBy.get(id) ?? [],
+        },
+        { today, welfarePct, perHead },
+      ),
+    );
+  }
+  return out;
 }
 
 /** 期の会社一覧（売上予算付き。未登録は 0）。 */
