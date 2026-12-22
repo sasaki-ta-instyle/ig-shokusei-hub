@@ -19,6 +19,7 @@ import { assertAdminRemains } from "@/lib/members/hub-member";
 import { ensureMemberPerson, syncMemberPair } from "@/lib/members/member-person";
 import { memberPersonViolationMessage } from "@/lib/onoff/person-owner";
 import { parseWorkRule } from "./_lib/work-rule-input";
+import { parseGoalDueDate } from "./_lib/period-input";
 import { decideCompanyRatios, laborBudget, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
 import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
 
@@ -65,12 +66,15 @@ export async function savePeriod(_prev: ActionResult, fd: FormData): Promise<Act
     const periodId = v.optionalInt(fd, "id", "id", { min: 1 });
     const code = v.text(fd, "code", "コード", { max: 16 });
     if (!/^\d{4}H[12]$/.test(code)) throw new v.ValidationError("コードは 2026H2 の形で入力してください");
+    // 目標シートの入力期限（任意。空 = 期限なし、欄が無ければ今の値のまま。app/admin/_lib/period-input.ts）
+    const goalDueDate = parseGoalDueDate(fd);
     const values = {
       code,
       label: v.text(fd, "label", "表示名", { max: 40 }),
       startDate: v.isoDate(fd, "startDate", "開始日"),
       endDate: v.isoDate(fd, "endDate", "終了日"),
       isCurrent: v.bool(fd, "isCurrent"),
+      ...(goalDueDate === undefined ? {} : { goalDueDate }),
     };
     if (values.startDate >= values.endDate) throw new v.ValidationError("終了日は開始日より後にしてください");
     // 予算の出し方（design.md §4-8）。期の表の行から来る。追加フォームには無いので、そのときは今の期から引き継ぐ

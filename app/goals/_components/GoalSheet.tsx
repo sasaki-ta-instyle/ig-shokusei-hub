@@ -8,6 +8,7 @@
  * ① VALUE評価の値は 360度評価から出す（lib/goals/value-score.ts）。その人の 360度評価を見られる人（canViewR360）にだけ読んで渡し、
  * 見られない人には管理者が直した値と理由も渡さない。
  * 評価の対象（入社日から出す）と直属上司（上長の登録から出す）は lib/goals/eligibility.ts で毎回出し、保存しない。
+ * 期に目標シートの入力期限（periods.goal_due_date）があれば、締めていない期の見出しに出す（毎朝の通知と同じ日）。
  * 対象外の期は上に注意を出し、昇格は「対象外」、ボーナスはポイントなし・0 円にする（目標は書けるまま）。
  */
 import type { ReactNode } from "react";
@@ -96,6 +97,7 @@ export async function GoalSheet({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {period.closed ? <Badge tone="warning">締めた期</Badge> : !editable ? <Badge>まだ始まっていない期</Badge> : null}
+            {!period.closed && periodRow.goalDueDate ? <span className="text-xs text-muted">入力期限 {formatDate(periodRow.goalDueDate, { withYear: true })}</span> : null}
             {stored ? <Badge tone="info">記入中</Badge> : <Badge>未記入</Badge>}
             {stored ? (
               <span className="text-xs text-muted">

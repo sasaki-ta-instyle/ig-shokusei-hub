@@ -29,6 +29,7 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
             <SortTh {...sp} column="startDate">開始日</SortTh>
             <SortTh {...sp} column="endDate">終了日</SortTh>
             <SortTh {...sp} column="isCurrent">今の期</SortTh>
+            <Th>目標シートの入力期限</Th>
             <Th>予算の出し方</Th>
             <Th num>法定福利費（%）</Th>
             <Th num>人件費の割合（%）</Th>
@@ -55,6 +56,9 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
                 )}
               </Td>
               <Td>
+                <Input form={f} name="goalDueDate" type="date" defaultValue={p.goalDueDate ?? ""} disabled={readOnly} aria-label="目標シートの入力期限" />
+              </Td>
+              <Td>
                 <Select form={f} name="budgetBasis" options={showGeneralRatio(p.budgetBasis) ? BASIS_OPTIONS : BASIS_OPTIONS.filter((o) => o.value !== "ratio")} defaultValue={p.budgetBasis} disabled={readOnly} aria-label="予算の出し方" />
               </Td>
               <Td num>
@@ -75,6 +79,9 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
         })}
       </Table>
       <p className="text-xs text-muted">
+        目標シートの入力期限は任意です。入れた期だけ、まだ目標シートを書いていない人（目標シートを開ける人だけ）に毎朝の Slack で 7 日前・3 日前・当日に知らせ、過ぎたら本人と直属の上長に知らせます。空にすると知らせません。
+      </p>
+      <p className="text-xs text-muted">
         予算の出し方は仮説（数字は仮）。「今の人件費から」の期は、職制の予算 ＝ 会社の売上予算 × 会社 × 職制の比率（＋ 売上予算 0 の会社は固定額）。比率は期初に「会社 × 職制の比率」タブで、今の人件費（主な職制がその職制のメンバーの月収・家賃補助・交通費 ×（1 ＋ 法定福利費の率）＋ 確定拠出 ＋ 1 人あたりの費用 ＋ 個人のツール を月ごとに足した額。兼務・代理の人は主な職制で数え、グレード I・社員以外の人は数えない）÷ 人件費の割合 を、ログの時間の比で会社に分けてから決めます。比率が未確定の間は、この今の人件費からの額を仮に使います。{SHOW_GENERAL_RATIO ? "一般比率の予算は PL に並べて出し、差を見ます。" : null}
       </p>
 
@@ -86,6 +93,7 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
             <Input label="表示名" name="label" placeholder="2027 上期" required className="w-36" />
             <Input label="開始日" name="startDate" type="date" required />
             <Input label="終了日" name="endDate" type="date" required />
+            <Input label="目標シートの入力期限" name="goalDueDate" type="date" />
           </ActionForm>
         </section>
       )}

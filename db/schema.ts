@@ -100,6 +100,8 @@ export const periods = pgTable(
     welfarePct: numeric("welfare_pct", { precision: 5, scale: 2 }).notNull().default("15"),
     /** 人件費の割合（予算のうち人件費が占める %、全職制で同じ）。予算 = 人件費（込み）÷ この割合。 */
     laborSharePct: numeric("labor_share_pct", { precision: 5, scale: 2 }).notNull().default("50"),
+    /** 目標シートの入力期限（期で 1 つ。任意）。無い期は毎朝の通知に目標シートの未入力を出さない（lib/notify/providers/goals.ts）。 */
+    goalDueDate: date("goal_due_date"),
   },
   (t) => [
     check("periods_welfare_range", sql`${t.welfarePct} >= 0 and ${t.welfarePct} <= 100`),

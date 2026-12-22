@@ -15,6 +15,7 @@ import { taskItems, tasksProvider, type DueTask } from "@/lib/notify/providers/t
 import { directLead, LOG_ESCALATE_BUSINESS_DAYS } from "@/lib/notify/recipients";
 import { lastNotifyDayOfWeek, nextNotifyDay, notifyDaysBetween, reminderHorizon, reminderStage, type DueStage } from "@/lib/notify/reminder";
 import { PROVIDERS } from "@/lib/notify/registry";
+import type { GoalAudience } from "@/lib/goals/audience";
 import { addDays, isoDate, parseDate } from "@/lib/onoff/dates";
 
 const D = (s: string) => parseDate(s)!;
@@ -61,14 +62,9 @@ describe("送る日", () => {
 });
 
 describe("registry", () => {
-  it("種類の key は重ならない。節はプロジェクト → タスク → 入退社 → ログの順", () => {
-    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "onoff", "logs"]);
-    expect(PROVIDERS).toEqual([projectsProvider, tasksProvider, onoffProvider, logsProvider]);
-  });
-
-  it("does not register the goal sheet section while there is no input deadline, and its collect refuses to run", async () => {
-    expect(PROVIDERS).not.toContain(goalsProvider);
-    await expect(goalsProvider.collect({ today, isNotifyDay: isDay, members: [], url: (p) => p })).rejects.toThrow(/入力期限/);
+  it("種類の key は重ならない。節はプロジェクト → タスク → 入退社 → ログ → 目標シートの順", () => {
+    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "onoff", "logs", "goals"]);
+    expect(PROVIDERS).toEqual([projectsProvider, tasksProvider, onoffProvider, logsProvider, goalsProvider]);
   });
 });
 
@@ -503,11 +499,12 @@ describe("やったことログの未入力", () => {
   });
 });
 
-describe("目標シートの未入力（期限が決まったときの決まり）", () => {
+describe("目標シートの未入力", () => {
   const members = [mem(1, { leadMemberId: 9 }), mem(2, { leadMemberId: 9 }), mem(9, { role: "lead" }), mem(7, { isOwner: true })];
   const F = new Map(members.map((m) => [m.id, facts()]));
   const P = (deadline: string, over: Partial<GoalPeriodDue> = {}): GoalPeriodDue => ({ code: "2026H2", label: "2026 下期", deadline: D(deadline), closed: false, ...over });
-  const run = (ps: GoalPeriodDue[], filled: string[] = []) => goalItems(ps, members, F, new Set(filled), today, isDay, (id, c) => `g/${id}/${c}`);
+  const run = (ps: GoalPeriodDue[], filled: string[] = [], audience: GoalAudience = "all", ms: NotifyMember[] = members) =>
+    goalItems(ps, ms, F, new Set(filled), today, isDay, (id, c) => `g/${id}/${c}`, audience);
 
   it("期限の前（7 日前・3 日前・当日）は本人だけ。シートがある人・締めた期は出さない", () => {
     for (const d of ["2026-12-21", "2026-12-24", "2026-12-28"]) {
@@ -528,6 +525,26 @@ describe("目標シートの未入力（期限が決まったときの決まり�
       [9, "goal:2:2026H2", OVER(3)],
     ]);
     expect(items[1].line).toBe("M1　2026 下期の目標シート（期限 12/18（金））");
+  });
+
+  it("does not remind anyone for a period without an input deadline", () => {
+    expect(run([P("2026-12-24", { deadline: null })])).toEqual([]);
+    expect(run([P("2026-12-18", { deadline: null })])).toEqual([]);
+    // 期限のある期だけ載る（ない期と並んでいても）
+    const items = run([P("2026-12-24", { code: "2027H1", deadline: null }), P("2026-12-24")], ["9#2026H2"]);
+    expect(items.map((i) => i.key)).toEqual(["goal:1:2026H2", "goal:2:2026H2"]);
+  });
+
+  it("does not list sheets of people outside GOAL_AUDIENCE, to themselves or to their lead", () => {
+    const ms = [mem(1, { leadMemberId: 9 }), mem(2, { isAdmin: true, leadMemberId: 9 }), mem(9, { role: "lead", isAdmin: true })];
+    const items = run([P("2026-12-18")], ["9#2026H2"], "admin", ms);
+    // M1 は出す範囲の外なので本人にも上長にも載せない。管理者の M2 だけ本人と上長へ
+    expect(items.map((i) => [i.recipientMemberId, i.key])).toEqual([
+      [2, "goal:2:2026H2"],
+      [9, "goal:2:2026H2"],
+    ]);
+    // 全員に出すなら M1 も載る
+    expect(run([P("2026-12-18")], ["9#2026H2"], "all", ms).map((i) => i.key)).toEqual(["goal:1:2026H2", "goal:1:2026H2", "goal:2:2026H2", "goal:2:2026H2"]);
   });
 
   it("does not send goal reminders to people outside GOAL_AUDIENCE or to the owner", () => {
