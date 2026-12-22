@@ -8,7 +8,8 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { isoDate } from "@/lib/onoff/dates";
 import { lookupSlackUserId, sendSlackDm } from "@/lib/slack";
-import { buildDigests, type DigestItem, type DigestProvider, type NotifyMember } from "./digest";
+import { buildDigests, isNotifyDay, type DigestItem, type DigestProvider, type NotifyMember } from "./digest";
+import type { WorkRule } from "@/lib/pl/wage";
 import { PROVIDERS } from "./registry";
 
 export type NotifyResult = {
@@ -21,11 +22,19 @@ export type NotifyResult = {
   preview?: { name: string; slack: boolean; text: string; sections: { title: string; lines: string[] }[] }[];
 };
 
-export async function runNotify(opts: { dryRun: boolean; today: Date; url: (path: string) => string; token: string | undefined; providers?: readonly DigestProvider[] }): Promise<NotifyResult> {
+export async function runNotify(opts: {
+  dryRun: boolean;
+  today: Date;
+  /** 勤務ルール（年末年始休暇。7 日前・3 日前の繰り上げと営業日の数え方に使う）。 */
+  rules: readonly WorkRule[];
+  url: (path: string) => string;
+  token: string | undefined;
+  providers?: readonly DigestProvider[];
+}): Promise<NotifyResult> {
   const M = schema.members;
   const [rows, extra] = await Promise.all([
     db
-      .select({ id: M.id, name: M.name, email: M.email, slackUserId: M.slackUserId, role: M.role, isAdmin: M.isAdmin, isOwner: M.isOwner, isBackoffice: M.isBackoffice, primaryShokuseiId: M.primaryShokuseiId, archivedAt: M.archivedAt })
+      .select({ id: M.id, name: M.name, email: M.email, slackUserId: M.slackUserId, role: M.role, isAdmin: M.isAdmin, isOwner: M.isOwner, isBackoffice: M.isBackoffice, primaryShokuseiId: M.primaryShokuseiId, leadMemberId: M.leadMemberId, archivedAt: M.archivedAt })
       .from(M)
       .orderBy(asc(M.sortOrder), asc(M.id)),
     db.select().from(schema.memberShokusei),
@@ -33,9 +42,9 @@ export async function runNotify(opts: { dryRun: boolean; today: Date; url: (path
   const members: NotifyMember[] = rows.map((m) => {
     const sids = new Set(extra.filter((x) => x.memberId === m.id).map((x) => x.shokuseiId));
     if (m.primaryShokuseiId !== null) sids.add(m.primaryShokuseiId);
-    return { id: m.id, name: m.name, slackUserId: m.slackUserId, role: m.role, isAdmin: m.isAdmin, isOwner: m.isOwner, isBackoffice: m.isBackoffice, archived: m.archivedAt !== null, shokuseiIds: [...sids] };
+    return { id: m.id, name: m.name, slackUserId: m.slackUserId, role: m.role, isAdmin: m.isAdmin, isOwner: m.isOwner, isBackoffice: m.isBackoffice, archived: m.archivedAt !== null, shokuseiIds: [...sids], leadMemberId: m.leadMemberId };
   });
-  const ctx = { today: opts.today, members, url: opts.url };
+  const ctx = { today: opts.today, isNotifyDay: (d: Date) => isNotifyDay(d, opts.rules), members, url: opts.url };
   const result: NotifyResult = { dryRun: opts.dryRun, today: isoDate(opts.today), sent: [], skipped: [], failed: [], errors: [] };
   const sections: { provider: DigestProvider; items: DigestItem[] }[] = [];
   for (const provider of opts.providers ?? PROVIDERS) {
@@ -62,7 +71,7 @@ export async function runNotify(opts: { dryRun: boolean; today: Date; url: (path
     }
     if (opts.dryRun) continue;
     const r = await sendSlackDm(opts.token!, slackUserId, d.text, d.blocks);
-    const count = d.sections.reduce((s, x) => s + x.lines.length, 0);
+    const count = d.sections.reduce((s, x) => s + x.count, 0);
     if (r.ok) result.sent.push({ name: d.name, count });
     else result.failed.push({ name: d.name, error: r.error });
   }

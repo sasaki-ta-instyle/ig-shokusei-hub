@@ -2,13 +2,15 @@
  * 毎朝の Slack DM（職制ハブ全体の通知）の組み立て。純関数。
  * 通知の種類（入退社の手順・プロジェクト・タスク …）は 1 つずつ DigestProvider として lib/notify/providers/ に置き、
  * lib/notify/registry.ts の PROVIDERS に 1 行足すと、メッセージに節が 1 つ増える。
- * 1 人に 1 通。節は PROVIDERS の順、節の中は期限切れ → それ以外、同じなら sortKey 順。
+ * 1 人に 1 通。節は PROVIDERS の順、節の中は段の順（期限切れ → 今日まで → 3日後 → 7日後。lib/notify/reminder.ts）、同じ段なら sortKey 順。
+ * 期限切れの行は赤丸と「期限切れ N日」、ほかの段は見出し（今日まで・3日後・7日後）の下に並べる。
  * 送らないもの（アーカイブ済みの人・その種類を受け取れない人・見られないプロジェクト）は落とし、理由を skipped に出す（名前は出さない）。
  */
 import type { MemberRole } from "@/db/schema";
 import { fmtDate, isoDate } from "@/lib/onoff/dates";
 import { isYearEndHoliday, ruleOn, type WorkRule } from "@/lib/pl/wage";
 import { isOffDay } from "@/lib/onoff/schedule";
+import type { DueStage, NotifyDayFn } from "./reminder";
 
 /** 通知を受け取りうるメンバー（アーカイブ済みも含めて渡し、ここで落とす）。 */
 export type NotifyMember = {
@@ -22,6 +24,8 @@ export type NotifyMember = {
   archived: boolean;
   /** 職制（主 ＋ 兼務）。 */
   shokuseiIds: readonly number[];
+  /** 直属の上長（members.lead_member_id）。期限切れを上長にも知らせるときに使う。 */
+  leadMemberId: number | null;
 };
 
 export type DigestItem = {
@@ -31,9 +35,9 @@ export type DigestItem = {
   /** 1 行の中身（Slack の記号は組み立てで逃がす）。 */
   line: string;
   url?: string;
-  /** 期限切れか（節の中で先に並べ、赤丸を付ける）。 */
-  overdue: boolean;
-  /** 並び（期限切れかどうかのあと）。 */
+  /** 段（期限切れ N日 / 今日まで / 3日後 / 7日後）。節の中はこの順に並べ、期限切れには赤丸を付ける。 */
+  stage: DueStage;
+  /** 並び（段のあと）。 */
   sortKey: string;
   /** この人が見てよいか（プロジェクトの非公開など）。無い = だれでもよい。false の行は送らず、名前を出さずに skipped に数だけ出す。 */
   visibleTo?: (m: NotifyMember) => boolean;
@@ -42,6 +46,8 @@ export type DigestItem = {
 export type NotifyContext = {
   /** 今日（日本時間）の UTC 0 時。 */
   today: Date;
+  /** 送る日か（勤務ルール込み）。7 日前・3 日前の繰り上げと、営業日の数え方に使う。 */
+  isNotifyDay: NotifyDayFn;
   members: readonly NotifyMember[];
   /** アプリ内のパス（basePath なし）→ 絶対 URL。 */
   url: (path: string) => string;
@@ -56,7 +62,8 @@ export type DigestProvider = {
   collect(ctx: NotifyContext): Promise<DigestItem[]>;
 };
 
-export type DigestSection = { key: string; title: string; lines: string[]; overdue: number };
+/** lines は Slack に出す形（段の見出し行を含む）。count は行（もの）の数、overdue はそのうち期限切れの数。 */
+export type DigestSection = { key: string; title: string; lines: string[]; count: number; overdue: number };
 
 export type Digest = {
   memberId: number;
@@ -89,17 +96,32 @@ const MAX_LINES = 30;
 /** Slack の section の text は 3000 字まで。見出しの分を残す。 */
 const MAX_CHARS = 2800;
 
-function sectionText(title: string, lines: string[], overdue: number): string {
-  const head = `*${slackEscape(title)}*（${lines.length}件${overdue ? `・うち期限切れ ${overdue}件` : ""}）`;
+/** 段の並び（0 = 期限切れ）と見出し（期限切れは行ごとに赤丸と日数を付けるので見出しなし）。 */
+function stageOrder(s: DueStage): number {
+  return s.kind === "overdue" ? 0 : s.kind === "today" ? 1 : s.days === 3 ? 2 : 3;
+}
+const STAGE_HEADING = ["", "今日まで", "3日後", "7日後"] as const;
+
+/** 見出し行か（行の数に入れない）。 */
+const isHeading = (l: string) => l.startsWith("_");
+
+function sectionText(s: DigestSection): string {
+  const head = `*${slackEscape(s.title)}*（${s.count}件${s.overdue ? `・うち期限切れ ${s.overdue}件` : ""}）`;
   let body = "";
   let shown = 0;
-  for (const l of lines) {
+  for (const l of s.lines) {
     if (shown >= MAX_LINES || head.length + body.length + l.length + 1 > MAX_CHARS) break;
     body += `\n${l}`;
-    shown++;
+    if (!isHeading(l)) shown++;
   }
-  const rest = lines.length - shown;
+  const rest = s.count - shown;
   return `${head}${body}${rest ? `\n…ほか ${rest}件` : ""}`;
+}
+
+/** 1 行の Slack の形。期限切れは赤丸と日数を前に付ける。 */
+function itemLine(it: DigestItem): string {
+  const body = it.url ? `<${it.url}|${slackEscape(it.line)}>` : slackEscape(it.line);
+  return it.stage.kind === "overdue" ? `:red_circle: *期限切れ ${it.stage.days}日*　${body}` : `• ${body}`;
 }
 
 /**
@@ -155,17 +177,24 @@ export function buildDigests(
     for (const { provider } of sections) {
       const sec = per.get(provider.key);
       if (!sec || secs.some((s) => s.key === provider.key)) continue;
-      const items = [...sec.values()].sort((a, b) => (a.overdue === b.overdue ? (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0) : a.overdue ? -1 : 1));
-      const lines = items.map((it) => `${it.overdue ? ":red_circle: " : "• "}${it.url ? `<${it.url}|${slackEscape(it.line)}>` : slackEscape(it.line)}`);
-      secs.push({ key: provider.key, title: provider.title, lines, overdue: items.filter((it) => it.overdue).length });
+      const items = [...sec.values()].sort((a, b) => stageOrder(a.stage) - stageOrder(b.stage) || (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0));
+      const lines: string[] = [];
+      let group = -1;
+      for (const it of items) {
+        const g = stageOrder(it.stage);
+        if (g !== group && STAGE_HEADING[g]) lines.push(`_${STAGE_HEADING[g]}_`);
+        group = g;
+        lines.push(itemLine(it));
+      }
+      secs.push({ key: provider.key, title: provider.title, lines, count: items.length, overdue: items.filter((it) => it.stage.kind === "overdue").length });
     }
     if (!secs.length) continue;
-    const total = secs.reduce((s, x) => s + x.lines.length, 0);
+    const total = secs.reduce((s, x) => s + x.count, 0);
     const overdue = secs.reduce((s, x) => s + x.overdue, 0);
     const text = `${fmtDate(today)}の確認：${total}件${overdue ? `（うち期限切れ ${overdue}件）` : ""}`;
     const blocks = [
       { type: "section", text: { type: "mrkdwn", text: `*${text}*` } },
-      ...secs.map((s) => ({ type: "section", text: { type: "mrkdwn", text: sectionText(s.title, s.lines, s.overdue) } })),
+      ...secs.map((s) => ({ type: "section", text: { type: "mrkdwn", text: sectionText(s) } })),
       {
         type: "actions",
         elements: [{ type: "button", text: { type: "plain_text", text: "職制ハブを開く", emoji: true }, url: homeUrl, style: "primary" }],

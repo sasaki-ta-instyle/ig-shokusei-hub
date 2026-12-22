@@ -25,11 +25,12 @@ async function handle(req: Request) {
     if (!d) return Response.json({ error: "today は YYYY-MM-DD で指定してください" }, { status: 400 });
     today = d;
   }
-  if (!isNotifyDay(today, await loadWorkRules())) return Response.json({ skipped: "holiday", today: isoDate(today) });
+  const rules = await loadWorkRules();
+  if (!isNotifyDay(today, rules)) return Response.json({ skipped: "holiday", today: isoDate(today) });
   const token = process.env.SLACK_BOT_TOKEN?.trim() || undefined;
   if (!dryRun && !token) return Response.json({ error: "SLACK_BOT_TOKEN が設定されていません" }, { status: 503 });
   const origin = process.env.APP_ORIGIN?.trim().replace(/\/+$/, "") || new URL(req.url).origin;
-  const result = await runNotify({ dryRun, today, url: (path) => `${origin}${withBasePath(path)}`, token });
+  const result = await runNotify({ dryRun, today, rules, url: (path) => `${origin}${withBasePath(path)}`, token });
   return Response.json(result);
 }
 
