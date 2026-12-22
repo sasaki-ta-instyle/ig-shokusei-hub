@@ -2,19 +2,19 @@ import { describe, expect, it } from "vitest";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import { HUB_TEMPLATES as SEED_HUB_TEMPLATES } from "@/db/onoff-seed-data";
-import { EMPLOYMENT_CATEGORY as APP_EMPLOYMENT_CATEGORY, EMPLOYMENTS } from "@/lib/onoff/options";
 import {
-  EMPLOYMENT_CATEGORY,
-  employmentCategoryOf,
-  planEmployment,
+  DEFAULT_ON_JOIN_NAMES,
   HUB_TEMPLATES,
+  MEBIUS_DIALPAD_SHOKUSEI,
   MEMBER_MODEL,
+  NOT_IMPORTED_HR_TABLES,
   TABLES,
+  TARGET_EMPTY_TABLES,
   checkSourceShape,
   checkTargetShape,
   connectionConfig,
-  linkPeople,
   matchMembers,
+  planDialpad,
   parseEnvValue,
   planImport,
   redact,
@@ -23,22 +23,20 @@ import {
 } from "@/scripts/import-onoff-lib.mjs";
 
 type Row = Record<string, unknown>;
-type Hub = { id: number; name: string; email: string | null; slack_user_id: string | null; is_backoffice: boolean; archived: boolean };
+type Hub = { id: number; name: string; email: string | null; archived: boolean };
 
-const hub = (id: number, name: string, email: string | null, extra: Partial<Hub> = {}): Hub => ({
-  id, name, email, slack_user_id: null, is_backoffice: false, archived: false, ...extra,
-});
+const hub = (id: number, name: string, email: string | null, extra: Partial<Hub> = {}): Hub => ({ id, name, email, archived: false, ...extra });
 
 const ENUMS: Record<string, string[]> = {
-  hr_person_status: ["ACTIVE", "LEFT"],
-  hr_account_status: ["ACTIVE", "STOPPED", "DELETED"],
   hr_case_kind: ["JOIN", "LEAVE"],
-  hr_case_status: ["ACTIVE", "DONE", "CANCELED"],
   hr_anchor: ["NONE", "JOIN_DATE", "LAST_DAY", "LEAVE_DATE"],
   hr_service_action: ["CREATE", "DELETE"],
-  hr_task_status: ["TODO", "DONE", "NA"],
-  hr_intake_status: ["REQUESTED", "NEW", "IMPORTED", "DISMISSED"],
 };
+
+/** 職制ハブの職制（アーカイブしていない）。メビウスの 4 つ＋ほか 2 つ。 */
+const SHOKUSEI = [
+  { id: 1, name: "クリエイティブ" }, { id: 5, name: "プロダクト" }, { id: 6, name: "CRM・本店" }, { id: 7, name: "CS" }, { id: 13, name: "新規・モール" }, { id: 4, name: "労務・総務" },
+];
 
 /** 列をすべて null で埋めた行に、渡した値を重ねる */
 function rowOf(model: string, values: Row): Row {
@@ -55,13 +53,18 @@ function baseSource(): Record<string, Row[]> {
     ],
     Team: [rowOf("Team", { id: 1, key: "labor", name: "労務", sortOrder: 0, defaultAssigneeId: 2 })],
     MemberTeam: [rowOf("MemberTeam", { memberId: 1, teamId: 1 }), rowOf("MemberTeam", { memberId: 2, teamId: 1 })],
-    Person: [rowOf("Person", { id: 1, name: "架空 社員", email: "p@example.test", emails: [], status: "ACTIVE" })],
-    Service: [], Account: [], Asset: [], Case: [], AccountSet: [], AuditLog: [], IntakeLink: [], IntakeSubmission: [],
+    Service: [
+      ...DEFAULT_ON_JOIN_NAMES.map((name: string, i: number) => rowOf("Service", { id: i + 1, name, teamId: 1, active: true })),
+      rowOf("Service", { id: 10, name: "Dialpad（メビウス）", teamId: 1, active: true }),
+      rowOf("Service", { id: 11, name: "Dialpad（INSTYLE / RSVP）", teamId: 1, active: true }),
+      rowOf("Service", { id: 12, name: "Slack", teamId: 1, active: true }),
+    ],
+    AccountSet: [],
     TaskTemplate: [rowOf("TaskTemplate", { id: 1, kind: "JOIN", teamId: 1, anchor: "NONE", sortOrder: 30 })],
-    CaseTask: [],
   };
 }
 const HUB = [hub(10, "職制 担当1", "ops@example.test"), hub(11, "職制 社員", "P@example.test"), hub(12, "職制 担当3", "old@example.test")];
+const plan = (source = baseSource(), shokusei = SHOKUSEI) => planImport({ source, hubMembers: HUB, shokusei, enumValues: ENUMS });
 
 describe("parseEnvValue", () => {
   it("reads plain, export, quoted and commented values", () => {
@@ -110,52 +113,52 @@ describe("selectExpr", () => {
   });
 });
 
-describe("matchMembers / linkPeople", () => {
+describe("matchMembers", () => {
   it("matches members by lower-cased email", () => {
     const m = matchMembers(baseSource().Member, HUB);
     expect(m.get(1)?.hub?.id).toBe(10);
     expect(m.get(2)?.hub).toBeNull();
   });
-  it("links a person only when exactly one member matches and no other person takes it", () => {
-    const people = [
-      { id: 1, name: "a", email: null, emails: ["X@Example.test", "private@mail.test"] },
-      { id: 2, name: "b", email: "x2@example.test", emails: ["x3@example.test"] },
-      { id: 3, name: "c", email: "y@example.test", emails: [] },
-      { id: 4, name: "d", email: null, emails: ["Y@example.test"] },
-      { id: 5, name: "e", email: null, emails: [] },
-    ];
-    const hubs = [hub(1, "X", "x@example.test"), hub(2, "X2", "x2@example.test"), hub(3, "X3", "x3@example.test"), hub(4, "Y", "y@example.test")];
-    const { links, ambiguous } = linkPeople(people, hubs);
-    expect([...links]).toEqual([[1, 1]]);
-    expect(ambiguous.map((a: { personId: number; reason: string }) => [a.personId, a.reason])).toEqual([
-      [2, "multiple-members"], [3, "shared-member"], [4, "shared-member"],
-    ]);
-  });
 });
 
-describe("planImport", () => {
+describe("planImport（マスタだけ）", () => {
   it("maps members, drops unmatched team memberships and nulls other unmatched refs", () => {
-    const p = planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS });
+    const p = plan();
     expect(p.problems).toEqual([]);
     expect(p.rows.hr_team_members).toEqual([{ member_id: 10, team_id: 1 }]);
     expect(p.rows.hr_teams[0].default_assignee_id).toBeNull();
-    expect(p.rows.hr_people[0].member_id).toBe(11);
     expect(p.unmatchedRefs.map((u: { column: string }) => u.column)).toEqual(["hr_team_members.member_id", "hr_teams.default_assignee_id"]);
   });
-  it("copies Slack ids only into empty hub slots", () => {
-    const hubs = [hub(10, "職制 担当1", "ops@example.test", { slack_user_id: "UOTHER" }), ...HUB.slice(1)];
-    const p = planImport({ source: baseSource(), hubMembers: hubs, enumValues: ENUMS });
-    expect(p.slackUpdates).toEqual([]);
-    expect(p.slackConflicts).toEqual(["職制 担当1"]);
-    expect(planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS }).slackUpdates).toEqual([{ memberId: 10, name: "職制 担当1", slackUserId: "U1" }]);
+  it("moves only master tables (no people, accounts, assets, cases, logs or intake)", () => {
+    const p = plan();
+    expect(Object.keys(p.rows).sort()).toEqual(["hr_account_sets", "hr_services", "hr_task_templates", "hr_team_members", "hr_teams"]);
+    expect(TABLES.map((t: { model: string }) => t.model)).not.toContain("Person");
+    expect(p).not.toHaveProperty("people");
+    expect(p).not.toHaveProperty("employment");
+    expect(p).not.toHaveProperty("slackUpdates");
+    expect(p).not.toHaveProperty("backoffice");
   });
-  it("grants backoffice only with the flag and only to active matched members", () => {
-    expect(planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS }).backoffice).toEqual([]);
-    const p = planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS, grantBackoffice: true });
-    expect(p.backoffice).toEqual([{ memberId: 10, name: "職制 担当1" }]);
+  it("checks every moved table and the service links are empty, but not hr_people", () => {
+    expect([...TARGET_EMPTY_TABLES].sort()).toEqual(
+      ["hr_account_sets", "hr_service_infra", "hr_service_shokusei", "hr_services", "hr_task_templates", "hr_team_members", "hr_teams"].sort(),
+    );
+    expect(TARGET_EMPTY_TABLES).not.toContain("hr_people");
+  });
+  it("flags exactly SmartHR / Jinjer / Sansan / きぬ川 as 入社のときに最初から選ぶ (not Dialpad)", () => {
+    const p = plan();
+    expect(p.defaultOnJoin.map((s: { name: string }) => s.name)).toEqual(["SmartHR", "Jinjer", "Sansan", "きぬ川"]);
+    const flags = Object.fromEntries(p.rows.hr_services.map((r: Row) => [r.name, r.default_on_join]));
+    expect(flags["Dialpad（メビウス）"]).toBe(false);
+    expect(flags["Dialpad（INSTYLE / RSVP）"]).toBe(false);
+    expect(flags["Slack"]).toBe(false);
+  });
+  it("fails closed when a flagged service name is missing", () => {
+    const s = baseSource();
+    s.Service = s.Service.filter((r) => r.name !== "Sansan");
+    expect(plan(s).problems.join("\n")).toMatch(/Sansan/);
   });
   it("adds the hub templates on the labor team after the last sort order", () => {
-    const p = planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS });
+    const p = plan();
     expect(p.hubTemplates.map((t: { input_key: string; team_id: number; sort_order: number }) => [t.input_key, t.team_id, t.sort_order])).toEqual([
       ["hubMember", 1, 40], ["hubArchive", 1, 50],
     ]);
@@ -163,25 +166,63 @@ describe("planImport", () => {
   it("skips the hub templates when there is no labor team", () => {
     const s = baseSource();
     s.Team[0].key = "hr";
-    const p = planImport({ source: s, hubMembers: HUB, enumValues: ENUMS });
+    const p = plan(s);
     expect(p.hubTemplates).toEqual([]);
     expect(p.hubTemplateNotes.join()).toContain("labor");
   });
   it("fails closed on unknown enum values, missing parents and missing members", () => {
     const s = baseSource();
-    s.Person[0].status = "RETIRED";
-    s.TaskTemplate[0].teamId = 99;
+    s.TaskTemplate[0].anchor = "SOMEDAY";
+    s.TaskTemplate.push(rowOf("TaskTemplate", { id: 2, kind: "JOIN", teamId: 99, anchor: "NONE" }));
     s.MemberTeam.push(rowOf("MemberTeam", { memberId: 77, teamId: 1 }));
-    const p = planImport({ source: s, hubMembers: HUB, enumValues: ENUMS });
-    expect(p.problems.join("\n")).toMatch(/RETIRED/);
-    expect(p.problems.join("\n")).toMatch(/TaskTemplate.teamId = 99/);
-    expect(p.problems.join("\n")).toMatch(/MemberTeam.memberId = 77/);
+    s.AccountSet.push(rowOf("AccountSet", { id: 1, name: "標準", serviceIds: [1, 404], sortOrder: 0 }));
+    const text = plan(s).problems.join("\n");
+    expect(text).toMatch(/SOMEDAY/);
+    expect(text).toMatch(/TaskTemplate.teamId = 99/);
+    expect(text).toMatch(/MemberTeam.memberId = 77/);
+    expect(text).toMatch(/AccountSet.serviceIds = 404/);
   });
-  it("report names people and members but never prints emails", () => {
-    const p = planImport({ source: baseSource(), hubMembers: HUB, enumValues: ENUMS });
-    const text = renderReport({ sourceCounts: { Member: 3 }, plan: p, mode: "test", grantBackoffice: false, sourceTimeZone: "UTC" });
+  it("report lists services and both Dialpad mappings, never emails", () => {
+    const text = renderReport({ sourceCounts: { Member: 3 }, plan: plan(), mode: "test", sourceTimeZone: "UTC" });
     expect(text).toContain("架空 担当2（MEMBER） → UNMATCHED");
+    expect(text).toContain("Dialpad（メビウス）（職制を選ぶ）: プロダクト・CS・CRM・本店・新規・モール");
+    expect(text).toContain("Dialpad（INSTYLE / RSVP）（職制を選ぶ）: クリエイティブ・労務・総務");
+    expect(text).toContain("#12 Slack");
     expect(text).not.toMatch(/@/);
+  });
+});
+
+describe("planDialpad（職制は名前で照合）", () => {
+  const services = [
+    { id: 10, name: "Dialpad（メビウス）" },
+    { id: 11, name: "Dialpad（INSTYLE / RSVP）" },
+    { id: 12, name: "Slack" },
+  ];
+  it("メビウスの 4 つの職制はメビウスに、それ以外のアーカイブしていない職制はすべて INSTYLE に", () => {
+    const d = planDialpad(services, SHOKUSEI);
+    expect(d.problems).toEqual([]);
+    expect(d.mebius!.serviceId).toBe(10);
+    expect(d.mebius!.shokusei.map((k: { name: string }) => k.name)).toEqual([...MEBIUS_DIALPAD_SHOKUSEI]);
+    expect(d.instyle!.serviceId).toBe(11);
+    expect(d.instyle!.shokusei.map((k: { id: number }) => k.id)).toEqual([1, 4]);
+    const covered = d.rows.map((r: { shokusei_id: number }) => r.shokusei_id).sort((a: number, b: number) => a - b);
+    expect(covered).toEqual(SHOKUSEI.map((k) => k.id).sort((a, b) => a - b));
+    expect(new Set(covered).size).toBe(covered.length);
+  });
+  it("matches by name, not by production id", () => {
+    const shifted = SHOKUSEI.map((k) => ({ ...k, id: k.id + 100 }));
+    const d = planDialpad(services, shifted);
+    expect(d.mebius!.shokusei.map((k: { id: number }) => k.id).sort()).toEqual([105, 106, 107, 113]);
+  });
+  it("aborts when one of the メビウス 職制 names is missing (does not fall through to INSTYLE)", () => {
+    const d = planDialpad(services, SHOKUSEI.filter((k) => k.name !== "CS"));
+    expect(d.problems.join()).toMatch(/職制「CS」/);
+    expect(d.rows).toEqual([]);
+    expect(plan(baseSource(), SHOKUSEI.filter((k) => k.name !== "新規・モール")).problems.join()).toMatch(/新規・モール/);
+  });
+  it("aborts unless there is exactly one メビウス Dialpad and one other Dialpad", () => {
+    expect(planDialpad(services.filter((s) => s.id !== 11), SHOKUSEI).problems.join()).toMatch(/Dialpad/);
+    expect(planDialpad([...services, { id: 13, name: "Dialpad（予備）" }], SHOKUSEI).problems.join()).toMatch(/Dialpad/);
   });
 });
 
@@ -198,15 +239,16 @@ describe("table shapes", () => {
       });
     type Col = { column_name: string; data_type: string; udt_name: string };
     const ok: Record<string, Col[]> = Object.fromEntries([...TABLES, MEMBER_MODEL].map((s) => [s.model, cols(s)]));
-    expect(checkSourceShape({ ...ok, _prisma_migrations: [] })).toEqual([]);
-    const bad: Record<string, Col[]> = { ...ok, Extra: [], Person: [...ok.Person, { column_name: "nickname", data_type: "text", udt_name: "text" }] };
-    delete bad.AuditLog;
-    bad.Asset = bad.Asset.map((c) => (c.column_name === "attrs" ? { ...c, data_type: "text", udt_name: "text" } : c));
+    // 人のデータの表は ig-onoff にあっても読まない（列も見ない）
+    expect(checkSourceShape({ ...ok, _prisma_migrations: [], Person: [{ column_name: "anything", data_type: "text", udt_name: "text" }], Account: [] })).toEqual([]);
+    const bad: Record<string, Col[]> = { ...ok, Extra: [], Service: [...ok.Service, { column_name: "nickname", data_type: "text", udt_name: "text" }] };
+    delete bad.AccountSet;
+    bad.Service = bad.Service.map((c) => (c.column_name === "fields" ? { ...c, data_type: "text", udt_name: "text" } : c));
     const problems = checkSourceShape(bad).join("\n");
     expect(problems).toMatch(/Extra/);
-    expect(problems).toMatch(/Person.nickname/);
-    expect(problems).toMatch(/AuditLog/);
-    expect(problems).toMatch(/Asset.attrs/);
+    expect(problems).toMatch(/Service.nickname/);
+    expect(problems).toMatch(/AccountSet/);
+    expect(problems).toMatch(/Service.fields/);
   });
   it("matches the hr_* tables in db/schema.ts column for column", () => {
     const hrTables = (Object.values(schema) as unknown[])
@@ -216,81 +258,11 @@ describe("table shapes", () => {
       const c = getTableConfig(t);
       return [c.name, c.columns.map((col) => ({ column_name: col.name, data_type: "", udt_name: "" }))];
     }));
-    expect(Object.keys(targetCols).sort()).toEqual(TABLES.map((s) => s.table).sort());
+    // 職制ハブの hr_* は、移す表か、移さない表のどちらかに必ず入っている（新しい表を足したら決める）
+    expect(Object.keys(targetCols).sort()).toEqual([...TABLES.map((s) => s.table), ...NOT_IMPORTED_HR_TABLES].sort());
     expect(checkTargetShape(targetCols)).toEqual([]);
   });
   it("hub templates are the same as db/onoff-seed-data.ts", () => {
     expect(HUB_TEMPLATES).toEqual(SEED_HUB_TEMPLATES);
   });
 });
-
-describe("職制ハブの雇用区分（ig-onoff の Person.employment）", () => {
-  it("対応表は lib/onoff/options.ts と同じ（EMPLOYMENTS のすべての値）", () => {
-    expect(EMPLOYMENT_CATEGORY).toEqual(APP_EMPLOYMENT_CATEGORY);
-    expect(Object.keys(EMPLOYMENT_CATEGORY).sort()).toEqual([...EMPLOYMENTS].sort());
-  });
-  it("表に無い値・空・プロトタイプのキーは null（取り込みは止めない）", () => {
-    for (const bad of ["役員", "", null, undefined, "__proto__", "constructor"]) expect(employmentCategoryOf(bad)).toBeNull();
-    expect(employmentCategoryOf("アルバイト週2日")).toBe("non_employee");
-    expect(employmentCategoryOf("正社員")).toBe("employee");
-  });
-
-  const hubs = [
-    { ...hub(1, "管理 一", "admin@example.test"), is_admin: true, has_employment: false },
-    { ...hub(10, "職制 アルバイト", "a@example.test"), is_admin: false, has_employment: false },
-    { ...hub(11, "職制 正社員", "b@example.test"), is_admin: false, has_employment: false },
-    { ...hub(12, "職制 記録済み", "c@example.test"), is_admin: false, has_employment: true },
-    { ...hub(13, "職制 古い区分", "d@example.test"), is_admin: false, has_employment: false },
-    { ...hub(14, "職制 派遣", "e@example.test"), is_admin: false, has_employment: false },
-  ];
-  const people: { id: number; name: string; employment: string; joinDate: string | null }[] = [
-    { id: 1, name: "架空 アルバイト", employment: "アルバイト週3日", joinDate: "2026-04-01" },
-    { id: 2, name: "架空 正社員", employment: "正社員", joinDate: "2026-04-01" },
-    { id: 3, name: "架空 記録済み", employment: "業務委託", joinDate: "2026-05-01" },
-    { id: 4, name: "架空 古い区分", employment: "役員", joinDate: null },
-    { id: 5, name: "架空 派遣", employment: "派遣", joinDate: null },
-    { id: 6, name: "架空 ひも付かない", employment: "派遣", joinDate: null },
-  ];
-  const links = new Map([[1, 10], [2, 11], [3, 12], [4, 13], [5, 14]]);
-
-  it("社員以外だけ入れる。入社日が無ければ取り込み日。行がある人・決められない値は入れずに報告へ", () => {
-    const e = planEmployment({ people, links, hubMembers: hubs, today: "2026-12-21" });
-    expect(e.problems).toEqual([]);
-    expect(e.inserts).toEqual([
-      { memberId: 10, name: "架空 アルバイト", category: "non_employee", effectiveOn: "2026-04-01", note: "ig-onoff から移行（アルバイト週3日）" },
-      { memberId: 14, name: "架空 派遣", category: "non_employee", effectiveOn: "2026-12-21", note: "ig-onoff から移行（派遣）" },
-    ]);
-    expect(e.skippedExisting).toEqual(["架空 記録済み"]);
-    expect(e.undecidable).toEqual(["架空 古い区分"]);
-    expect(e.recorder).toEqual({ id: 1, name: "管理 一" });
-  });
-
-  it("does not insert anything for employees or unlinked people", () => {
-    const e = planEmployment({ people: [people[1], people[5]], links, hubMembers: hubs, today: "2026-12-21" });
-    expect(e.inserts).toEqual([]);
-    expect(e.undecidable).toEqual([]);
-  });
-
-  it("入れる行があるのに管理者がいない・取り込み日が無いなら問題にする（黙って入れない）", () => {
-    const noAdmin = hubs.map((h) => ({ ...h, is_admin: false }));
-    expect(planEmployment({ people, links, hubMembers: noAdmin, today: "2026-12-21" }).problems.join()).toMatch(/管理者/);
-    expect(planEmployment({ people, links, hubMembers: hubs, today: null }).problems.join()).toMatch(/適用日/);
-  });
-
-  it("planImport が組み込み、報告に名前・区分・日付を出す", () => {
-    const source = baseSource();
-    source.Person = [
-      rowOf("Person", { id: 1, name: "架空 社員", email: "p@example.test", emails: [], status: "ACTIVE", employment: "アルバイト週1日", joinDate: "2026-11-02" }),
-    ];
-    const hubMembers = HUB.map((h) => ({ ...h, is_admin: h.id === 10, has_employment: false }));
-    const p = planImport({ source, hubMembers, enumValues: ENUMS, today: "2026-12-21" });
-    expect(p.problems).toEqual([]);
-    expect(p.employment.inserts).toEqual([
-      { memberId: 11, name: "架空 社員", category: "non_employee", effectiveOn: "2026-11-02", note: "ig-onoff から移行（アルバイト週1日）" },
-    ]);
-    const text = renderReport({ sourceCounts: { Member: 3 }, plan: p, mode: "test", grantBackoffice: false, sourceTimeZone: "UTC" });
-    expect(text).toContain("架空 社員 → 社員以外（2026-11-02 から）");
-    expect(text).toContain("記録者 職制 担当1");
-  });
-});
-

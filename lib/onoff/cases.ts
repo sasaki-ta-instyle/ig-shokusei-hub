@@ -229,3 +229,16 @@ export function hubTaskDoneError(key: "hubMember" | "hubArchive", linked: { arch
   if (!linked) return "職制ハブにひも付いたメンバーがいません。不要なら対象外にしてください";
   return linked.archived ? null : "先に職制ハブのメンバーをアーカイブしてください";
 }
+
+/**
+ * 入社の案件に残す職制（hr_cases.shokusei_id）。入社で、職制ハブのメンバーにひも付いていない案件だけ。
+ * メンバーにひも付いた案件ではメンバーの主な職制を使うので残さない（退職も残さない）。
+ */
+export function caseShokuseiToStore(kind: HrCaseKind, linkedToMember: boolean, shokuseiId: number | null): number | null {
+  return kind === "JOIN" && !linkedToMember ? shokuseiId : null;
+}
+
+/** 手順「職制ハブに登録する」の主な職制の初期値。案件の職制が選べる職制（アーカイブしていない）にあればそれ、無ければ空。 */
+export function hubPrimaryDefault(caseShokuseiId: number | null, options: readonly { id: number }[]): string {
+  return caseShokuseiId !== null && options.some((o) => o.id === caseShokuseiId) ? String(caseShokuseiId) : "";
+}

@@ -3,12 +3,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui";
 import { serviceFields } from "@/lib/onoff/accounts";
 import { BILLINGS } from "@/lib/onoff/contracts";
 import { isoDate } from "@/lib/onoff/dates";
+import type { ServiceFormLinks } from "@/lib/onoff/infra-load";
 import { COMPANIES, EMPLOYMENTS } from "@/lib/onoff/options";
 import { FieldsEditor } from "./FieldsEditor";
 import { Check } from "./ui";
 
-/** サービスの入力欄（新規・編集で共通）。 */
-export function ServiceFields({ teams, s }: { teams: HrTeam[]; s?: HrService }) {
+/** サービスの入力欄（新規・編集で共通）。links は入社の既定と「作るアカウント」に使う、職制ハブのインフラ・職制とのつながり。 */
+export function ServiceFields({ teams, s, links }: { teams: HrTeam[]; s?: HrService; links: ServiceFormLinks }) {
   return (
     <>
       <div className="grid grid-cols-3 gap-4">
@@ -61,6 +62,66 @@ export function ServiceFields({ teams, s }: { teams: HrTeam[]; s?: HrService }) 
             <Check key={c} name="companies" value={c} defaultChecked={s?.companies.includes(c)} label={c} />
           ))}
         </div>
+      </Field>
+      <Field
+        label="入社のときに最初から選ぶ"
+        hint="入社の登録で、ここで決めた人にはチェックが入った状態で出ます（外すこともできます）。会社・雇用区分の条件も効きます。"
+      >
+        <input type="hidden" name="linksShown" value="1" />
+        <Check name="defaultOnJoin" defaultChecked={s?.defaultOnJoin ?? false} label="全員（SmartHR・Jinjer など、職制ハブのインフラに載らないもの）" />
+      </Field>
+      <Field label="主な職制がこの職制の人だけ、入社のときに最初から選ぶ" hint="Dialpad のように、職制で契約が分かれるものに使います。兼務の職制では選びません。">
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {links.shokuseiOptions.map((k) => (
+            <Check
+              key={k.id}
+              name="shokuseiIds"
+              value={String(k.id)}
+              defaultChecked={links.shokuseiIds.includes(k.id)}
+              label={
+                <>
+                  {k.name}
+                  {k.otherServices.length ? <span className="ml-1 text-xs text-muted">（{k.otherServices.join("・")}でも選択）</span> : null}
+                </>
+              }
+            />
+          ))}
+        </div>
+      </Field>
+      <Field
+        label="職制ハブのインフラ"
+        hint="共通のツール・個人のツール・職制インフラの名前を付けると、その人の入社のときに最初から選び、アカウントが無ければ「作るアカウント」に出ます。1 つの名前は 1 つのサービスにだけ付けられます。"
+      >
+        {links.infraOptions.length === 0 ? (
+          <p className="text-sm text-muted">職制ハブにインフラの名前がまだありません。</p>
+        ) : (
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {links.infraOptions.map((o) =>
+              o.otherService ? (
+                <span key={o.name} className="flex items-start gap-2 text-sm text-muted">
+                  <input type="checkbox" disabled className="mt-1" aria-label={`${o.name}（${o.otherService}に付いています）`} />
+                  <span>
+                    {o.name}
+                    <span className="ml-1 text-xs">（{o.otherService}に付いています）</span>
+                  </span>
+                </span>
+              ) : (
+                <Check
+                  key={o.name}
+                  name="infraNames"
+                  value={o.name}
+                  defaultChecked={links.infraNames.includes(o.name)}
+                  label={
+                    <>
+                      {o.name}
+                      <span className="ml-1 text-xs text-muted">{o.kinds.join("・")}</span>
+                    </>
+                  }
+                />
+              ),
+            )}
+          </div>
+        )}
       </Field>
       <Field label="このサービスだけの項目">
         <FieldsEditor initial={s ? serviceFields(s) : []} />

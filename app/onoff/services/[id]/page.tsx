@@ -10,6 +10,7 @@ import { ActionForm, Badge, ButtonLink, EmptyState, PageHeader, Tabs } from "@/c
 import { withBasePath } from "@/lib/base-path";
 import { ACCOUNT_STATUS, attrSummary, attrsOf, daysUntil, monthlyCost, serviceFields, yen } from "@/lib/onoff/accounts";
 import { fmtDate, isoDate, todayJst } from "@/lib/onoff/dates";
+import { loadServiceFormLinks } from "@/lib/onoff/infra-load";
 import { loadAuditLogs, loadPersonOptions, loadTeams } from "@/lib/onoff/queries";
 import { groupServiceAccounts, readServiceSort, sortServiceAccounts } from "@/lib/onoff/service-accounts";
 import { AccountFields } from "../../_components/AccountFields";
@@ -52,7 +53,7 @@ export default async function OnoffServicePage({ params, searchParams }: { param
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     conds.push(or(ilike(A.displayName, like), ilike(A.loginId, like), ilike(P.name, like))!);
   }
-  const [accountRows, teams, people, counts, logs, templates] = await Promise.all([
+  const [accountRows, teams, people, counts, logs, templates, links] = await Promise.all([
     db
       .select({ a: A, person: { id: P.id, name: P.name, status: P.status } })
       .from(A)
@@ -67,6 +68,7 @@ export default async function OnoffServicePage({ params, searchParams }: { param
       .from(schema.hrTaskTemplates)
       .where(and(eq(schema.hrTaskTemplates.serviceId, s.id), eq(schema.hrTaskTemplates.active, true)))
       .orderBy(asc(schema.hrTaskTemplates.sortOrder), sql`${schema.hrTaskTemplates.id}`),
+    loadServiceFormLinks(db, s.id),
   ]);
   const today = todayJst();
   const left = s.renewalDate ? daysUntil(s.renewalDate, today) : null;
@@ -274,7 +276,7 @@ export default async function OnoffServicePage({ params, searchParams }: { param
         <Fold title="サービスの設定を変える">
           <ActionForm action={updateService} submitLabel="保存" className={`${STACK_FORM} gap-4`}>
             <input type="hidden" name="id" value={s.id} />
-            <ServiceFields teams={teams} s={s} />
+            <ServiceFields teams={teams} s={s} links={links} />
             <Check name="active" defaultChecked={s.active} label="使っている（解約したら外す。手順にも出なくなります）" />
           </ActionForm>
         </Fold>

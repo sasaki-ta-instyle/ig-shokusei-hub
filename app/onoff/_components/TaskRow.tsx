@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ActionForm, Button, Input, Select, Textarea } from "@/components/ui";
 import type { HrTaskStatus } from "@/db/schema";
+import { hubPrimaryDefault } from "@/lib/onoff/cases";
 import type { HubOptions } from "@/lib/onoff/task-queries";
 import type { TaskView } from "@/lib/onoff/task-view";
 import { deleteAdhocTask, resetTaskDue, setTaskStatus, updateCaseInputs, updateTask } from "../cases/actions";
@@ -187,7 +188,7 @@ function HubPanel({ t, hub, options }: { t: TaskView; hub: NonNullable<TaskView[
             id={`hub-shokusei-${t.id}`}
             name="primaryShokuseiId"
             required
-            defaultValue=""
+            defaultValue={hubPrimaryDefault(hub.prefill.shokuseiId, options?.shokusei ?? [])}
             options={[{ value: "", label: "選んでください", disabled: true }, ...(options?.shokusei ?? []).map((s) => ({ value: s.id, label: s.name }))]}
           />
           <Select label="上長" id={`hub-lead-${t.id}`} name="leadMemberId" defaultValue="" options={[{ value: "", label: "なし" }, ...(options?.leads ?? []).map((x) => ({ value: x.id, label: x.name }))]} />

@@ -33,6 +33,7 @@
         <ul class="toc-list">
           <li><a href="#people">社員</a></li>
           <li><a href="#accounts">アカウント</a></li>
+          <li><a href="#to-create">作るアカウント</a></li>
           <li><a href="#contracts">契約と更新・棚卸し</a></li>
           <li><a href="#csv">CSV で出す・入れる</a></li>
           <li><a href="#assets">貸与物</a></li>
@@ -138,7 +139,7 @@
         <li>出るのは、進行中の手続きの、まだ済んでいない手順だけです</li>
         <li>最初は <span class="ui">自分</span>：自分が担当の手順と、自分の担当区分で担当者が決まっていない手順</li>
         <li>上のタブで担当区分ごと・<span class="ui">全員</span>、右の選択で担当者ごとに切り替えられます</li>
-        <li>上の 3 つの数字は、期限切れ・今週の期日・まだ済んでいない手順の合計です</li>
+        <li>上の数字は、期限切れ・今週の期日・まだ済んでいない手順の合計と、<a href="#to-create">作るアカウント</a> の数です（押すと一覧が開きます）</li>
         <li>更新日が 30 日以内に来る契約も <span class="ui">更新が近い契約</span> に出ます。<span class="ui">自分</span> では自分の担当区分のサービスだけです（<a href="#contracts">契約と更新</a>）</li>
       </ul>
       <p>手順の行は、ここでそのままチェックできます。行を押して開くと、担当者・期日・メモを直せ、<span class="ui">（名前）の手続きを開く</span> でその人の手続きのページに移れます。</p>
@@ -151,10 +152,20 @@
       <div class="step"><div class="step-num">1</div><div class="step-body">
         <h3><span class="ui">入社・退職者</span> → <span class="ui">入社・退職を登録</span> で <span class="ui">入社</span> を選ぶ</h3>
         <p>氏名・所属会社・雇用区分・入社日（発令日）は必ず入れます。フリガナ・ローマ字・担当・部署・カラーは名刺などに使います。</p>
+        <p>もう職制ハブにいる人なら <span class="ui">職制ハブにいる人</span> で選びます。新しく入る人は、決まっていれば <span class="ui">職制</span> を選びます。作るアカウントの既定に使い、手続きのページにも残ります（<span class="ui">基本情報を編集</span> で直せます）。</p>
       </div></div>
       <div class="step"><div class="step-num">2</div><div class="step-body">
         <h3><span class="ui">作るアカウント</span> を確かめる</h3>
-        <p>所属会社と雇用区分から、作るサービスに最初からチェックが付きます。部署ごとの <span class="ui">標準セット</span> を押すとまとめて切り替わります。チェックしたサービスだけ「アカウントを作成する」手順が入ります。</p>
+        <p>次のサービスに最初からチェックが付き、横に理由が出ます。所属会社・雇用区分の条件に合わないものは付きません。</p>
+        <div class="table-wrap"><table>
+          <tr><th>理由</th><th>どんなとき</th></tr>
+          <tr><td>共通「Google Workspace」など</td><td>全員が使うツール（管理 → 1 人あたりの費用）</td></tr>
+          <tr><td>個人のツール「〇〇」</td><td>選んだ人が個人インフラで使っているツール</td></tr>
+          <tr><td>職制「〇〇」のインフラ「〇〇」</td><td>選んだ人のいる職制（兼務も）の職制インフラ</td></tr>
+          <tr><td>入社のときに最初から選ぶ</td><td>SmartHR・Jinjer・Sansan・きぬ川 など、全員に作るもの</td></tr>
+          <tr><td>職制「〇〇」</td><td>主な職制で決まるもの（Dialpad など）。兼務の職制では付きません</td></tr>
+        </table></div>
+        <p>チェックは外せますし、ほかのサービスも入れられます（Dialpad を入れ替えるなど）。部署ごとの <span class="ui">標準セット</span> を押すとまとめて切り替わり、<span class="ui">既定に戻す</span> で戻ります。チェックしたサービスだけ「アカウントを作成する」手順が入ります。</p>
       </div></div>
       <div class="step"><div class="step-num">3</div><div class="step-body">
         <h3><span class="ui">登録して手順を作る</span></h3>
@@ -204,7 +215,7 @@
       <div class="step"><div class="step-num">2</div><div class="step-body">
         <h3>名前・メール・入社日・主な職制・上長を入れて <span class="ui">職制ハブに登録する</span></h3>
         <ul>
-          <li>名前・入社日・メールは手続きから入っています（メールは「会社アドレス」を入れてあれば）</li>
+          <li>名前・入社日・メールは手続きから入っています（メールは「会社アドレス」を入れてあれば）。主な職制は、登録のときに選んだ職制が入っています</li>
           <li>メールは会社のアドレス（@instyle.group）だけ。Google ログインに使い、@ より前が人のページの URL になります</li>
           <li>ほかのメンバーと同じ名前・同じメール・@ より前が同じものは登録できません</li>
           <li>役割はメンバーで作られます。職制長・上長にする・兼務・グレード・報酬は、ここでは入れません（管理 → メンバー と人のページ）</li>
@@ -297,7 +308,8 @@
         <tr><th>見方</th><th>中身</th></tr>
         <tr><td><span class="ui">サービスごと</span></td><td>サービスのカード、更新が近い契約（60 日以内）、月額の合計（概算）と会社別・空き席、標準セット</td></tr>
         <tr><td><span class="ui">人ごと</span></td><td>人 × サービスの表。● は利用中、数字は 1 人で複数（グループアドレスなど）</td></tr>
-        <tr><td><span class="ui">契約ごと</span></td><td>更新日・支払い・契約数と使っている数・費用の概算（<a href="#contracts">次の章</a>）</td></tr>
+        <tr><td><span class="ui">契約ごと</span></td><td>更新日・支払い・契約数と使っている数・費用の概算（<a href="#contracts">契約と更新</a>）</td></tr>
+        <tr><td><span class="ui">作るアカウント</span></td><td>職制ハブのツールにあるのに、アカウントが無いもの（<a href="#to-create">次の章</a>）</td></tr>
       </table></div>
       <figure class="shot"><a href="img/o-by-person.png" target="_blank"><img src="img/o-by-person.png" alt="人ごとのアカウントの表" loading="lazy"></a><figcaption>人ごと：職制ハブ・貸与物の数も並ぶので、1 行でその人の全体が見える</figcaption></figure>
       <h3>サービスのページ</h3>
@@ -306,10 +318,32 @@
         <li><span class="ui">アカウントを追加</span>：人を選んで足す。メール / ID が空なら社員のアドレス</li>
         <li><span class="ui">サービスの設定を変える</span>：契約数・月額・更新日・管理画面の URL、入社時に作る対象（雇用区分・会社）、サービスだけの項目（権限など）</li>
         <li>入社・退職の手順に入れるサービスは、設定の <span class="ui">入社時の「アカウントを作成する」、退職時の「アカウントを削除する」を自動で手順に入れる</span> にチェック</li>
+        <li><span class="ui">入社のときに最初から選ぶ</span>：全員に作るもの（SmartHR・Jinjer・Sansan・きぬ川 など）にチェック</li>
+        <li><span class="ui">主な職制がこの職制の人だけ、入社のときに最初から選ぶ</span>：Dialpad のように職制で契約が分かれるもの。Dialpad（メビウス）はプロダクト・CS・CRM・本店・新規・モール、Dialpad（INSTYLE / RSVP）はそれ以外。例外があればここで直す。ほかのサービスでも選んでいる職制には、そのサービス名が出ます</li>
+        <li><span class="ui">職制ハブのインフラ</span>：共通のツール・個人のツール・職制インフラの名前を付けると、入社の既定と <a href="#to-create">作るアカウント</a> に使われます。1 つの名前は 1 つのサービスにだけ付けられます（ほかのサービスに付いている名前は選べません）</li>
         <li>解約したら <span class="ui">使っている</span> を外す（手順にも出なくなる）</li>
       </ul>
       <h3>退職した人の消し忘れを見る</h3>
       <p><span class="ui">人ごと</span> → <span class="ui">退職（消し忘れの確認）</span>。残っている数が赤く出ます。各サービスで消したことを確かめてから、左のチェックで人を選び <span class="ui">選んだ人のアカウントをすべて削除済みにする</span>。</p>
+    </section>
+
+    <section id="to-create">
+      <div class="section-eyebrow">台帳</div>
+      <h2 class="section-title">作るアカウント</h2>
+      <p class="section-lead">入社のあと、職制長・上長が個人のツールや職制インフラを足すと、そのアカウントがここに出ます。作れば消えます。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">アカウント</span> → <span class="ui">作るアカウント</span> を開く</h3>
+        <p>人ごとに、作るサービスと理由（共通「〇〇」／個人のツール「〇〇」／職制「〇〇」のインフラ「〇〇」）が並びます。今週やることの数字からも開けます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>サービスで作ったら <span class="ui">作る</span> を押す</h3>
+        <p>その人のページの <span class="ui">アカウントを追加</span> が、サービスを選んだ状態で開きます。メール / ID・開始日を入れて <span class="ui">追加</span>。</p>
+      </div></div>
+      <ul>
+        <li>出るのは、在籍中で職制ハブにいる人だけです</li>
+        <li>サービスの設定で <span class="ui">職制ハブのインフラ</span> を付けたものだけ見ます。<span class="ui">入社のときに最初から選ぶ</span>・職制で選ぶサービス（SmartHR・Dialpad など）は出ません</li>
+        <li>ツールをやめた（0 円にした）ものは出ません。アカウントを作っても、職制ハブの費用は変わりません</li>
+      </ul>
     </section>
 
     <section id="contracts">
@@ -465,6 +499,7 @@
       <details class="faq"><summary>登録で「メールは @instyle.group のアドレスにしてください」と出る</summary><p>職制ハブには会社のアドレスでしか登録できません。手続きの「入力する情報」の会社アドレスを確かめます。</p></details>
       <details class="faq"><summary>退職の手続きにアカウントの削除の手順が出ない</summary><p>削除の手順は、その人が台帳で持っているアカウント（削除済み以外）の分だけ出ます。台帳に無いアカウントは、社員のページで足すか、サービスのページで削除済みにします。</p></details>
       <details class="faq"><summary>Slack の DM が届かない</summary><p>メールアドレスで Slack のアカウントが見つからない（Slack のユーザー ID を入れると届きます）か、今日までの手順の担当者・担当区分に入っていないか、労務・総務の印が外れています（管理者でも印が無ければ届きません）。土日・祝日・年末年始休暇は届きません。ID はプロフィールの「メンバー ID をコピー」で出ます。</p></details>
+      <details class="faq"><summary>作るアカウントに出ない・入社でチェックが付かない</summary><p>サービスの設定の <span class="ui">職制ハブのインフラ</span> に、そのツールの名前が付いているかを確かめます。名前は職制ハブで入れた文字のまま（大文字・小文字も）照合します。使っていないサービス、所属会社・雇用区分の条件に合わないサービスは選ばれません。</p></details>
       <details class="faq"><summary>入社日が変わった</summary><p>手続きのページの <span class="ui">基本情報を編集</span> で入社日を直します。手で変えていない期日は新しい日付で計算し直します。</p></details>
     </section>
 

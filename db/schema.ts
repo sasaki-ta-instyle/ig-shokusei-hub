@@ -1078,9 +1078,44 @@ export const hrServices = pgTable("hr_services", {
   note: text("note"),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** 入社のときに最初から選ぶ（誰でも。会社・雇用区分の条件は効く）。「作るアカウント」の対象にはしない（lib/onoff/infra-accounts.ts）。 */
+  defaultOnJoin: boolean("default_on_join").notNull().default(false),
   createdAt: hrCreatedAt(),
   updatedAt: hrUpdatedAt(),
 });
+
+/**
+ * サービス ↔ 職制ハブのインフラの名前（1 人あたりの費用・個人のツール・職制インフラの name。どれも自由入力で、名前の空間は 1 つ）。
+ * 1 つの名前は 1 つのサービスにだけ付く（同じ名前は種類が違っても同じツールとみなす）。入社の既定と「作るアカウント」に使う。
+ * 逆向き（アカウントを作ってもインフラの費用は変えない）はしない。
+ */
+export const hrServiceInfra = pgTable(
+  "hr_service_infra",
+  {
+    infraName: text("infra_name").primaryKey(),
+    serviceId: integer("service_id")
+      .notNull()
+      .references(() => hrServices.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    index("hr_service_infra_service_idx").on(t.serviceId),
+    check("hr_service_infra_name_trimmed", sql`${t.infraName} <> '' and ${t.infraName} = btrim(${t.infraName})`),
+  ],
+);
+
+/** 主な職制がこの職制の人は、入社のときに最初から選ぶ（Dialpad を会社ごとに分けるなど）。「作るアカウント」の対象にはしない。 */
+export const hrServiceShokusei = pgTable(
+  "hr_service_shokusei",
+  {
+    serviceId: integer("service_id")
+      .notNull()
+      .references(() => hrServices.id, { onDelete: "cascade" }),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.serviceId, t.shokuseiId] }), index("hr_service_shokusei_shokusei_idx").on(t.shokuseiId)],
+);
 
 /** アカウント（社員に紐づかない共有アカウントもあるので表示名を持つ）。 */
 export const hrAccounts = pgTable(
@@ -1149,6 +1184,11 @@ export const hrCases = pgTable(
     pcAssetNo: text("pc_asset_no"),
     /** Jinjer 登録項目（入社のみ）。 */
     jinjer: jsonb("jinjer"),
+    /**
+     * 入社する人の職制（入社のみ・任意）。作るアカウントの既定（主な職制で選ぶサービス）と、手順「職制ハブに登録する」の主な職制の初期値に使う。
+     * 職制ハブにいる人の案件では入れない（メンバーの主な職制を使う）。
+     */
+    shokuseiId: integer("shokusei_id").references(() => shokusei.id, { onDelete: "set null" }),
     createdById: integer("created_by_id").references(() => members.id, { onDelete: "set null" }),
     createdAt: hrCreatedAt(),
     updatedAt: hrUpdatedAt(),

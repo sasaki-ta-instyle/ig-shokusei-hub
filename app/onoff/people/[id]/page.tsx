@@ -27,9 +27,16 @@ import { createAccount, updateAccount } from "../../services/actions";
 import { updatePerson } from "../actions";
 import { loadLinkableMembers } from "../hub-link";
 
-export default async function OnoffPersonPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OnoffPersonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const actor = await requireOnoffPage();
   const { id: raw } = await params;
+  const sp = await searchParams;
   if (!/^\d{1,9}$/.test(raw)) notFound();
   const id = Number(raw);
   const P = schema.hrPeople;
@@ -52,6 +59,9 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
   const live = accounts.filter((r) => r.a.status !== "DELETED");
   const gone = accounts.filter((r) => r.a.status === "DELETED");
   const held = new Set(live.map((r) => r.a.serviceId));
+  // 作るアカウントの「作る」から（?add=<サービス id>）：アカウントの追加を開いて、そのサービスを選んでおく
+  const addRaw = typeof sp.add === "string" && /^\d{1,9}$/.test(sp.add) ? Number(sp.add) : null;
+  const addServiceId = addRaw !== null && services.some((s) => s.id === addRaw) ? addRaw : null;
 
   return (
     <>
@@ -142,26 +152,28 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
             )}
           </section>
 
-          <Fold title="アカウントを追加">
-            <ActionForm action={createAccount} submitLabel="追加" className={`${STACK_FORM} gap-4`}>
-              <input type="hidden" name="personId" value={p.id} />
-              <div className="grid grid-cols-3 gap-4">
-                <Select
-                  label="サービス"
-                  name="serviceId"
-                  required
-                  defaultValue=""
-                  options={[
-                    { value: "", label: "選んでください", disabled: true },
-                    ...services.map((s) => ({ value: s.id, label: `${s.name}${held.has(s.id) ? "（持っている）" : ""}` })),
-                  ]}
-                />
-                <Input label="メール / ID" name="loginId" placeholder="空欄なら社員のアドレス" />
-                <Input label="開始日" name="startedAt" type="date" />
-              </div>
-              <p className="text-xs text-muted">権限などサービスごとの項目は、追加したあとに開いて入れてください。</p>
-            </ActionForm>
-          </Fold>
+          <div id="add-account" className="scroll-mt-24">
+            <Fold title="アカウントを追加" open={addServiceId !== null}>
+              <ActionForm action={createAccount} submitLabel="追加" className={`${STACK_FORM} gap-4`}>
+                <input type="hidden" name="personId" value={p.id} />
+                <div className="grid grid-cols-3 gap-4">
+                  <Select
+                    label="サービス"
+                    name="serviceId"
+                    required
+                    defaultValue={addServiceId ?? ""}
+                    options={[
+                      { value: "", label: "選んでください", disabled: true },
+                      ...services.map((s) => ({ value: s.id, label: `${s.name}${held.has(s.id) ? "（持っている）" : ""}` })),
+                    ]}
+                  />
+                  <Input label="メール / ID" name="loginId" placeholder="空欄なら社員のアドレス" />
+                  <Input label="開始日" name="startedAt" type="date" />
+                </div>
+                <p className="text-xs text-muted">権限などサービスごとの項目は、追加したあとに開いて入れてください。</p>
+              </ActionForm>
+            </Fold>
+          </div>
 
           <Fold title="変更履歴">
             <History logs={logs} />

@@ -15,6 +15,8 @@ import { BILLINGS, diffContracts, parseContractCsv, type ContractInput } from "@
 import { readCsv } from "@/lib/onoff/csv";
 import { isoDate, todayJst } from "@/lib/onoff/dates";
 import { COMPANIES, EMPLOYMENTS } from "@/lib/onoff/options";
+import { infraTakeoverError } from "@/lib/onoff/infra-accounts";
+import { loadInfraNameOptions } from "@/lib/onoff/infra-load";
 import { loadLedger } from "@/lib/onoff/queries";
 import { readAdminCsv, reconcile, type ReconcileOutcome } from "@/lib/onoff/reconcile";
 import { ensureServiceTemplates, makeStore, writeAudit, type OnoffActor, type Q } from "@/lib/onoff/store";
@@ -45,12 +47,54 @@ function serviceData(fd: FormData) {
     employments: textList(fd, "employments", "雇用区分", EMPLOYMENTS),
     companies: textList(fd, "companies", "会社", COMPANIES),
     autoTasks: v.bool(fd, "autoTasks"),
+    defaultOnJoin: v.bool(fd, "defaultOnJoin"),
     renewalDate: optDate(fd, "renewalDate", "次の更新日"),
     billing,
     unitPrice: optNonNegInt(fd, "unitPrice", "1アカウントあたりの月額"),
     fixedPrice: optNonNegInt(fd, "fixedPrice", "人数によらない月額"),
     note: v.optionalText(fd, "note", "メモ", { max: NOTE_MAX }),
   };
+}
+
+/**
+ * 職制ハブのインフラの名前・入社のときに選ぶ職制を保存する（今の付け方を消して入れ直す）。変更履歴に足す文言を返す（変わらなければ空）。
+ * 名前は今ある名前・よく使うツール・このサービスに付いている名前だけ。ほかのサービスに付いている名前は取らない。
+ * 職制はアーカイブしていない職制か、このサービスにもう付いている職制だけ。
+ */
+async function saveServiceLinks(q: Q, serviceId: number, fd: FormData): Promise<string> {
+  const SI = schema.hrServiceInfra;
+  const SS = schema.hrServiceShokusei;
+  const K = schema.shokusei;
+  if (fd.get("linksShown") !== "1") throw new v.ValidationError("画面を開き直してからもう一度保存してください");
+  const names = textList(fd, "infraNames", "職制ハブのインフラ");
+  const shokuseiIds = v.idList(fd, "shokuseiIds", "入社のときに選ぶ職制");
+  // トランザクションの中なので 1 つずつ（同じ接続で並べない）
+  const options = await loadInfraNameOptions(q);
+  const linkedRows = await q.select({ name: SI.infraName, serviceId: SI.serviceId, serviceName: S.name }).from(SI).innerJoin(S, eq(S.id, SI.serviceId)).for("update", { of: SI });
+  const beforeShokusei = await q.select({ id: SS.shokuseiId }).from(SS).where(eq(SS.serviceId, serviceId));
+  const shokuseiRows = await q.select({ id: K.id, name: K.name, archivedAt: K.archivedAt }).from(K);
+  const known = new Set(options.map((o) => o.name));
+  const unknown = names.filter((n) => !known.has(n));
+  if (unknown.length) throw new v.ValidationError(`職制ハブに無いインフラの名前です：${unknown.join("・")}`);
+  const linked = new Map(linkedRows.map((r) => [r.name, { serviceId: r.serviceId, serviceName: r.serviceName }]));
+  const err = infraTakeoverError(names, serviceId, linked);
+  if (err) throw new v.ValidationError(err);
+  const had = new Set(beforeShokusei.map((r) => r.id));
+  const shokuseiName = new Map(shokuseiRows.map((r) => [r.id, r.name]));
+  for (const id of shokuseiIds) {
+    const k = shokuseiRows.find((r) => r.id === id);
+    if (!k || (k.archivedAt !== null && !had.has(id))) throw new v.ValidationError("入社のときに選ぶ職制が見つかりません");
+  }
+  const beforeNames = linkedRows.filter((r) => r.serviceId === serviceId).map((r) => r.name);
+  await q.delete(SI).where(eq(SI.serviceId, serviceId));
+  if (names.length) await q.insert(SI).values(names.map((infraName) => ({ infraName, serviceId })));
+  await q.delete(SS).where(eq(SS.serviceId, serviceId));
+  if (shokuseiIds.length) await q.insert(SS).values(shokuseiIds.map((shokuseiId) => ({ serviceId, shokuseiId })));
+  const same = (a: readonly (string | number)[], b: readonly (string | number)[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const parts: string[] = [];
+  if (!same(beforeNames, names)) parts.push(`職制ハブのインフラ：${names.join("・") || "なし"}`);
+  if (!same([...had], shokuseiIds)) parts.push(`入社のときに選ぶ職制：${shokuseiIds.map((id) => shokuseiName.get(id)).join("・") || "なし"}`);
+  return parts.join("／");
 }
 
 async function assertNoSameName(q: Q, name: string, exceptId?: number) {
@@ -67,7 +111,8 @@ export async function createService(_prev: ActionResult, fd: FormData): Promise<
       await assertNoSameName(tx, data.name);
       const [s] = await tx.insert(S).values(data).returning();
       await ensureServiceTemplates(tx, s);
-      await writeAudit(tx, actor, { entity: "service", entityId: s.id, serviceId: s.id, action: "追加", summary: `サービスを追加：${s.name}` });
+      const links = await saveServiceLinks(tx, s.id, fd);
+      await writeAudit(tx, actor, { entity: "service", entityId: s.id, serviceId: s.id, action: "追加", summary: `サービスを追加：${s.name}${links ? `（${links}）` : ""}` });
       return s.id;
     });
   } catch (err) {
@@ -83,15 +128,23 @@ export async function updateService(_prev: ActionResult, fd: FormData): Promise<
     const data = { ...serviceData(fd), active: v.bool(fd, "active") };
     await db.transaction(async (tx) => {
       await assertNoSameName(tx, data.name, id);
+      const [before] = await tx.select({ defaultOnJoin: S.defaultOnJoin }).from(S).where(eq(S.id, id)).for("update");
+      if (!before) throw new v.ValidationError("サービスが見つかりません");
       const [s] = await tx.update(S).set(data).where(eq(S.id, id)).returning();
       if (!s) throw new v.ValidationError("サービスが見つかりません");
       await ensureServiceTemplates(tx, s);
+      const links = await saveServiceLinks(tx, s.id, fd);
+      const notes = [
+        s.active ? "" : "使っていないに",
+        before.defaultOnJoin !== s.defaultOnJoin ? `入社のときに最初から選ぶ：${s.defaultOnJoin ? "する" : "しない"}` : "",
+        links,
+      ].filter(Boolean);
       await writeAudit(tx, actor, {
         entity: "service",
         entityId: s.id,
         serviceId: s.id,
         action: "変更",
-        summary: `サービスの設定を変更：${s.name}${s.active ? "" : "（使っていないに）"}`,
+        summary: `サービスの設定を変更：${s.name}${notes.length ? `（${notes.join("／")}）` : ""}`,
       });
     });
     return "保存しました。入社・退職の手順にも反映しました（これから登録する人から）";

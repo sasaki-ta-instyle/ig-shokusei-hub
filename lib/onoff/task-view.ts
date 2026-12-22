@@ -49,7 +49,8 @@ export type HubView = {
   /** ひも付いているメンバー（無ければ null）。 */
   member: LinkedMember | null;
   /** 登録のときに入れておく値。 */
-  prefill: { name: string; email: string; joinDate: string };
+  /** shokuseiId：案件の職制（入社のとき選んだもの。主な職制の初期値）。 */
+  prefill: { name: string; email: string; joinDate: string; shokuseiId: number | null };
 };
 
 export function isInputKey(k: string | null): k is InputKey {
@@ -76,7 +77,7 @@ export function toTaskView({ t, c, teamName, assigneeName, doneByName, hubMember
     doneInfo:
       t.status === "DONE" && t.doneAt ? `完了 ${fmtDate(new Date(t.doneAt.getTime() + 9 * 3600_000))}${doneByName ? `・${doneByName}` : ""}` : null,
     input: isInputKey(key) ? { key, label: INPUT_KEYS[key], value: c[key] ?? "" } : null,
-    hub: isHubKey(key) ? { key, member: hubMember ?? null, prefill: { name: c.name, email: caseEmails(c.email)[0] ?? "", joinDate: isoDate(c.joinDate) } } : null,
+    hub: isHubKey(key) ? { key, member: hubMember ?? null, prefill: { name: c.name, email: caseEmails(c.email)[0] ?? "", joinDate: isoDate(c.joinDate), shokuseiId: c.shokuseiId } } : null,
     caseRef: { id: c.id, name: c.name, kind: c.kind, base: caseBaseLabel(c) },
   };
 }

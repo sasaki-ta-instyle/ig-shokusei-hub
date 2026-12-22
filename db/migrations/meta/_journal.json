@@ -281,6 +281,13 @@
       "when": 1797900975037,
       "tag": "0039_member_people",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797903346554,
+      "tag": "0040_service_infra",
+      "breakpoints": true
     }
   ]
 }

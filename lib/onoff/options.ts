@@ -64,7 +64,6 @@ export type Employment = (typeof EMPLOYMENTS)[number];
 /**
  * 入退社の雇用区分 → 職制ハブの雇用区分（employment_changes.category）。
  * アルバイト・派遣・業務委託は社員以外（職制 PL で人件費に入れず、社員以外の人件費で持つ）。それ以外は社員。
- * ig-onoff の取り込み（scripts/import-onoff-lib.mjs の EMPLOYMENT_CATEGORY）に同じ表の写しがある（テストで一致を確かめる）。
  */
 export const EMPLOYMENT_CATEGORY: Readonly<Record<Employment, EmploymentCategory>> = {
   正社員: "employee",

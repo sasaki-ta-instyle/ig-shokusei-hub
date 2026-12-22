@@ -68,6 +68,7 @@ function service(id: number, name: string, over: Partial<HrService> = {}): HrSer
     note: null,
     active: true,
     sortOrder: id * 10,
+    defaultOnJoin: false,
     createdAt: T0,
     updatedAt: T0,
     ...over,

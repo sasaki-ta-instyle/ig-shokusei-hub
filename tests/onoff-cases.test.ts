@@ -31,7 +31,7 @@ import { middleware } from "@/middleware";
 import { can, type Actor } from "@/lib/authz";
 import { HUB_TEMPLATES } from "@/db/onoff-seed-data";
 import { blockingReports, memberEmailError, newHubMemberError } from "@/lib/members/identity";
-import { hubTaskDoneError } from "@/lib/onoff/cases";
+import { caseShokuseiToStore, hubPrimaryDefault, hubTaskDoneError } from "@/lib/onoff/cases";
 import { caseGlance } from "@/lib/onoff/glance";
 import { HUB_KEY_KIND, isHubKey } from "@/lib/onoff/options";
 import { ValidationError } from "@/lib/validate";
@@ -469,6 +469,19 @@ describe("職制ハブの手順", () => {
     expect(hubTaskDoneError("hubArchive", null)).toMatch(/対象外/);
     expect(hubTaskDoneError("hubArchive", { archived: false })).toMatch(/先に職制ハブのメンバーをアーカイブ/);
     expect(hubTaskDoneError("hubArchive", { archived: true })).toBeNull();
+  });
+  it("caseShokuseiToStore：入社の職制は職制ハブのメンバーにひも付いていない案件だけ残す（ひも付いていればメンバーの主な職制が勝つ）", () => {
+    expect(caseShokuseiToStore("JOIN", false, 3)).toBe(3);
+    expect(caseShokuseiToStore("JOIN", false, null)).toBeNull();
+    expect(caseShokuseiToStore("JOIN", true, 3)).toBeNull();
+    expect(caseShokuseiToStore("LEAVE", false, 3)).toBeNull();
+  });
+  it("hubPrimaryDefault：職制ハブに登録するの主な職制は案件の職制（選べる職制にあるときだけ）", () => {
+    const options = [{ id: 1 }, { id: 3 }];
+    expect(hubPrimaryDefault(3, options)).toBe("3");
+    expect(hubPrimaryDefault(null, options)).toBe("");
+    expect(hubPrimaryDefault(9, options)).toBe("");
+    expect(hubPrimaryDefault(3, [])).toBe("");
   });
   it("登録は入社、アーカイブは退職の手順だけ", () => {
     expect(HUB_KEY_KIND).toEqual({ hubMember: "JOIN", hubArchive: "LEAVE" });

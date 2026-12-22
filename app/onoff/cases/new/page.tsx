@@ -1,11 +1,14 @@
 /**
  * 入社・退職を登録（ig-onoff の /cases/new）。?kind=LEAVE&person=<社員 id> で社員のページから退職を始められる。
+ * 入社でも職制ハブにいる人（?person=<社員 id>）を選べる。作るアカウントの既定は lib/onoff/infra-load.ts の loadJoinDefaults。
  */
 import { asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { Card, PageHeader } from "@/components/ui";
 import { loadAccountSets, loadCreatableServices } from "@/lib/onoff/case-queries";
-import { CaseForm, EMPTY_CASE } from "../../_components/CaseForm";
+import { loadJoinDefaults } from "@/lib/onoff/infra-load";
+import { CaseForm } from "../../_components/CaseForm";
+import { EMPTY_CASE } from "../../_components/case-form-values";
 import { requireOnoffPage } from "../../_lib/guard";
 import { createCase } from "../actions";
 
@@ -15,9 +18,10 @@ export default async function OnoffNewCasePage({ searchParams }: { searchParams:
   const kind = sp.kind === "LEAVE" ? "LEAVE" : "JOIN";
   const personId = typeof sp.person === "string" && /^\d{1,9}$/.test(sp.person) ? Number(sp.person) : undefined;
   const P = schema.hrPeople;
-  const [services, sets, people] = await Promise.all([
+  const [services, sets, joinData, people] = await Promise.all([
     loadCreatableServices(),
     loadAccountSets(),
+    loadJoinDefaults(db),
     db
       .select({ id: P.id, name: P.name, nameKana: P.nameKana, company: P.company, department: P.department, employment: P.employment })
       .from(P)
@@ -41,6 +45,7 @@ export default async function OnoffNewCasePage({ searchParams }: { searchParams:
           initialPersonId={personId}
           services={services}
           sets={sets}
+          joinData={joinData}
         />
       </Card>
     </>

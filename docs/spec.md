@@ -106,7 +106,8 @@ talent_metrics     id, key text unique (^[a-z][a-z0-9_]*$), label, unit enum('pe
 talent_metric_values id, member_id→ cascade, metric_id→ cascade, period_key text, value numeric(10,2), note, entered_by→, updated_at
                    (unique member×metric×period_key。period_key は month = 'YYYY-MM'、half = 'YYYYH1'（4〜9 月）/ 'YYYYH2'（10〜翌 3 月）)
 lead_notes         id, member_id→ cascade (誰についてか), author_id→, occurred_on date, scene text (40 字まで), fact text, created_at, updated_at
-hr_*               入退社（§9）：hr_teams（担当区分）/ hr_team_members / hr_people（社員台帳。member_id→members null unique でメンバーとひも付け。アーカイブしていないメンバーにはちょうど 1 人。§9）/ hr_services / hr_accounts /
+hr_*               入退社（§9）：hr_teams（担当区分）/ hr_team_members / hr_people（社員台帳。member_id→members null unique でメンバーとひも付け。アーカイブしていないメンバーにはちょうど 1 人。§9）/ hr_services（default_on_join＝入社のときに最初から選ぶ）/
+                   hr_service_infra（インフラの名前 pk → サービス。名前ごとに 1 つ）/ hr_service_shokusei（主な職制で入社のときに選ぶ）/ hr_accounts /
                    hr_cases（入社・退職の手続き）/ hr_task_templates / hr_case_tasks / hr_account_sets / hr_audit_logs / hr_intake_links / hr_intake_submissions / hr_assets（貸与物）。列は docs/onoff.md と db/schema.ts
 ```
 
@@ -257,12 +258,12 @@ AUTH_MODE=open では誰でも「表示する人」を選べて本人確認が�
 | `/goals/[memberId]` | その人の選んだ期（`?period=`、無ければ今の期）の目標シート（§8） |
 | `/goals/csv` | 上長会の一覧の CSV（§8。`?period=`） |
 | `/people` | メンバー一覧（全員）：名前・職制・グレード（メンバーには自分の行だけ）・入社日。名前から人のページへ |
-| `/onoff` | 入退社（§9。`onoff.use` の人だけ、ほかは 403）：今週やること。進行中の手続きの未完了の手順を 期限切れ / 今週 / 来週 / 再来週以降 / 期日なし に分ける。誰の分か（`?who=`）：自分（自分が担当 ＋ 自分の担当区分で担当者未定）・担当区分ごと・担当者ごと・全員。更新が 30 日以内の契約 |
-| `/onoff/cases` `/onoff/cases/new` `/onoff/cases/[id]` | 入社・退職者（1 人 1 枚。種別と状態で絞る）・登録（`?kind=LEAVE&person=<社員 id>` で社員から退職を始める）・手続きのページ（手順のチェック・担当者・期日・メモ、職制ハブへの登録とアーカイブ、アカウント・貸与物・入力する情報・Jinjer 登録項目・基本情報・変更履歴） |
+| `/onoff` | 入退社（§9。`onoff.use` の人だけ、ほかは 403）：今週やること。進行中の手続きの未完了の手順を 期限切れ / 今週 / 来週 / 再来週以降 / 期日なし に分ける。誰の分か（`?who=`）：自分（自分が担当 ＋ 自分の担当区分で担当者未定）・担当区分ごと・担当者ごと・全員。更新が 30 日以内の契約。作るアカウントの件数（押すと一覧へ） |
+| `/onoff/cases` `/onoff/cases/new` `/onoff/cases/[id]` | 入社・退職者（1 人 1 枚。種別と状態で絞る）・登録（`?kind=LEAVE&person=<社員 id>` で社員から退職を始める。入社でも職制ハブにいる人を選べ、作るアカウントは入社の既定（§9）にチェックを入れて理由を出す）・手続きのページ（手順のチェック・担当者・期日・メモ、職制ハブへの登録とアーカイブ、アカウント・貸与物・入力する情報・Jinjer 登録項目・基本情報・変更履歴） |
 | `/onoff/cases/cr-sheet` | 名刺・マグネット（入社する人の名刺・マグネット・ポータル用の情報と関係する手順の期日） |
 | `/onoff/intake` `/onoff/intake/[id]` | 入社情報の受付（現場のフォームから届いたもの。依頼リンクを作る・取り込む・取り込まない） |
 | `/onoff/people` `/onoff/people/[id]` ほか | 社員台帳（在籍 / 退職 / すべて。一目の列：アカウント数・貸与物の数・職制ハブ・進行中の手続き）・社員のページ・追加・CSV |
-| `/onoff/services` `/onoff/services/by-person` `/onoff/services/contracts` `/onoff/services/[id]` ほか | アカウント（サービスごと・人ごと（職制ハブ・貸与物の数も並べる）・契約ごと）・サービスのページ（一覧・まとめて状態を変える・棚卸し・設定）・CSV |
+| `/onoff/services` `/onoff/services/by-person` `/onoff/services/contracts` `/onoff/services/missing` `/onoff/services/[id]` ほか | アカウント（サービスごと・人ごと（職制ハブ・貸与物の数も並べる）・契約ごと・作るアカウント（§9））・サービスのページ（一覧・まとめて状態を変える・棚卸し・設定。設定に「入社のときに最初から選ぶ」・主な職制で選ぶ職制・職制ハブのインフラ）・CSV。社員のページは `?add=<サービス id>` でアカウントの追加をそのサービスで開く |
 | `/onoff/assets` `/onoff/assets/[id]` ほか | 貸与物（貸与 / 保管 / 廃棄 / すべて × 種別）・返却・CSV |
 | `/onoff/admin/templates` `/onoff/admin/teams` | 手順ひな形、担当区分と担当者・現場フォームのリンク（`onoff.admin`） |
 | `/onoff-form/[token]` | 現場の入社情報フォーム（ログイン不要。使っている共通リンクか、依頼中・未処理の依頼リンクだけ受け付ける。ほかは 404） |
@@ -473,6 +474,11 @@ AUTH_MODE=open では本人確認が無いため、回答・結果・運用を�
 - アーカイブ：退職の手順「職制ハブのメンバーをアーカイブする」（`input_key = hubArchive`）は、ひも付いたメンバーをアーカイブし、社員を退職にする（退職日が空なら案件の退職日 → 最終出勤日 → 今日）。管理者・オーナー・在籍中の部下がいる人は止める。管理 → メンバー でのアーカイブ・その取り消しは社員の在籍状況を変えない（アーカイブはログインと一覧から外すことで、退職とは限らないため。退職は入退社の手続きで記録する）
 - 人のページの「入退社」の欄（§5 `/<handle>`）と、社員一覧・人ごとの表の一目の列（`lib/onoff/glance.ts`）で、一人のアカウント・貸与物・手続きの進み具合・職制ハブの状態を見る
 - 期限切れと今日が期日の手順は、毎朝の Slack DM（§10）の「入退社の手順」の節で、担当者（未定なら担当区分の全員）に届く
+- 職制ハブのインフラとサービス（判定は `lib/onoff/infra-accounts.ts` の純関数、読み込みは `lib/onoff/infra-load.ts`）。向きは職制ハブ → 入退社だけで、アカウントを作ってもインフラの費用は変えない
+  - サービスの設定で、インフラの名前（1 人あたりの費用・個人のツール・職制インフラの name。自由入力で、種類が違っても同じ名前は同じツールとみなす）を付ける（`hr_service_infra`。1 つの名前は 1 つのサービスだけ。ほかのサービスに付いた名前は取れない）。選べるのは今ある名前・よく使うツール（`TOOL_PRESETS`）・もう付いている名前
+  - 「今使っている」インフラ＝名前ごとに今日までの最新の行で額が 0 でないもの（`perHeadItemsOn` と同じ）。職制インフラはその人のいる職制（主・兼務。アーカイブしていない職制）のもの
+  - 入社の既定（入社の登録で最初からチェックするサービス。`joinDefaults`）：共通のツールに付いたサービス ＋ 職制ハブにいる人を選んだときはその人の個人のツール・職制インフラに付いたサービス ＋「入社のときに最初から選ぶ」（`hr_services.default_on_join`）＋ 主な職制が選ばれている（`hr_service_shokusei`）サービス。主な職制はひも付いたメンバーの主な職制、いない人は登録画面で選んだ職制（案件に残す：`hr_cases.shokusei_id`。手続きのページに出して直せ、手順「職制ハブに登録する」の主な職制の初期値になる。メンバーにひも付いた案件では残さない）。兼務の職制では選ばない。会社・雇用区分の条件に合わないもの・使っていないサービスは入れない。理由（共通「X」／個人のツール「X」／職制「Y」のインフラ「X」／入社のときに最初から選ぶ／職制「Y」）を横に出す。チェックは外せ、ほかも入れられる
+  - 作るアカウント（`/onoff/services/missing`、今週やることに件数）：在籍中の社員でアーカイブしていないメンバーにひも付いた人ごとに、インフラに付いたサービス（使っているもの）− 利用中のアカウント。「入社のときに最初から選ぶ」・職制で選ぶサービスは入れない。名前の付いていないインフラは何も期待しない。各行から人のページのアカウントの追加を、そのサービスを選んだ状態で開く
 
 ## 10. 毎朝の通知（Slack DM、`lib/notify/`）
 

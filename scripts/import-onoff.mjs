@@ -1,18 +1,19 @@
-// ig-onoff の DB → 職制ハブの DB（hr_*）へ、一度だけ移すスクリプト（docs/onoff.md「データの移し方」）。
+// ig-onoff の DB → 職制ハブの DB（hr_*）へ、マスタだけを一度だけ移すスクリプト（docs/onoff.md「データの移し方」）。
+// 移すのは担当区分・担当者・サービス・手順ひな形・標準セット。社員・アカウント・貸与物・案件・変更履歴・受付は移さない（手で入れる）。
+// サービスには「入社のときに最初から選ぶ」（DEFAULT_ON_JOIN_NAMES）と Dialpad の職制（MEBIUS_DIALPAD_SHOKUSEI とそれ以外）も入れる。
 // 本番サーバの中だけで流す（手元にデータを持ってこない）。素の Node + pg で動く（release の node_modules を使う）。
 //
 //   cd /var/www/app/ig-shokusei-hub/current
 //   SOURCE_ENV=/var/www/_shared/apps/crhr-ig-onoff.env TARGET_ENV=/var/www/_shared/apps/app-ig-shokusei-hub.env \
 //     node scripts/import-onoff.mjs                       # 確かめるだけ（何も書かない）
-//   … node scripts/import-onoff.mjs --apply               # 移す（1 トランザクション）
-//   … node scripts/import-onoff.mjs --apply --grant-backoffice   # ＋ ig-onoff で有効な担当者に「労務・総務」の印
+//   … node scripts/import-onoff.mjs --apply               # 移す（1 トランザクション。書いたあと読み直して合わなければ取り消す）
 //
 // 手元の試験では SOURCE_URL / TARGET_URL で接続文字列を直接渡せる（env ファイルより優先）。
 // 接続文字列は画面に出さない（エラーの文面も伏せる）。
 import pg from "pg";
 import fs from "node:fs";
 import {
-  TABLES, MEMBER_MODEL, IGNORED_SOURCE_TABLES, checkSourceShape, checkTargetShape, connectionConfig, castOf, fingerprint, ident,
+  TABLES, TARGET_EMPTY_TABLES, MEMBER_MODEL, IGNORED_SOURCE_TABLES, checkSourceShape, checkTargetShape, connectionConfig, castOf, fingerprint, ident,
   parseEnvValue, planImport, redact, renderReport, selectExpr, targetColumns,
 } from "./import-onoff-lib.mjs";
 
@@ -20,9 +21,8 @@ const secrets = [];
 const say = (s) => console.log(redact(s, secrets));
 
 function parseArgs(argv) {
-  const known = new Set(["--apply", "--grant-backoffice"]);
-  for (const a of argv) if (!known.has(a)) throw new Error(`知らない引数です: ${a}（使えるのは --apply / --grant-backoffice）`);
-  return { apply: argv.includes("--apply"), grantBackoffice: argv.includes("--grant-backoffice") };
+  for (const a of argv) if (a !== "--apply") throw new Error(`知らない引数です: ${a}（使えるのは --apply）`);
+  return { apply: argv.includes("--apply") };
 }
 
 function resolveUrl(prefix) {
@@ -110,23 +110,26 @@ async function readTargetMeta(client, schema) {
   );
   const enumValues = {};
   for (const r of enumRows) (enumValues[r.typname] ??= []).push(r.enumlabel);
-  // 雇用区分の履歴（マイグレーション 0038）が無ければ止める
-  const { rows: [{ ok: hasEmployment }] } = await client.query(`SELECT to_regclass('employment_changes') IS NOT NULL AS ok`);
-  if (!hasEmployment) {
-    problems.push("職制ハブに employment_changes がありません（先にマイグレーション 0038 を流してください）");
-    return { problems, enumValues, hubMembers: [] };
+  // サービスのつながり（マイグレーション 0040）が無ければ止める
+  const { rows: [{ ok: hasLinks }] } = await client.query(`SELECT to_regclass('hr_service_shokusei') IS NOT NULL AND to_regclass('hr_service_infra') IS NOT NULL AS ok`);
+  if (!hasLinks) {
+    problems.push("職制ハブに hr_service_infra / hr_service_shokusei がありません（先にマイグレーション 0040 を流してください）");
+    return { problems, enumValues, hubMembers: [], shokusei: [] };
   }
-  const { rows: hubMembers } = await client.query(
-    `SELECT m.id, m.name, m.email, m.slack_user_id, m.is_backoffice, m.is_admin, m.archived_at IS NOT NULL AS archived,
-            EXISTS (SELECT 1 FROM employment_changes e WHERE e.member_id = m.id) AS has_employment
-       FROM members m ORDER BY m.id`,
-  );
-  return { problems, enumValues, hubMembers };
+  const { rows: hubMembers } = await client.query(`SELECT m.id, m.name, m.email, m.archived_at IS NOT NULL AS archived FROM members m ORDER BY m.id`);
+  const { rows: shokusei } = await client.query(`SELECT id, name FROM shokusei WHERE archived_at IS NULL ORDER BY sort_order, id`);
+  return { problems, enumValues, hubMembers, shokusei };
+}
+
+/** 社員台帳の指紋（移す前後で変わっていないことを確かめる）。 */
+async function peopleFingerprint(client) {
+  const { rows: [r] } = await client.query(`SELECT count(*)::int AS n, coalesce(md5(string_agg(p::text, E'\\n' ORDER BY p.id)), '') AS h FROM hr_people p`);
+  return `${r.n}:${r.h}`;
 }
 
 async function countTargets(client) {
   const out = {};
-  for (const spec of TABLES) out[spec.table] = Number((await client.query(`SELECT count(*)::int AS n FROM ${ident(spec.table)}`)).rows[0].n);
+  for (const t of TARGET_EMPTY_TABLES) out[t] = Number((await client.query(`SELECT count(*)::int AS n FROM ${ident(t)}`)).rows[0].n);
   return out;
 }
 
@@ -158,13 +161,14 @@ async function readBack(client, spec) {
   return (await client.query(`SELECT ${exprs.join(", ")} FROM ${ident(spec.table)} ORDER BY ${order}`)).rows;
 }
 
-async function apply(client, plan, grantBackoffice) {
-  const tables = TABLES.map((s) => ident(s.table)).join(", ");
-  // アプリが同時に書かないよう、移す間は hr_* を書き込み禁止にする（読むのは止めない）
-  await client.query(`LOCK TABLE ${tables} IN SHARE ROW EXCLUSIVE MODE`);
+async function apply(client, plan) {
+  const tables = TARGET_EMPTY_TABLES.map(ident).join(", ");
+  // アプリが同時に書かないよう、移す間はマスタの表を書き込み禁止にする（読むのは止めない）。社員台帳も変わらないことを確かめる
+  await client.query(`LOCK TABLE ${tables}, hr_people IN SHARE ROW EXCLUSIVE MODE`);
   const before = await countTargets(client);
   const notEmpty = Object.entries(before).filter(([, n]) => n > 0);
-  if (notEmpty.length) throw new Error(`職制ハブの hr_* が空ではないので止めます: ${notEmpty.map(([t, n]) => `${t}=${n}`).join(", ")}`);
+  if (notEmpty.length) throw new Error(`職制ハブのマスタの表が空ではないので止めます: ${notEmpty.map(([t, n]) => `${t}=${n}`).join(", ")}`);
+  const peopleBefore = await peopleFingerprint(client);
 
   for (const spec of TABLES) await insertRows(client, spec, plan.rows[spec.table]);
   for (const spec of TABLES) {
@@ -181,18 +185,8 @@ async function apply(client, plan, grantBackoffice) {
       [t.kind, t.team_id, t.timing, t.category, t.title, t.done_condition, t.anchor, t.offset_days, t.business_days, t.employments, t.companies, t.input_key, t.note, t.sort_order, t.active],
     );
   }
-  for (const s of plan.slackUpdates) {
-    await client.query(`UPDATE members SET slack_user_id = $2 WHERE id = $1 AND slack_user_id IS NULL`, [s.memberId, s.slackUserId]);
-  }
-  if (grantBackoffice) {
-    for (const b of plan.backoffice) await client.query(`UPDATE members SET is_backoffice = true WHERE id = $1`, [b.memberId]);
-  }
-  // 雇用区分（社員以外だけ）。計画のあとに行が足されていたら一意制約で止まり、全体を取り消す
-  for (const e of plan.employment.inserts) {
-    await client.query(
-      `INSERT INTO employment_changes (member_id, effective_on, category, note, created_by) VALUES ($1, $2::date, $3::employment_category, $4, $5)`,
-      [e.memberId, e.effectiveOn, e.category, e.note, plan.employment.recorder.id],
-    );
+  for (const r of plan.serviceShokusei) {
+    await client.query(`INSERT INTO hr_service_shokusei (service_id, shokusei_id) VALUES ($1, $2)`, [r.service_id, r.shokusei_id]);
   }
 
   // 書いた内容を読み直して、組み立てた行と 1 行ずつ突き合わせる
@@ -212,33 +206,17 @@ async function apply(client, plan, grantBackoffice) {
     }
     if (diff) mismatches.push(`${spec.table}: 中身が違う行 ${diff}`);
   }
-  const { rows: [{ n: linked }] } = await client.query(`SELECT count(*)::int AS n FROM hr_people WHERE member_id IS NOT NULL`);
-  if (linked !== plan.people.linked) mismatches.push(`hr_people.member_id: ${linked}（予定 ${plan.people.linked}）`);
   const { rows: [{ n: hubTpl }] } = await client.query(`SELECT count(*)::int AS n FROM hr_task_templates WHERE input_key IN ('hubMember', 'hubArchive')`);
   const expectHub = plan.hubTemplates.length + plan.hubTemplateNotes.filter((n) => n.includes("もうある")).length;
   if (hubTpl !== expectHub) mismatches.push(`職制ハブの手順: ${hubTpl}（予定 ${expectHub}）`);
-  for (const s of plan.slackUpdates) {
-    const { rows: [m] } = await client.query(`SELECT slack_user_id FROM members WHERE id = $1`, [s.memberId]);
-    if (m?.slack_user_id !== s.slackUserId) mismatches.push(`members #${s.memberId} の Slack ID が入っていません`);
-  }
-  if (grantBackoffice) {
-    for (const b of plan.backoffice) {
-      const { rows: [m] } = await client.query(`SELECT is_backoffice FROM members WHERE id = $1`, [b.memberId]);
-      if (!m?.is_backoffice) mismatches.push(`members #${b.memberId} に労務・総務の印が付いていません`);
-    }
-  }
-  const { rows: [{ n: empMigrated }] } = await client.query(`SELECT count(*)::int AS n FROM employment_changes WHERE note LIKE 'ig-onoff から移行（%'`);
-  if (empMigrated !== plan.employment.inserts.length) mismatches.push(`employment_changes（ig-onoff から移行）: ${empMigrated}（予定 ${plan.employment.inserts.length}）`);
-  for (const e of plan.employment.inserts) {
-    const { rows } = await client.query(
-      `SELECT category::text AS category, note, created_by FROM employment_changes WHERE member_id = $1 AND effective_on = $2::date`,
-      [e.memberId, e.effectiveOn],
-    );
-    const r = rows[0];
-    if (rows.length !== 1 || r.category !== e.category || r.note !== e.note || r.created_by !== plan.employment.recorder.id) {
-      mismatches.push(`employment_changes: members #${e.memberId} の雇用区分が予定と違います`);
-    }
-  }
+  const { rows: flaggedBack } = await client.query(`SELECT id FROM hr_services WHERE default_on_join ORDER BY id`);
+  const flaggedPlan = plan.defaultOnJoin.map((s) => s.id).sort((a, b) => a - b);
+  if (JSON.stringify(flaggedBack.map((r) => r.id)) !== JSON.stringify(flaggedPlan)) mismatches.push("hr_services.default_on_join が予定と違います");
+  const { rows: ssBack } = await client.query(`SELECT service_id, shokusei_id FROM hr_service_shokusei ORDER BY service_id, shokusei_id`);
+  const ssPlan = [...plan.serviceShokusei].sort((a, b) => a.service_id - b.service_id || a.shokusei_id - b.shokusei_id);
+  if (JSON.stringify(ssBack) !== JSON.stringify(ssPlan)) mismatches.push(`hr_service_shokusei が予定と違います（${ssBack.length} 行、予定 ${ssPlan.length}）`);
+  if (after.hr_service_infra !== 0) mismatches.push(`hr_service_infra: ${after.hr_service_infra}（予定 0。つながりは画面で付けます）`);
+  if ((await peopleFingerprint(client)) !== peopleBefore) mismatches.push("社員台帳（hr_people）が変わっています");
   return { after, mismatches };
 }
 
@@ -264,11 +242,9 @@ async function main() {
       say(["職制ハブの表が想定と違うので止めます:", ...meta.problems.map((p) => `  ${p}`)].join("\n"));
       return 1;
     }
-    // 雇用区分の適用日に使う「今日」（日本時間）。入社日の無い社員だけに使う
-    const todayJst = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-    const plan = planImport({ source: src.source, hubMembers: meta.hubMembers, enumValues: meta.enumValues, grantBackoffice: args.grantBackoffice, today: todayJst });
+    const plan = planImport({ source: src.source, hubMembers: meta.hubMembers, shokusei: meta.shokusei, enumValues: meta.enumValues });
     const mode = args.apply ? "書き込み" : "確かめるだけ・何も書きません";
-    say(renderReport({ sourceCounts: src.counts, plan, mode, grantBackoffice: args.grantBackoffice, sourceTimeZone: src.tz }));
+    say(renderReport({ sourceCounts: src.counts, plan, mode, sourceTimeZone: src.tz }));
     if (plan.problems.length) {
       say("\n問題があるので止めます（何も書いていません）。");
       return 1;
@@ -277,8 +253,8 @@ async function main() {
       const now = await countTargets(client);
       const notEmpty = Object.entries(now).filter(([, n]) => n > 0);
       say(notEmpty.length
-        ? `\n注意: 職制ハブの hr_* が空ではありません（${notEmpty.map(([t, n]) => `${t}=${n}`).join(", ")}）。このままでは --apply は止まります。`
-        : "\n職制ハブの hr_* は空です。--apply で移せます。");
+        ? `\n注意: 職制ハブのマスタの表が空ではありません（${notEmpty.map(([t, n]) => `${t}=${n}`).join(", ")}）。このままでは --apply は止まります。`
+        : "\n職制ハブのマスタの表は空です。--apply で移せます（社員台帳は触りません）。");
       say("確かめるだけなので、何も書いていません。");
       return 0;
     }
@@ -286,7 +262,7 @@ async function main() {
     await client.query("BEGIN");
     let result;
     try {
-      result = await apply(client, plan, args.grantBackoffice);
+      result = await apply(client, plan);
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;
@@ -299,7 +275,6 @@ async function main() {
     await client.query("COMMIT");
     say("\n-- 移しました（COMMIT）。職制ハブの行数 --");
     for (const [t, n] of Object.entries(result.after)) say(`  ${t.padEnd(22)} ${n}`);
-    say(`  ${"employment_changes".padEnd(22)} ${plan.employment.inserts.length}（ig-onoff から移行した社員以外）`);
     return 0;
   } finally {
     await client.end();

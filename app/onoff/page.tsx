@@ -2,12 +2,14 @@
  * 今週やること（ig-onoff の /）。未完了の手順を 期限切れ / 今週 / 来週 / 再来週以降 / 期日なし に分けて並べる（進行中の案件だけ）。
  * 誰の分か（?who=）：自分（自分が担当 ＋ 自分の担当区分の担当者未定）・担当区分ごと・担当者ごと・全員。
  * 更新が近い契約（30 日以内）も出す。「自分」では自分の担当区分のサービスだけ。
+ * 作るアカウント（職制ハブのインフラにあって利用中のアカウントが無いもの。lib/onoff/infra-load.ts）の件数も出し、その一覧へつなぐ。
  */
 import Link from "next/link";
 import { and, asc, eq, inArray, lte, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { Badge, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { addDays, daysUntil, fmtDate, todayJst } from "@/lib/onoff/dates";
+import { loadMissingAccounts } from "@/lib/onoff/infra-load";
 import { endOfWeek } from "@/lib/onoff/schedule";
 import { attachHubMembers, loadHubOptions, loadOnoffMembers, loadTasks, mineCondition } from "@/lib/onoff/task-queries";
 import { isHubKey } from "@/lib/onoff/options";
@@ -23,10 +25,11 @@ export default async function OnoffHomePage({ searchParams }: { searchParams: Pr
   const who = readWho(sp.who);
   const T = schema.hrCaseTasks;
   const S = schema.hrServices;
-  const [teams, members, myTeams] = await Promise.all([
+  const [teams, members, myTeams, missing] = await Promise.all([
     db.select().from(schema.hrTeams).orderBy(asc(schema.hrTeams.sortOrder), asc(schema.hrTeams.id)),
     loadOnoffMembers(),
     db.select({ teamId: schema.hrTeamMembers.teamId }).from(schema.hrTeamMembers).where(eq(schema.hrTeamMembers.memberId, actor.id)),
+    loadMissingAccounts(db),
   ]);
   const myTeamIds = myTeams.map((t) => t.teamId);
 
@@ -74,10 +77,13 @@ export default async function OnoffHomePage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader eyebrow="THIS WEEK" title="今週やること" description={`${scopeLabel}・今日は ${fmtDate(today, true)}`} />
 
-      <div className="mb-6 grid grid-cols-3 gap-4">
+      <div className="mb-6 grid grid-cols-4 gap-4">
         <Stat label="期限切れ" value={buckets[0].items.length} tone={buckets[0].items.length ? "warn" : undefined} />
         <Stat label="今週の期日" value={buckets[1].items.length} />
         <Stat label="未完了の手順（合計）" value={rows.length} />
+        <Link href="/onoff/services/missing" className="block text-inherit no-underline">
+          <Stat label="作るアカウント" value={missing.length} sub="職制ハブのツールにあって、アカウントが無いもの" tone={missing.length ? "warn" : undefined} />
+        </Link>
       </div>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">

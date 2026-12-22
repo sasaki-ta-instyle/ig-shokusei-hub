@@ -1,5 +1,6 @@
 // ig-onoff → 職制ハブ（hr_*）の一回限りの移行で使う、DB に触らない部品（import-onoff.mjs から使う。テストは tests/import-onoff.test.ts）。
-// 表と列の対応・env ファイルの読み取り・接続文字列の伏せ字・メンバーの照合・移す行の組み立て・報告の文面をここに置く。
+// 移すのはマスタだけ（担当区分・担当者・サービス・手順ひな形・標準セット）。社員・アカウント・貸与物・案件・履歴・受付は移さない（手で入れる）。
+// 表と列の対応・env ファイルの読み取り・接続文字列の伏せ字・担当者の照合・移す行の組み立て・報告の文面をここに置く。
 
 /** 列の種類。src = ig-onoff 側で許す information_schema の型、dst = 職制ハブ側の型（INSERT のキャスト） */
 export const KINDS = {
@@ -20,9 +21,10 @@ const c = (src, dst, kind, extra = {}) => ({ src, dst, kind, ...extra });
 const ts = (src, dst) => c(src, dst, "ts");
 
 /**
- * Prisma のモデル → hr_* の表。並びは INSERT の順（外部キーの親が先）。
+ * Prisma のモデル → hr_* の表（移すのはマスタだけ）。並びは INSERT の順（外部キーの親が先）。
  * enum: [ig-onoff の enum 型, 職制ハブの enum 型]。ref: 同じ移行の中の親（存在を確かめる）。
  * member: ig-onoff の Member を職制ハブの members.id に置き換える列。fk = ig-onoff で外部キーあり（無い id は止める）。
+ * extra: 職制ハブにだけある列（移行で値を決める）。
  */
 export const TABLES = [
   {
@@ -37,18 +39,6 @@ export const TABLES = [
     cols: [c("memberId", "member_id", "member", { fk: true, dropRowIfUnmatched: true }), c("teamId", "team_id", "int", { ref: "Team" })],
   },
   {
-    model: "Person",
-    table: "hr_people",
-    cols: [
-      c("id", "id", "int"), c("name", "name", "text"), c("nameKana", "name_kana", "text"), c("email", "email", "text"), c("emails", "emails", "textarr"),
-      c("company", "company", "text"), c("department", "department", "text"), c("employment", "employment", "text"), c("employeeNo", "employee_no", "text"),
-      c("status", "status", "enum", { enum: ["PersonStatus", "hr_person_status"] }), c("joinDate", "join_date", "date"), c("leaveDate", "leave_date", "date"),
-      c("note", "note", "text"), ts("createdAt", "created_at"), ts("updatedAt", "updated_at"),
-    ],
-    // 職制ハブにだけある列（メールで照合して入れる）
-    extra: [{ dst: "member_id", kind: "int" }],
-  },
-  {
     model: "Service",
     table: "hr_services",
     cols: [
@@ -58,25 +48,8 @@ export const TABLES = [
       c("checkedAt", "checked_at", "date"), c("checkedBy", "checked_by", "text"), c("note", "note", "text"), c("active", "active", "bool"), c("sortOrder", "sort_order", "int"),
       ts("createdAt", "created_at"), ts("updatedAt", "updated_at"),
     ],
-  },
-  {
-    model: "Account",
-    table: "hr_accounts",
-    cols: [
-      c("id", "id", "int"), c("serviceId", "service_id", "int", { ref: "Service" }), c("personId", "person_id", "int", { ref: "Person" }), c("displayName", "display_name", "text"),
-      c("loginId", "login_id", "text"), c("status", "status", "enum", { enum: ["AccountStatus", "hr_account_status"] }), c("startedAt", "started_at", "date"), c("endedAt", "ended_at", "date"),
-      c("attrs", "attrs", "json"), c("note", "note", "text"), c("createdByTaskId", "created_by_task_id", "int"), c("deletedByTaskId", "deleted_by_task_id", "int"),
-      ts("createdAt", "created_at"), ts("updatedAt", "updated_at"),
-    ],
-  },
-  {
-    model: "Asset",
-    table: "hr_assets",
-    cols: [
-      c("id", "id", "int"), c("category", "category", "text"), c("assetNo", "asset_no", "text"), c("status", "status", "text"), c("name", "name", "text"), c("spec", "spec", "text"),
-      c("personId", "person_id", "int", { ref: "Person" }), c("holder", "holder", "text"), c("place", "place", "text"), c("phone", "phone", "text"), c("attrs", "attrs", "json"),
-      c("note", "note", "text"), ts("createdAt", "created_at"), ts("updatedAt", "updated_at"),
-    ],
+    // 入社のときに最初から選ぶ（DEFAULT_ON_JOIN_NAMES の名前だけ true）
+    extra: [{ dst: "default_on_join", kind: "bool" }],
   },
   {
     model: "TaskTemplate",
@@ -90,60 +63,25 @@ export const TABLES = [
     ],
   },
   {
-    model: "Case",
-    table: "hr_cases",
-    cols: [
-      c("id", "id", "int"), c("kind", "kind", "enum", { enum: ["CaseKind", "hr_case_kind"] }), c("personId", "person_id", "int", { ref: "Person" }), c("name", "name", "text"),
-      c("nameKana", "name_kana", "text"), c("nameRoman", "name_roman", "text"), c("company", "company", "text"), c("department", "department", "text"),
-      c("employment", "employment", "text"), c("color", "color", "text"), c("joinDate", "join_date", "date"), c("lastWorkDate", "last_work_date", "date"),
-      c("leaveDate", "leave_date", "date"), c("status", "status", "enum", { enum: ["CaseStatus", "hr_case_status"] }), c("note", "note", "text"),
-      c("intakeToken", "intake_token", "text"), ts("intakeSubmittedAt", "intake_submitted_at"), c("intakeBy", "intake_by", "text"), c("intakeNote", "intake_note", "text"),
-      c("email", "email", "text"), c("dialpad", "dialpad", "text"), c("pcAssetNo", "pc_asset_no", "text"), c("jinjer", "jinjer", "json"),
-      c("createdById", "created_by_id", "member", { fk: true }), ts("createdAt", "created_at"), ts("updatedAt", "updated_at"),
-    ],
-  },
-  {
-    model: "CaseTask",
-    table: "hr_case_tasks",
-    cols: [
-      c("id", "id", "int"), c("caseId", "case_id", "int", { ref: "Case" }), c("templateId", "template_id", "int", { ref: "TaskTemplate" }), c("teamId", "team_id", "int", { ref: "Team" }),
-      c("timing", "timing", "text"), c("category", "category", "text"), c("title", "title", "text"), c("doneCondition", "done_condition", "text"),
-      c("anchor", "anchor", "enum", { enum: ["Anchor", "hr_anchor"] }), c("offsetDays", "offset_days", "int"), c("businessDays", "business_days", "bool"), c("inputKey", "input_key", "text"),
-      c("serviceId", "service_id", "int", { ref: "Service" }), c("serviceAction", "service_action", "enum", { enum: ["ServiceAction", "hr_service_action"] }), c("sortOrder", "sort_order", "int"),
-      c("dueDate", "due_date", "date"), c("dueOverridden", "due_overridden", "bool"), c("assigneeId", "assignee_id", "member", { fk: true }),
-      c("status", "status", "enum", { enum: ["TaskStatus", "hr_task_status"] }), c("note", "note", "text"), ts("doneAt", "done_at"), c("doneById", "done_by_id", "member", { fk: true }),
-      ts("createdAt", "created_at"), ts("updatedAt", "updated_at"),
-    ],
-  },
-  {
     model: "AccountSet",
     table: "hr_account_sets",
     cols: [c("id", "id", "int"), c("name", "name", "text"), c("serviceIds", "service_ids", "intarr"), c("sortOrder", "sort_order", "int"), ts("createdAt", "created_at")],
   },
-  {
-    model: "AuditLog",
-    table: "hr_audit_logs",
-    cols: [
-      c("id", "id", "int"), ts("at", "at"), c("actorId", "actor_id", "member"), c("actorName", "actor_name", "text"), c("entity", "entity", "text"), c("entityId", "entity_id", "int"),
-      c("personId", "person_id", "int"), c("serviceId", "service_id", "int"), c("action", "action", "text"), c("summary", "summary", "text"),
-    ],
-  },
-  {
-    model: "IntakeLink",
-    table: "hr_intake_links",
-    cols: [c("id", "id", "int"), c("token", "token", "text"), c("label", "label", "text"), c("active", "active", "bool"), ts("createdAt", "created_at")],
-  },
-  {
-    model: "IntakeSubmission",
-    table: "hr_intake_submissions",
-    cols: [
-      c("id", "id", "int"), c("linkId", "link_id", "int", { ref: "IntakeLink" }), c("requestToken", "request_token", "text"), ts("requestedAt", "requested_at"),
-      c("requestedBy", "requested_by", "text"), ts("submittedAt", "submitted_at"), c("submitterName", "submitter_name", "text"), c("name", "name", "text"),
-      c("joinDate", "join_date", "date"), c("data", "data", "json"), c("status", "status", "enum", { enum: ["IntakeStatus", "hr_intake_status"] }),
-      c("caseId", "case_id", "int", { ref: "Case" }), ts("handledAt", "handled_at"), c("handledById", "handled_by_id", "member"),
-    ],
-  },
 ];
+
+/** 移す前に空であることを確かめる表（移す表＋サービスのつながり）。社員台帳（hr_people）は見ない（メンバーから作った社員がいるため）。 */
+export const TARGET_EMPTY_TABLES = [...TABLES.map((s) => s.table), "hr_service_infra", "hr_service_shokusei"];
+
+/** 職制ハブの hr_* のうち、この移行では移さない表（人・アカウント・貸与物・案件・履歴・受付は手で入れる。つながりは画面で付ける）。 */
+export const NOT_IMPORTED_HR_TABLES = [
+  "hr_people", "hr_accounts", "hr_assets", "hr_cases", "hr_case_tasks", "hr_audit_logs", "hr_intake_links", "hr_intake_submissions", "hr_service_infra", "hr_service_shokusei",
+];
+
+/** 「入社のときに最初から選ぶ」を付けるサービス（ig-onoff の名前のまま。1 つでも無ければ止める）。 */
+export const DEFAULT_ON_JOIN_NAMES = ["SmartHR", "Jinjer", "Sansan", "きぬ川"];
+
+/** Dialpad（メビウス）にする職制（職制ハブの名前。1 つでも無ければ止める）。ほかのアーカイブしていない職制は Dialpad（INSTYLE / RSVP）。 */
+export const MEBIUS_DIALPAD_SHOKUSEI = ["プロダクト", "CS", "CRM・本店", "新規・モール"];
 
 /** 移さないが読むモデル（担当者の照合に使う） */
 export const MEMBER_MODEL = {
@@ -154,8 +92,8 @@ export const MEMBER_MODEL = {
   ],
 };
 
-/** ig-onoff の DB にあってよい、モデル以外の表 */
-export const IGNORED_SOURCE_TABLES = ["_prisma_migrations"];
+/** ig-onoff の DB にあってよく、読まない表（人のデータは移さない） */
+export const IGNORED_SOURCE_TABLES = ["_prisma_migrations", "Person", "Account", "Asset", "Case", "CaseTask", "AuditLog", "IntakeLink", "IntakeSubmission"];
 
 /**
  * 職制ハブで足した手順（ig-onoff には無い）。db/onoff-seed-data.ts の HUB_TEMPLATES と同じ中身（テストで突き合わせる）。
@@ -171,69 +109,6 @@ export const HUB_TEMPLATES = [
     title: "職制ハブのメンバーをアーカイブする", doneCondition: "アーカイブ", inputKey: "hubArchive", note: "上長になっている人がいるとアーカイブできません。先に上長を付け替えてください",
   },
 ];
-
-/**
- * 入退社の雇用区分 → 職制ハブの雇用区分（employment_changes.category）。lib/onoff/options.ts の EMPLOYMENT_CATEGORY の写し
- * （.mjs から TS を読めないため。テストで一致を確かめる）。
- */
-export const EMPLOYMENT_CATEGORY = {
-  正社員: "employee",
-  契約社員: "employee",
-  管理監督者: "employee",
-  アルバイト週5日: "non_employee",
-  アルバイト週4日: "non_employee",
-  アルバイト週3日: "non_employee",
-  アルバイト週2日: "non_employee",
-  アルバイト週1日: "non_employee",
-  派遣: "non_employee",
-  業務委託: "non_employee",
-};
-
-/** 雇用区分を決める。表に無い値（古い値・空）は null（取り込みは止めず、報告に出す）。 */
-export function employmentCategoryOf(employment) {
-  return typeof employment === "string" && Object.hasOwn(EMPLOYMENT_CATEGORY, employment) ? EMPLOYMENT_CATEGORY[employment] : null;
-}
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * ひも付く社員（member_id あり）の雇用区分の行。社員以外だけ入れる（社員は行なしが既定）。
- * - 適用日 = Person.joinDate、無ければ today（日本時間の取り込み日）
- * - そのメンバーに雇用区分の行がもう 1 つでもあれば入れない（skippedExisting）
- * - 決められない値は入れない（undecidable。名前だけ）
- * - 記録者（created_by）は、アーカイブしていない管理者のうち id が一番小さい人
- */
-export function planEmployment({ people, links, hubMembers, today }) {
-  const hubById = new Map(hubMembers.map((h) => [h.id, h]));
-  const inserts = [];
-  const skippedExisting = [];
-  const undecidable = [];
-  const problems = [];
-  for (const p of people) {
-    const memberId = links.get(p.id);
-    if (memberId === undefined) continue;
-    const category = employmentCategoryOf(p.employment);
-    if (category === null) {
-      undecidable.push(p.name);
-      continue;
-    }
-    if (category === "employee") continue;
-    const hub = hubById.get(memberId);
-    if (hub?.has_employment) {
-      skippedExisting.push(p.name);
-      continue;
-    }
-    const effectiveOn = p.joinDate ?? today;
-    if (typeof effectiveOn !== "string" || !ISO_DATE.test(effectiveOn)) {
-      problems.push(`雇用区分の適用日が決められません（社員 #${p.id}）`);
-      continue;
-    }
-    inserts.push({ memberId, name: p.name, category, effectiveOn, note: `ig-onoff から移行（${p.employment}）` });
-  }
-  const recorder = hubMembers.filter((h) => h.is_admin && !h.archived).sort((a, b) => a.id - b.id)[0] ?? null;
-  if (inserts.length && !recorder) problems.push("雇用区分を記録する管理者（アーカイブしていない is_admin）が職制ハブにいません");
-  return { inserts, skippedExisting, undecidable, recorder: recorder ? { id: recorder.id, name: recorder.name } : null, problems };
-}
 
 // ───────── env ファイルと接続文字列 ─────────
 
@@ -396,12 +271,6 @@ export function castOf(col) {
 
 const lower = (s) => (typeof s === "string" ? s.trim().toLowerCase() : "");
 
-/** 社員の照合用アドレス（主なアドレス＋emails、小文字・重複なし） */
-export function personEmails(p) {
-  const all = [p.email, ...(Array.isArray(p.emails) ? p.emails : [])].map(lower).filter(Boolean);
-  return [...new Set(all)];
-}
-
 /**
  * ig-onoff の Member → 職制ハブの members（lower(email) で照合）。
  * 返り値: Map<ig-onoff の Member.id, { member, hub: 職制ハブのメンバー | null }>
@@ -414,36 +283,6 @@ export function matchMembers(sourceMembers, hubMembers) {
   return out;
 }
 
-/**
- * 社員 → 職制ハブのメンバー。アドレスのどれかがちょうど 1 人のメンバーに合い、そのメンバーをほかの社員が取っていないときだけ付ける。
- * 2 人以上に合う・ほかの社員と取り合う、は付けずに ambiguous に入れる（労務が画面で付ける）。
- */
-export function linkPeople(people, hubMembers) {
-  const byEmail = new Map();
-  for (const h of hubMembers) if (lower(h.email)) byEmail.set(lower(h.email), h);
-  const candidate = new Map(); // person.id → hub member
-  const ambiguous = [];
-  for (const p of people) {
-    const hits = [...new Map(personEmails(p).map((e) => byEmail.get(e)).filter(Boolean).map((h) => [h.id, h])).values()];
-    if (hits.length === 1) candidate.set(p.id, hits[0]);
-    else if (hits.length > 1) ambiguous.push({ personId: p.id, personName: p.name, reason: "multiple-members", members: hits.map((h) => h.name) });
-  }
-  const takers = new Map(); // hub member id → [person]
-  for (const p of people) {
-    const h = candidate.get(p.id);
-    if (h) takers.set(h.id, [...(takers.get(h.id) ?? []), p]);
-  }
-  const links = new Map(); // person.id → hub member id
-  for (const [hubId, ps] of takers) {
-    if (ps.length === 1) links.set(ps[0].id, hubId);
-    else {
-      const h = candidate.get(ps[0].id);
-      for (const p of ps) ambiguous.push({ personId: p.id, personName: p.name, reason: "shared-member", members: [h.name] });
-    }
-  }
-  return { links, ambiguous: ambiguous.sort((a, b) => a.personId - b.personId) };
-}
-
 /** 1 行を比べるための文字列（移したあとの読み直しと突き合わせる） */
 export function fingerprint(row, columns) {
   return JSON.stringify(columns.map((k) => row[k] ?? null));
@@ -452,14 +291,53 @@ export function fingerprint(row, columns) {
 /** 移す列の名前（職制ハブ側）。並びは INSERT と同じ */
 export const targetColumns = (spec) => [...spec.cols.map((x) => x.dst), ...(spec.extra ?? []).map((x) => x.dst)];
 
+
+/**
+ * Dialpad の 2 つのサービス（名前が Dialpad で始まる）に、入社のときに選ぶ職制を割り当てる。
+ *  メビウス：名前に「メビウス」を含むサービス ← MEBIUS_DIALPAD_SHOKUSEI（職制ハブの名前で照合。1 つでも無ければ問題）
+ *  INSTYLE：もう 1 つのサービス ← アーカイブしていないほかの職制すべて
+ * Dialpad がちょうど 2 つ（メビウス 1 つ）でなければ問題にする。shokusei はアーカイブしていない職制 [{ id, name }]。
+ */
+export function planDialpad(services, shokusei) {
+  const problems = [];
+  const dialpads = services.filter((s) => typeof s.name === "string" && s.name.startsWith("Dialpad"));
+  const mebius = dialpads.filter((s) => s.name.includes("メビウス"));
+  const instyle = dialpads.filter((s) => !s.name.includes("メビウス"));
+  if (mebius.length !== 1 || instyle.length !== 1) {
+    problems.push(`Dialpad のサービスが想定と違います（メビウス ${mebius.length}・それ以外 ${instyle.length}。どちらも 1 つのはず）: ${dialpads.map((s) => s.name).join("・") || "なし"}`);
+  }
+  const byName = new Map();
+  for (const k of shokusei) byName.set(k.name, [...(byName.get(k.name) ?? []), k]);
+  const mebiusShokusei = [];
+  for (const name of MEBIUS_DIALPAD_SHOKUSEI) {
+    const hits = byName.get(name) ?? [];
+    if (hits.length !== 1) problems.push(`職制「${name}」が職制ハブに${hits.length ? " 2 つ以上あります" : "ありません"}（Dialpad（メビウス）に割り当てられません）`);
+    else mebiusShokusei.push(hits[0]);
+  }
+  const mebiusIds = new Set(mebiusShokusei.map((k) => k.id));
+  const instyleShokusei = shokusei.filter((k) => !mebiusIds.has(k.id));
+  if (problems.length) return { problems, mebius: null, instyle: null, rows: [] };
+  const rows = [
+    ...mebiusShokusei.map((k) => ({ service_id: mebius[0].id, shokusei_id: k.id })),
+    ...instyleShokusei.map((k) => ({ service_id: instyle[0].id, shokusei_id: k.id })),
+  ];
+  return {
+    problems,
+    mebius: { serviceId: mebius[0].id, name: mebius[0].name, shokusei: mebiusShokusei },
+    instyle: { serviceId: instyle[0].id, name: instyle[0].name, shokusei: instyleShokusei },
+    rows,
+  };
+}
+
 /**
  * 移す行を組み立てる（DB に触らない）。
  *  source: { [model]: 行の配列 }（selectExpr の形の値。Member も含む）
- *  hubMembers: [{ id, name, email, slack_user_id, is_backoffice, archived }]
+ *  hubMembers: [{ id, name, email, archived }]
+ *  shokusei: 職制ハブのアーカイブしていない職制 [{ id, name }]
  *  enumValues: { [hr の enum 型]: 値の配列 }
  * 返り値の problems が 1 つでもあれば移さない。
  */
-export function planImport({ source, hubMembers, enumValues, grantBackoffice = false, today = /** @type {string | null} */ (null) }) {
+export function planImport({ source, hubMembers, shokusei = /** @type {{ id: number, name: string }[]} */ ([]), enumValues }) {
   const problems = [];
   const warnings = [];
   /** @type {Record<string, Record<string, unknown>[]>} */
@@ -469,7 +347,6 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
   for (const spec of TABLES) if (!spec.key) ids[spec.model] = new Set((source[spec.model] ?? []).map((r) => r.id));
 
   // 担当者（Member）を参照している列ごとの、職制ハブに合わない参照
-  const unmatchedRefs = []; // { column, memberName, count }
   const unmatchedCount = new Map();
   const noteUnmatched = (label, sourceMemberId) => {
     const name = memberMatch.get(sourceMemberId)?.member.name ?? `（ig-onoff に無い Member id ${sourceMemberId}）`;
@@ -477,7 +354,16 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
     unmatchedCount.set(k, (unmatchedCount.get(k) ?? 0) + 1);
   };
 
-  const { links, ambiguous } = linkPeople(source.Person ?? [], hubMembers);
+  // 入社のときに最初から選ぶ
+  const services = source.Service ?? [];
+  const flagged = new Set();
+  const defaultOnJoinMissing = [];
+  for (const name of DEFAULT_ON_JOIN_NAMES) {
+    const hits = services.filter((s) => s.name === name);
+    if (hits.length === 1) flagged.add(hits[0].id);
+    else defaultOnJoinMissing.push(name);
+  }
+  if (defaultOnJoinMissing.length) problems.push(`「入社のときに最初から選ぶ」にするサービスが ig-onoff にありません: ${defaultOnJoinMissing.join("・")}`);
 
   for (const spec of TABLES) {
     const out = [];
@@ -510,7 +396,10 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
         }
         row[col.dst] = v;
       }
-      if (spec.model === "Person") row.member_id = links.get(r.id) ?? null;
+      if (spec.model === "Service") row.default_on_join = flagged.has(r.id);
+      if (spec.model === "AccountSet") {
+        for (const sid of Array.isArray(r.serviceIds) ? r.serviceIds : []) if (!ids.Service.has(sid)) problems.push(`AccountSet.serviceIds = ${sid} の Service がありません（id ${r.id}）`);
+      }
       if (drop) continue;
       if (spec.key) {
         const k = targetColumns(spec).map((x) => row[x]).join(":");
@@ -524,37 +413,16 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
     }
     rows[spec.table] = out;
   }
+  const unmatchedRefs = [];
   for (const [k, count] of unmatchedCount) {
     const [column, memberName] = k.split("\u0000");
     unmatchedRefs.push({ column, memberName, count });
   }
   unmatchedRefs.sort((a, b) => a.column.localeCompare(b.column) || a.memberName.localeCompare(b.memberName));
 
-  // Slack の ID（職制ハブ側が空のときだけ入れる）
-  const slack = [];
-  const slackConflicts = [];
-  for (const { member, hub } of memberMatch.values()) {
-    if (!hub || !member.slackUserId) continue;
-    if (!hub.slack_user_id) slack.push({ memberId: hub.id, name: hub.name, slackUserId: member.slackUserId });
-    else if (hub.slack_user_id !== member.slackUserId) slackConflicts.push(hub.name);
-  }
-  // 同じメンバーに 2 つの ig-onoff アカウントが合い、Slack が食い違うときは入れない
-  const slackByMember = new Map();
-  for (const s of slack) slackByMember.set(s.memberId, [...(slackByMember.get(s.memberId) ?? []), s]);
-  const slackUpdates = [];
-  for (const list of slackByMember.values()) {
-    if (new Set(list.map((s) => s.slackUserId)).size === 1) slackUpdates.push(list[0]);
-    else slackConflicts.push(list[0].name);
-  }
-
-  // 「労務・総務」の印（--grant-backoffice）
-  const backoffice = [];
-  const backofficeSkipped = [];
-  for (const { member, hub } of memberMatch.values()) {
-    if (!hub || !member.active) continue;
-    if (hub.archived) backofficeSkipped.push(`${hub.name}（アーカイブ済み）`);
-    else if (!hub.is_backoffice && !backoffice.some((b) => b.memberId === hub.id)) backoffice.push({ memberId: hub.id, name: hub.name });
-  }
+  // Dialpad の職制
+  const dialpad = planDialpad(services, shokusei);
+  problems.push(...dialpad.problems);
 
   // 職制ハブの手順（hubMember / hubArchive）
   const hubTemplates = [];
@@ -578,10 +446,6 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
     });
   });
 
-  // 職制ハブの雇用区分（ひも付く社員のうち社員以外）
-  const employment = planEmployment({ people: source.Person ?? [], links, hubMembers, today });
-  problems.push(...employment.problems);
-
   // 日時のずれの目安：作成が更新より 1 分以上あと（Prisma は UTC で入れるので、DB の既定 now() が混ざると起きる）
   const tsSkew = {};
   for (const spec of TABLES) {
@@ -597,22 +461,20 @@ export function planImport({ source, hubMembers, enumValues, grantBackoffice = f
     rows,
     memberMatch: [...memberMatch.values()].map(({ member, hub }) => ({ name: member.name, role: member.role, active: member.active, hubId: hub?.id ?? null, hubName: hub?.name ?? null, hubArchived: !!hub?.archived })),
     unmatchedRefs,
-    people: { total: (source.Person ?? []).length, linked: links.size, ambiguous },
-    slackUpdates,
-    slackConflicts: [...new Set(slackConflicts)],
-    backoffice: grantBackoffice ? backoffice : [],
-    backofficeCandidates: backoffice,
-    backofficeSkipped,
+    services: services.map((s) => ({ id: s.id, name: s.name, active: s.active, defaultOnJoin: flagged.has(s.id) })),
+    defaultOnJoin: services.filter((s) => flagged.has(s.id)).map((s) => ({ id: s.id, name: s.name })),
+    dialpad: { mebius: dialpad.mebius, instyle: dialpad.instyle },
+    serviceShokusei: dialpad.rows,
     hubTemplates,
     hubTemplateNotes,
-    employment: { inserts: employment.inserts, skippedExisting: employment.skippedExisting, undecidable: employment.undecidable, recorder: employment.recorder },
   };
 }
 
 /** 報告の文面（名前と件数だけ。メール・中身は出さない） */
-export function renderReport({ sourceCounts, plan, mode, grantBackoffice, sourceTimeZone }) {
+export function renderReport({ sourceCounts, plan, mode, sourceTimeZone }) {
   const L = [];
-  L.push(`== ig-onoff → 職制ハブ 移行（${mode}） ==`);
+  L.push(`== ig-onoff → 職制ハブ マスタの移行（${mode}） ==`);
+  L.push("社員・アカウント・貸与物・案件・変更履歴・受付は移しません（手で入れます）。");
   if (sourceTimeZone) L.push(`ig-onoff の DB の TimeZone: ${sourceTimeZone}（日時は UTC のまま移します）`);
   L.push("", "-- ig-onoff の行数 --");
   for (const [k, v] of Object.entries(sourceCounts)) L.push(`  ${k.padEnd(18)} ${v}`);
@@ -623,6 +485,7 @@ export function renderReport({ sourceCounts, plan, mode, grantBackoffice, source
     const dropped = spec.key ? `（ig-onoff ${sourceCounts[spec.model] ?? 0} 行のうち、職制ハブのメンバーに合わない・重なりを除いた分）` : "";
     L.push(`  ${spec.table.padEnd(22)} ${n}${extra}${dropped}`);
   }
+  L.push(`  ${"hr_service_shokusei".padEnd(22)} ${plan.serviceShokusei.length}（Dialpad の職制）`);
   L.push("", "-- 担当者（ig-onoff の Member → 職制ハブのメンバー） --");
   for (const m of plan.memberMatch) {
     const st = `${m.role ?? "-"}${m.active ? "" : "・無効"}`;
@@ -634,31 +497,17 @@ export function renderReport({ sourceCounts, plan, mode, grantBackoffice, source
     L.push("", "-- 合わない担当者を参照していた列（担当なし＝null にする。hr_team_members は行を入れない） --");
     for (const u of plan.unmatchedRefs) L.push(`  ${u.column}: ${u.memberName} × ${u.count}`);
   }
-  L.push("", "-- 社員台帳（hr_people.member_id） --");
-  L.push(`  社員 ${plan.people.total} 人のうち、職制ハブのメンバーにひも付ける ${plan.people.linked} 人`);
-  if (plan.people.ambiguous.length) {
-    L.push(`  付けない（候補があいまい） ${plan.people.ambiguous.length} 人:`);
-    for (const a of plan.people.ambiguous) {
-      const why = a.reason === "multiple-members" ? `アドレスが複数のメンバーに合う: ${a.members.join("・")}` : `同じメンバー（${a.members[0]}）にほかの社員も合う`;
-      L.push(`    #${a.personId} ${a.personName} — ${why}`);
-    }
+  L.push("", "-- 入社のときに最初から選ぶ（default_on_join） --");
+  L.push(`  付ける: ${plan.defaultOnJoin.map((s) => s.name).join("・") || "なし"}`);
+  L.push("", "-- Dialpad（主な職制で選ぶ。移したあとサービスの画面で変えられます） --");
+  for (const d of [plan.dialpad.mebius, plan.dialpad.instyle]) {
+    if (d) L.push(`  ${d.name}（職制を選ぶ）: ${d.shokusei.map((k) => k.name).join("・") || "なし"}`);
   }
-  L.push("", "-- Slack の ID --");
-  L.push(`  職制ハブ側が空なので入れる: ${plan.slackUpdates.length} 人${plan.slackUpdates.length ? `（${plan.slackUpdates.map((s) => s.name).join("・")}）` : ""}`);
-  if (plan.slackConflicts.length) L.push(`  食い違うので変えない: ${plan.slackConflicts.join("・")}`);
-  L.push("", "-- 労務・総務の印（is_backoffice） --");
-  const names = plan.backofficeCandidates.map((b) => b.name).join("・") || "なし";
-  L.push(grantBackoffice ? `  付ける: ${names}` : `  付けない（--grant-backoffice で付く人: ${names}）`);
-  if (plan.backofficeSkipped.length) L.push(`  付けない: ${plan.backofficeSkipped.join("・")}`);
+  L.push("", "-- ig-onoff のサービス（職制ハブのインフラとのつながりは、移したあとサービスの画面で付けます） --");
+  for (const s of plan.services) L.push(`  #${s.id} ${s.name}${s.active ? "" : "（使っていない）"}${s.defaultOnJoin ? "（入社のときに最初から選ぶ）" : ""}`);
   L.push("", "-- 職制ハブの手順（hubMember / hubArchive） --");
   if (plan.hubTemplates.length) L.push(`  足す: ${plan.hubTemplates.map((t) => t.input_key).join("・")}`);
   for (const n of plan.hubTemplateNotes) L.push(`  ${n}`);
-  const emp = plan.employment;
-  L.push("", "-- 職制ハブの雇用区分（ひも付く社員のうち社員以外。社員は行を入れない） --");
-  L.push(`  入れる: ${emp.inserts.length} 人${emp.recorder && emp.inserts.length ? `（記録者 ${emp.recorder.name}）` : ""}`);
-  for (const e of emp.inserts) L.push(`    ${e.name} → ${e.category === "non_employee" ? "社員以外" : "社員"}（${e.effectiveOn} から）`);
-  if (emp.skippedExisting.length) L.push(`  入れない（雇用区分の行がもうある）: ${emp.skippedExisting.join("・")}`);
-  if (emp.undecidable.length) L.push(`  雇用区分を決められない（入れない。移したあと社員のページで記録）: ${emp.undecidable.join("・")}`);
   if (plan.warnings.length) {
     L.push("", "-- 注意 --");
     for (const w of plan.warnings) L.push(`  ${w}`);

@@ -22,6 +22,7 @@ import { Bar, BackLink, Fold, History, STACK_FORM } from "../../_components/ui";
 import { requireOnoffPage } from "../../_lib/guard";
 import { returnAsset } from "../../assets/actions";
 import { addAdhocTask, addServiceTaskToCase, setCaseStatus, updateCase, updateCaseInputs, updateJinjer } from "../actions";
+import { loadCaseShokusei } from "../_lib/case-shokusei";
 
 type SP = Record<string, string | string[] | undefined>;
 const INPUT_KEY_LIST = Object.keys(INPUT_KEYS) as InputKey[];
@@ -77,6 +78,8 @@ export default async function OnoffCasePage({ params, searchParams }: { params: 
     .limit(30);
 
   const hubOptions = rows.some((r) => isHubKey(r.t.inputKey)) ? await loadHubOptions() : undefined;
+  // 職制：メンバーにひも付いていればメンバーの主な職制、いなければ入社のとき選んだ職制（hr_cases.shokusei_id）
+  const caseShokusei = c.kind === "JOIN" ? await loadCaseShokusei(c) : null;
   const today = todayJst();
   const tasks = sortCaseTasks(rows.map((r) => ({ ...r, id: r.t.id, anchor: r.t.anchor, dueDate: r.t.dueDate, sortOrder: r.t.sortOrder })));
   const plannedServices = new Set(rows.filter((r) => r.t.serviceAction === "CREATE").map((r) => r.t.serviceId));
@@ -130,7 +133,15 @@ export default async function OnoffCasePage({ params, searchParams }: { params: 
       </div>
       <PageHeader
         title={c.nameKana ? `${c.name}（${c.nameKana}）` : c.name}
-        description={`${[c.company, c.department, c.employment, c.color ? `カラー ${c.color}` : null].filter(Boolean).join("・")}　${caseBaseLabel(c)}`}
+        description={`${[
+          c.company,
+          c.department,
+          c.employment,
+          caseShokusei?.label ? `職制 ${caseShokusei.label}` : null,
+          c.color ? `カラー ${c.color}` : null,
+        ]
+          .filter(Boolean)
+          .join("・")}　${caseBaseLabel(c)}`}
         actions={
           c.status === "ACTIVE" ? (
             <>
@@ -342,6 +353,7 @@ export default async function OnoffCasePage({ params, searchParams }: { params: 
               caseId={c.id}
               kindEditable={false}
               submitLabel="保存"
+              shokuseiOptions={caseShokusei?.options}
               initial={{
                 kind: c.kind,
                 name: c.name,
@@ -355,6 +367,7 @@ export default async function OnoffCasePage({ params, searchParams }: { params: 
                 lastWorkDate: isoDate(c.lastWorkDate),
                 leaveDate: isoDate(c.leaveDate),
                 note: c.note ?? "",
+                shokuseiId: c.shokuseiId ? String(c.shokuseiId) : "",
               }}
             />
             </div>
