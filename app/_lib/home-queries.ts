@@ -146,6 +146,8 @@ export async function loadMyMonthOvertime(memberId: number, month: string): Prom
 export type MyProjectStat = {
   id: number;
   name: string;
+  /** どこの職制のプロジェクトか。 */
+  shokuseiId: number;
   status: (typeof schema.projectStatusEnum.enumValues)[number];
   isOwner: boolean;
   /** プロジェクト全体（全員分）の時間・予算・KPI。 */
@@ -164,6 +166,7 @@ export async function loadMyProjectStats(memberId: number, visibleIds: ReadonlyS
     .select({
       id: schema.projects.id,
       name: schema.projects.name,
+      shokuseiId: schema.projects.shokuseiId,
       status: schema.projects.status,
       ownerMemberId: schema.projects.ownerMemberId,
       budgetHours: schema.projects.budgetHours,
@@ -221,6 +224,7 @@ export async function loadMyProjectStats(memberId: number, visibleIds: ReadonlyS
     return {
       id: p.id,
       name: p.name,
+      shokuseiId: p.shokuseiId,
       status: p.status,
       isOwner: p.ownerMemberId === memberId,
       summary: projectHoursSummary({

@@ -75,6 +75,11 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
     loadWorkRules(),
   ]);
   const myProjects = await loadMyProjectStats(subjectId, new Set(projects.map((p) => p.id)));
+  // プロジェクトの頭に出す職制名（終わった職制のプロジェクトも名前を出す）
+  const allShokuseiName = new Map(
+    (await db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei)).map((s) => [s.id, s.name]),
+  );
+  const projectShokusei = (shokuseiId: number) => allShokuseiName.get(shokuseiId) ?? "—";
 
   // 担当タスク：見ている人が見られるプロジェクトのものだけ、締め切りで分ける
   const projectById = new Map(projects.map((p) => [p.id, p]));
@@ -269,7 +274,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
                   .sort((a, b) => PROJECT_STATUS[b.status].order - PROJECT_STATUS[a.status].order)
                   .map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2">
-                      <Link href={`/p/${p.id}`} className="flex min-w-0 items-center gap-1"><ItemIcon icon={p.icon} className="shrink-0" /><span className="truncate">{p.name}</span></Link>
+                      <Link href={`/p/${p.id}`} className="flex min-w-0 items-center gap-1"><ItemIcon icon={p.icon} className="shrink-0" /><ShokuseiTag name={projectShokusei(p.shokuseiId)} /><span className="truncate">{p.name}</span></Link>
                       <Badge status={p.status} />
                     </li>
                   ))}
@@ -279,7 +284,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
         </section>
       </div>
 
-      {myProjects.length > 0 ? <MyProjects stats={myProjects} showYen={showYen} title={`${who}のプロジェクト`} /> : null}
+      {myProjects.length > 0 ? <MyProjects stats={myProjects} showYen={showYen} title={`${who}のプロジェクト`} shokuseiName={projectShokusei} /> : null}
 
       {unassignedOrders.length > 0 ? <ReceivedOrders orders={unassignedOrders} today={today} shokuseiName={(id) => shokuseiName.get(id) ?? "—"} /> : null}
 
@@ -491,7 +496,12 @@ function Monthly({
   );
 }
 
-function MyProjects({ stats, showYen, title }: { stats: MyProjectStat[]; showYen: boolean; title: string }) {
+/** プロジェクト名の頭に添える、どこの職制のプロジェクトか。 */
+function ShokuseiTag({ name }: { name: string }) {
+  return <span className="shrink-0 whitespace-nowrap rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs text-muted">{name}</span>;
+}
+
+function MyProjects({ stats, showYen, title, shokuseiName }: { stats: MyProjectStat[]; showYen: boolean; title: string; shokuseiName: (id: number) => string }) {
   const pct = (v: number | null) => (v === null ? "—" : formatPct(Math.round(v * 10) / 10));
   const sorted = [...stats].sort((a, b) => PROJECT_STATUS[b.status].order - PROJECT_STATUS[a.status].order || b.mine.approved.hours - a.mine.approved.hours);
   return (
@@ -516,6 +526,7 @@ function MyProjects({ stats, showYen, title }: { stats: MyProjectStat[]; showYen
         {sorted.map((x) => (
           <tr key={x.id}>
             <Td>
+              <span className="mr-2 inline-block align-middle"><ShokuseiTag name={shokuseiName(x.shokuseiId)} /></span>
               <Link href={`/p/${x.id}`}>{x.name}</Link>
               {x.isOwner ? <span className="ml-2"><Badge tone="info">主</Badge></span> : null}
             </Td>
