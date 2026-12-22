@@ -103,7 +103,9 @@ export function sortRows<R>(rows: readonly R[], getters: Record<string, (row: R)
 
 export const USER_SORT_COLUMNS = {
   // sortOrder は見出しに出さない（並びを選んでいないときの並び）
-  dbProjects: ["company", "name", "status", "members", "endDate", "progress", "kgi", "url", "budget", "used", "consumption", "overtime", "kpi", "sortOrder"],
+  dbProjects: ["company", "name", "status", "members", "startDate", "endDate", "progress", "kgi", "url", "budget", "used", "consumption", "overtime", "kpi", "sortOrder"],
+  // 全体ガント（/gantt）のプロジェクトの並び。職制の中で並べる
+  ganttProjects: ["sortOrder", "startDate", "endDate", "company", "name", "status"],
   dbOrders: ["requester", "company", "project", "task", "assignee", "amount", "dueDate", "status", "accepted"],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -112,6 +114,7 @@ export type UserSortTable = keyof typeof USER_SORT_COLUMNS;
 export const USER_DEFAULT_SORTS: { [T in UserSortTable]: { column: (typeof USER_SORT_COLUMNS)[T][number]; dir: SortDir } } = {
   dbProjects: { column: "sortOrder", dir: "asc" },
   dbOrders: { column: "dueDate", dir: "asc" },
+  ganttProjects: { column: "sortOrder", dir: "asc" },
 };
 
 export function isUserSortTable(x: unknown): x is UserSortTable {

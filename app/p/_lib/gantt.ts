@@ -3,6 +3,8 @@ import "server-only";
 import { can, type Actor } from "@/lib/authz";
 import { buildGanttRows, type GanttRow } from "@/components/gantt/rows";
 import { refOf, type ProjectWithMembers, type TaskRow } from "./data";
+export { ganttSortGetters } from "./gantt-sort";
+
 
 export function ganttRowsFor(
   actor: Actor,

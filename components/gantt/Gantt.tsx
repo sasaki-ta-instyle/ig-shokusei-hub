@@ -8,7 +8,7 @@
  * 行は ./rows.ts の buildGanttRows で作る。
  */
 import "./gantt.css";
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CaretDown, CaretRight } from "@phosphor-icons/react";
@@ -67,6 +67,7 @@ export function Gantt({
   syncZoomToUrl = false,
   emptyLabel = "表示するものがありません",
   maxHeight = "70vh",
+  toolbarExtra,
 }: {
   rows: GanttRow[];
   today: string;
@@ -75,6 +76,8 @@ export function Gantt({
   syncZoomToUrl?: boolean;
   emptyLabel?: string;
   maxHeight?: string;
+  /** ツールバーに足す操作（プロジェクトの並びなど）。 */
+  toolbarExtra?: ReactNode;
 }) {
   const router = useRouter();
   const [zoom, setZoom] = useState<GanttZoom>(initialZoom);
@@ -253,6 +256,7 @@ export function Gantt({
             </button>
           ))}
         </div>
+        {toolbarExtra}
         <div className="gantt-legend text-xs text-muted">
           <span><i className="gantt-swatch gantt-bar-project" />プロジェクト</span>
           <span><i className="gantt-swatch gantt-bar-task" />タスク</span>

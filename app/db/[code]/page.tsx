@@ -27,7 +27,8 @@ import { todayIso } from "@/lib/dates";
 import { formatDate, formatHours, formatPct, formatYen } from "@/lib/format";
 import { PROJECT_STATUS, PROJECT_STATUSES, TASK_STATUSES, parseProjectStatus, type ProjectStatus } from "@/lib/status";
 import { idParam, loadMasters, loadProjectHoursSummaries, loadReceivedOrders, loadTasks, loadVisibleProjects, param, refOf } from "@/app/p/_lib/data";
-import { ganttRowsFor } from "@/app/p/_lib/gantt";
+import { ganttRowsFor, ganttSortGetters } from "@/app/p/_lib/gantt";
+import { GanttSort } from "@/components/gantt/GanttSort";
 import type { ProjectHoursSummary } from "@/lib/pl";
 import { calendarRange, loadCalendarEvents, parseMonth } from "@/app/p/_lib/calendar";
 import { Filters } from "@/app/p/_components/Filters";
@@ -105,15 +106,9 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
       : sortRows(
           loaded,
           {
-            // 会社は表面の並び（管理 → 会社の並び）の順。同じ会社の中はブランドの並び順（ブランドなしが先）
-            company: (p) =>
-              p.companyId === null
-                ? null
-                : masters.companies.findIndex((c) => c.id === p.companyId) * 10000 + (masters.brands.findIndex((x) => x.id === p.brandId) + 1),
-            name: (p) => p.name,
-            status: (p) => (PROJECT_STATUSES as readonly string[]).indexOf(p.status),
+            // 会社・名前・ステータス・開始日・終了日・既定はガントの「並び」と同じ値
+            ...ganttSortGetters(masters),
             members: (p) => p.memberIds.map((id) => memberName(id)).filter(Boolean).join("、"),
-            endDate: (p) => p.endDate,
             progress: (p) => p.progressNote,
             kgi: (p) => p.kgi,
             url: (p) => p.url,
@@ -122,7 +117,6 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
             consumption: (p) => sumOf(p.id)?.consumptionPct ?? null,
             overtime: (p) => sumOf(p.id)?.overtimeRatio ?? null,
             kpi: (p) => sumOf(p.id)?.kpi.achievementRate ?? null,
-            sortOrder: () => 0, // 選んでいないとき＝読み込んだ順のまま
           },
           projectSort,
         );
@@ -265,7 +259,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
       ) : null}
 
       {tab === "gantt" ? (
-        <GanttTab actor={actor} projects={projects} memberName={memberName} companyName={companyName} today={today} zoomRaw={param(sp, "zoom")} />
+        <GanttTab actor={actor} projects={projects} memberName={memberName} companyName={companyName} today={today} zoomRaw={param(sp, "zoom")} sort={projectSort} />
       ) : null}
 
       {tab === "calendar" ? (
@@ -357,6 +351,7 @@ async function GanttTab({
   companyName,
   today,
   zoomRaw,
+  sort,
 }: {
   actor: Awaited<ReturnType<typeof requireActorPage>>;
   projects: Awaited<ReturnType<typeof loadVisibleProjects>>;
@@ -364,10 +359,20 @@ async function GanttTab({
   companyName: (id: number | null) => string | null;
   today: string;
   zoomRaw: string | null;
+  sort: SortSpec;
 }) {
   const tasks = await loadTasks(projects.map((p) => p.id));
   const rows = ganttRowsFor(actor, { groups: null, projects, tasks, memberName, companyName, today });
-  return <Gantt rows={rows} today={today} initialZoom={zoomRaw && ZOOMS.has(zoomRaw) ? (zoomRaw as GanttZoom) : "week"} syncZoomToUrl />;
+  // 並びは表タブと同じ（人ごとに覚える）。表の見出しでも、ここの「並び」でも変えられる
+  return (
+    <Gantt
+      rows={rows}
+      today={today}
+      initialZoom={zoomRaw && ZOOMS.has(zoomRaw) ? (zoomRaw as GanttZoom) : "week"}
+      syncZoomToUrl
+      toolbarExtra={<GanttSort action={setUserSort} table="dbProjects" sort={sort} />}
+    />
+  );
 }
 
 async function CalendarTab({

@@ -67,3 +67,30 @@ describe("nextAdminSort（表面の並びとそろえる表の「並び順」）
     expect(parseSort("companies", { columnKey: "sortOrder", dir: "desc" })).toEqual({ column: "sortOrder", dir: "asc" });
   });
 });
+
+describe("ガントのプロジェクトの並び", () => {
+  it("「並び」の選択肢はすべて全体ガント・職制 DB の両方で保存でき、値の出し方がある", async () => {
+    const { isUserSortColumn, USER_DEFAULT_SORTS } = await import("@/lib/table-sort");
+    const { GANTT_SORT_OPTIONS, ganttSortGetters } = await import("@/app/p/_lib/gantt-sort");
+    const getters = ganttSortGetters({ companies: [], brands: [] });
+    for (const o of GANTT_SORT_OPTIONS) {
+      expect(isUserSortColumn("ganttProjects", o.column)).toBe(true);
+      expect(isUserSortColumn("dbProjects", o.column)).toBe(true);
+      expect(Object.hasOwn(getters, o.column)).toBe(true);
+    }
+    expect(USER_DEFAULT_SORTS.ganttProjects).toEqual({ column: "sortOrder", dir: "asc" });
+  });
+  it("開始日で並べると日付のない行は最後、既定は読み込んだ順のまま", async () => {
+    const { ganttSortGetters } = await import("@/app/p/_lib/gantt-sort");
+    const ps = [
+      { id: 1, name: "B", startDate: null, endDate: "2026-12-31", companyId: 3, brandId: null, status: "progress" as const },
+      { id: 2, name: "A", startDate: "2026-11-01", endDate: null, companyId: 7, brandId: null, status: "todo" as const },
+      { id: 3, name: "C", startDate: "2026-10-01", endDate: "2026-10-31", companyId: null, brandId: null, status: "ok" as const },
+    ];
+    const g = ganttSortGetters<(typeof ps)[number]>({ companies: [{ id: 7 }, { id: 3 }], brands: [] });
+    expect(sortRows(ps, g, { column: "startDate", dir: "asc" }).map((p) => p.id)).toEqual([3, 2, 1]);
+    expect(sortRows(ps, g, { column: "startDate", dir: "desc" }).map((p) => p.id)).toEqual([2, 3, 1]);
+    expect(sortRows(ps, g, { column: "company", dir: "asc" }).map((p) => p.id)).toEqual([2, 1, 3]); // 会社は表面の並び順、会社なしは最後
+    expect(sortRows(ps, g, { column: "sortOrder", dir: "asc" }).map((p) => p.id)).toEqual([1, 2, 3]);
+  });
+});
