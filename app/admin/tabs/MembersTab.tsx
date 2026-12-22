@@ -2,17 +2,21 @@
 /**
  * メンバー（役割・管理者・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。
  * canDelete（archive.delete）の人には、アーカイブした人の行に「削除」を出す（報酬・グレード・指標の値・上長メモも一緒に消える）。
- * 雇用区分（社員 / 社員以外）は一覧に今の値を出し、編集のモーダルで記録・取り消しする（EmploymentEditor。入退社の社員ページと同じもの）。
+ * 名前・メールはここが持ち主（保存すると入退社の社員にも写る）。入社日・雇用区分（社員 / 社員以外）の持ち主は入退社の社員なので、
+ * 一覧とモーダルには今の値だけを出し、直すのは入退社の社員のページ（lib/onoff/person-owner.ts）。
  */
 import { useState } from "react";
+import Link from "next/link";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
-import { ADMIN_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
+import { ADMIN_LABEL, EMPLOYMENT_CATEGORY_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { EmploymentCategory, MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import { deleteArchivedMember } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
-import { EmploymentBadge, EmploymentEditor, type EmploymentRowView } from "./EmploymentEditor";
+import { EmploymentBadge, type EmploymentRowView } from "./EmploymentEditor";
+import { formatDate } from "@/lib/format";
+import { PERSON_OWNED_NOTE } from "@/lib/onoff/person-owner";
 import { MemberCsvImport } from "./MemberCsvImport";
 import type { SortSpec } from "@/lib/table-sort";
 
@@ -35,6 +39,10 @@ export type MemberRow = {
   employmentRows: EmploymentRowView[];
   /** 今日の雇用区分。 */
   employmentNow: EmploymentCategory;
+  /** 入社日（入退社の社員の入社日の写し）。 */
+  hireDate: string | null;
+  /** ひも付いた入退社の社員（入社日・雇用区分はそこで直す）。 */
+  personId: number | null;
 };
 
 export function MembersTab({
@@ -44,11 +52,8 @@ export function MembersTab({
   readOnly,
   canDelete,
   selfId,
-  today,
 }: {
   canDelete: boolean;
-  /** 'YYYY-MM-DD'（日本時間）。雇用区分の適用日の既定。 */
-  today: string;
   /** 自分の行には削除を出さない。 */
   selfId: number;
   sort: SortSpec;
@@ -143,20 +148,46 @@ export function MembersTab({
           />
         ) : null}
         {editing !== null && editing !== "new" ? (
-          <section className="mt-6 rounded-[var(--r)] bg-bg p-4">
-            <h4 className="mb-3 text-sm font-semibold">雇用区分</h4>
-            <EmploymentEditor
-              key={editing.id}
-              memberId={editing.id}
-              // 保存後に一覧が作り直されたら、最新の行を出す
-              rows={members.find((x) => x.id === editing.id)?.employmentRows ?? editing.employmentRows}
-              current={members.find((x) => x.id === editing.id)?.employmentNow ?? editing.employmentNow}
-              today={today}
-            />
-          </section>
+          // 保存後に一覧が作り直されたら、最新の値を出す
+          <PersonOwnedSection member={members.find((x) => x.id === editing.id) ?? editing} />
         ) : null}
       </Modal>
     </div>
+  );
+}
+
+/** 入社日・雇用区分（持ち主は入退社の社員。ここでは見るだけ）。 */
+function PersonOwnedSection({ member }: { member: MemberRow }) {
+  return (
+    <section className="mt-6 flex flex-col gap-3 rounded-[var(--r)] bg-bg p-4">
+      <h4 className="text-sm font-semibold">入社日・雇用区分</h4>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-muted">入社日</dt>
+        <dd className="tabular-nums">{member.hireDate ? formatDate(member.hireDate, { withYear: true }) : "未登録"}</dd>
+        <dt className="text-muted">雇用区分</dt>
+        <dd>
+          <EmploymentBadge category={member.employmentNow} />
+        </dd>
+      </dl>
+      {member.employmentRows.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-xs text-muted">
+          {member.employmentRows.map((r) => (
+            <li key={r.id} className="tabular-nums">
+              {formatDate(r.effectiveOn, { withYear: true })} から {EMPLOYMENT_CATEGORY_LABEL[r.category]}
+              {r.note ? `（${r.note}）` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="text-xs text-muted">
+        {PERSON_OWNED_NOTE}
+        {member.personId !== null ? (
+          <>
+            ：<Link href={`/onoff/people/${member.personId}`}>{member.name} さんの社員のページ</Link>
+          </>
+        ) : null}
+      </p>
+    </section>
   );
 }
 

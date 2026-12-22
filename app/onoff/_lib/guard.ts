@@ -8,6 +8,7 @@ import { assertCan, type Actor } from "@/lib/authz";
 import { requireActor, requireActorPage } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { CsvFormatError } from "@/lib/onoff/types";
+import { memberPersonViolationMessage } from "@/lib/onoff/person-owner";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -36,6 +37,8 @@ export function toActionError(err: unknown): ActionResult {
   const code = (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
   if (code === "23505") return { ok: false, error: "同じ名前のものがすでにあります" };
   if (code === "23503") return { ok: false, error: "参照先が見つかりません" };
+  const pairError = memberPersonViolationMessage(err);
+  if (pairError) return { ok: false, error: pairError };
   if (code === "23514") return { ok: false, error: "値の範囲が正しくありません" };
   throw err;
 }

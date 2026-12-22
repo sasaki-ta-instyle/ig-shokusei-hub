@@ -16,6 +16,8 @@ import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
 import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
 import { memberEmailError } from "@/lib/members/identity";
 import { assertAdminRemains } from "@/lib/members/hub-member";
+import { ensureMemberPerson, syncMemberPair } from "@/lib/members/member-person";
+import { memberPersonViolationMessage } from "@/lib/onoff/person-owner";
 import { parseWorkRule } from "./_lib/work-rule-input";
 import { decideCompanyRatios, laborBudget, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
 import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
@@ -33,10 +35,10 @@ async function guard() {
 }
 
 /** 検証エラー・一意制約違反を利用者向けの文言に。それ以外は投げ直す（握りつぶさない）。 */
-async function run(fn: () => Promise<string>): Promise<ActionResult> {
-  await guard();
+async function run(fn: (actor: Awaited<ReturnType<typeof guard>>) => Promise<string>): Promise<ActionResult> {
+  const actor = await guard();
   try {
-    const message = await fn();
+    const message = await fn(actor);
     revalidatePath("/admin");
     return { ok: true, message };
   } catch (err) {
@@ -44,6 +46,8 @@ async function run(fn: () => Promise<string>): Promise<ActionResult> {
     const code = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
     if (code === "23505") return { ok: false, error: "同じ値がすでにあります" };
     if (code === "23503") return { ok: false, error: "参照先が見つかりません" };
+    const pairError = memberPersonViolationMessage(err);
+    if (pairError) return { ok: false, error: pairError };
     if (code === "23514") return { ok: false, error: "値の範囲が正しくありません" };
     throw err;
   }
@@ -406,7 +410,7 @@ export async function deleteAssignment(_prev: ActionResult, fd: FormData): Promi
 // ─── メンバー ─────────────────────────────────────────────────────────
 
 export async function saveMember(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
-  return run(async () => {
+  return run(async (actor) => {
     const memberId = v.optionalInt(fd, "id", "id", { min: 1 });
     const role = v.oneOf(fd, "role", "役割", ROLES);
     const primaryShokuseiId = v.optionalInt(fd, "primaryShokuseiId", "主な職制", { min: 1 });
@@ -476,6 +480,10 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       if (extraIds.length > 0) {
         await tx.insert(schema.memberShokusei).values(extraIds.map((shokuseiId) => ({ memberId: mid, shokuseiId })));
       }
+      // 社員台帳（入退社）とそろえる：名前・メールはここが持ち主なので社員に写す。在籍中のメンバーには社員がいつも 1 人いる
+      // （新しい人・アーカイブを戻した人で社員がいなければ作る）。アーカイブしても社員の在籍状況は変えない（退職は入退社の手続きで）
+      if (archived) await syncMemberPair(tx, mid);
+      else await ensureMemberPerson(tx, mid, actor);
       // 管理者が 0 人になると誰もマスタを直せなくなるので止める
       await assertAdminRemains(tx, "管理者が 1 人もいなくなるため保存できません");
     });

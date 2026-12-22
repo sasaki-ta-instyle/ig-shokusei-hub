@@ -1,7 +1,8 @@
 /**
  * 社員 1 人（hr_people）。持っているアカウント（その場で編集）・貸与物（返却された）・アカウントの追加・変更履歴・削除済み。
  * 入社・退職の手続き（案件）は一覧だけ出す（画面は「入社・退職者」）。在籍中なら「退職の手続きを始める」（/onoff/cases/new?kind=LEAVE&person=<id>）。
- * 職制ハブのメンバーにひも付いていれば、その人の雇用区分（社員 / 社員以外）を出して記録・取り消しできる（管理 → メンバーと同じ EmploymentEditor）。
+ * 職制ハブのメンバーにひも付いていれば、その人の雇用区分（社員 / 社員以外）を出して記録・取り消しできる（EmploymentEditor。雇用区分を直すのはここだけ）。
+ * ひも付いた社員の名前・メールはメンバーが持ち主なので、編集欄には出すだけ（PersonFields の linked）。
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,7 +18,8 @@ import { loadEmploymentRows } from "@/lib/members/employment";
 import { employmentOn } from "@/lib/pl/wage";
 import { EmploymentEditor } from "../../../admin/tabs/EmploymentEditor";
 import { AccountFields } from "../../_components/AccountFields";
-import { PersonFields } from "../../_components/PersonFields";
+import { PersonFields, type LinkedMemberView } from "../../_components/PersonFields";
+import { can } from "@/lib/authz";
 import { BackLink, Fold, History, SectionTitle, STACK_FORM } from "../../_components/ui";
 import { requireOnoffPage } from "../../_lib/guard";
 import { returnAsset } from "../../assets/actions";
@@ -26,7 +28,7 @@ import { updatePerson } from "../actions";
 import { loadLinkableMembers } from "../hub-link";
 
 export default async function OnoffPersonPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireOnoffPage();
+  const actor = await requireOnoffPage();
   const { id: raw } = await params;
   if (!/^\d{1,9}$/.test(raw)) notFound();
   const id = Number(raw);
@@ -43,6 +45,8 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
     loadAuditLogs({ personId: id }),
   ]);
   const hubMembers = await loadLinkableMembers(db, p.memberId);
+  const linkedMember = hubMembers.find((m) => m.id === p.memberId) ?? null;
+  const linked: LinkedMemberView | null = linkedMember ? { ...linkedMember, canEditMember: can(actor, "master.edit", null) } : null;
   const employmentRows = p.memberId !== null ? ((await loadEmploymentRows([p.memberId])).get(p.memberId) ?? []) : null;
   const today = todayIso();
   const live = accounts.filter((r) => r.a.status !== "DELETED");
@@ -203,7 +207,7 @@ export default async function OnoffPersonPage({ params }: { params: Promise<{ id
           <Fold title="社員情報を編集">
             <ActionForm action={updatePerson} submitLabel="保存" className={`${STACK_FORM} gap-4 [&_.grid]:grid-cols-1`}>
               <input type="hidden" name="id" value={p.id} />
-              <PersonFields p={p} hubMembers={hubMembers} />
+              <PersonFields p={p} hubMembers={hubMembers} linked={linked} />
             </ActionForm>
           </Fold>
           {p.note ? <div className="card text-sm">{p.note}</div> : null}

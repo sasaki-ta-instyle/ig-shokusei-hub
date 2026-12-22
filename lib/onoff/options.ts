@@ -79,10 +79,13 @@ export const EMPLOYMENT_CATEGORY: Readonly<Record<Employment, EmploymentCategory
   業務委託: "non_employee",
 };
 
-/** 案件の雇用区分から職制ハブの雇用区分を決める。選択肢に無い値（古い値など）は決めずに止める。 */
-export function employmentCategoryOf(employment: string): EmploymentCategory {
+/**
+ * 入退社の雇用区分から職制ハブの雇用区分を決める。選択肢に無い値（古い値など）は決めずに止める。
+ * fix は止めるときに添える直し方（既定は案件の画面向け）。
+ */
+export function employmentCategoryOf(employment: string, fix = "案件の雇用区分を選び直してください"): EmploymentCategory {
   if (!Object.hasOwn(EMPLOYMENT_CATEGORY, employment)) {
-    throw new ValidationError(`雇用区分「${employment}」は社員か社員以外かを決められません。案件の雇用区分を選び直してください`);
+    throw new ValidationError(`雇用区分「${employment}」は社員か社員以外かを決められません。${fix}`);
   }
   return EMPLOYMENT_CATEGORY[employment as Employment];
 }

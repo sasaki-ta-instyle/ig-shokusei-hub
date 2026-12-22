@@ -4,6 +4,7 @@
  * 「確かめる」で行ごとの変わる項目を見せ、「取り込む」で 1 トランザクションで書く（1 行でも誤りがあれば何も書かない）。
  * 権限：メンバーは master.edit、入社日〜報酬・手当の列に値があるときは canEditTalent も要る。
  * 解釈は lib/members/csv-import.ts（純関数）、入社日〜報酬の書き込みは lib/talent/write.ts。
+ * 新しい人には社員台帳（入退社）の行も作る。入社日の持ち主は社員なので、社員のいる人の入社日は社員と同じ値だけ通す。
  */
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -15,7 +16,9 @@ import { requireActor } from "@/lib/session";
 import { parseMemberCsv, type MemberPlan } from "@/lib/members/csv-import";
 import type { Allowance } from "@/lib/pl";
 import { assertTalent, canEditTalent } from "@/lib/talent/access";
-import { newTalentWriteCounts, writeTalentFields } from "@/lib/talent/write";
+import { loadPersonJoinDates, newTalentWriteCounts, writeTalentFields } from "@/lib/talent/write";
+import { ensureMemberPerson, syncMemberPair } from "@/lib/members/member-person";
+import { hireDateOwnerErrors } from "@/lib/onoff/person-owner";
 import { applyGlobalOrder } from "./_lib/sorting";
 
 export type MemberCsvState =
@@ -81,6 +84,12 @@ export async function importMemberCsv(_prev: MemberCsvState, fd: FormData): Prom
     allowances,
   });
   if (!r.ok) return { ok: false, errors: r.errors };
+  // 入社日は入退社の社員が持ち主（社員の入社日と違う値は止める。新しい人は作る社員の入社日になる）
+  const hireErrors = hireDateOwnerErrors(
+    r.plans.map((p) => ({ label: `${p.line} 行目（${p.name}）`, memberId: p.memberId, hireDate: p.talent?.hireDate ?? null })),
+    await loadPersonJoinDates(db),
+  );
+  if (hireErrors.length) return { ok: false, errors: hireErrors };
   // 入社日〜報酬・手当はタレントの入力権限（AUTH_MODE=open では閉じる）
   if (r.plans.some((p) => p.talent !== null || p.allowance !== null)) assertTalent(canEditTalent(actor));
 
@@ -121,6 +130,13 @@ export async function importMemberCsv(_prev: MemberCsvState, fd: FormData): Prom
               set: { dcMonthly, housingMonthly, commuteMonthly },
             });
         }
+      }
+      // 社員台帳（入退社）とそろえる：新しい人には社員を作り、名前・メールを変えた人は社員にも写す（lib/members/member-person.ts）
+      for (const p of r.plans) {
+        const id = idOf.get(p.key)!;
+        const [m] = await tx.select({ archivedAt: schema.members.archivedAt }).from(schema.members).where(eq(schema.members.id, id));
+        if (m?.archivedAt) await syncMemberPair(tx, id);
+        else await ensureMemberPerson(tx, id, actor);
       }
       // 管理者が 0 人になると誰もマスタを直せなくなるので止める
       const [{ n }] = await tx

@@ -12,7 +12,8 @@ import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { assertTalent, canEditTalent } from "@/lib/talent/access";
 import { CSV_KINDS, parseBasicCsv, parseMetricsCsv, type ImportContext } from "@/lib/talent/csv-import";
-import { newTalentWriteCounts, writeTalentFields } from "@/lib/talent/write";
+import { loadPersonJoinDates, newTalentWriteCounts, writeTalentFields } from "@/lib/talent/write";
+import { hireDateOwnerErrors } from "@/lib/onoff/person-owner";
 import type { ActionResult } from "./actions";
 
 async function guard() {
@@ -109,6 +110,13 @@ export async function importTalentCsv(_prev: ImportResultState, fd: FormData): P
 
   const r = parseBasicCsv(text, ctx);
   if (!r.ok) return { ok: false, errors: r.errors };
+  // 入社日は入退社の社員が持ち主（社員の入社日と違う値は止める）
+  const emailOf = new Map(members.map((m) => [m.id, m.email ?? `id ${m.id}`]));
+  const hireErrors = hireDateOwnerErrors(
+    r.rows.map((x) => ({ label: emailOf.get(x.memberId) ?? `id ${x.memberId}`, memberId: x.memberId, hireDate: x.hireDate })),
+    await loadPersonJoinDates(db),
+  );
+  if (hireErrors.length) return { ok: false, errors: hireErrors };
   const counts = newTalentWriteCounts();
   await db.transaction(async (tx) => {
     for (const { memberId, ...fields } of r.rows) await writeTalentFields(tx, memberId, fields, actor.id, counts);

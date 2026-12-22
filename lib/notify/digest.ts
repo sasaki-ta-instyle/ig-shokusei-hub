@@ -6,7 +6,8 @@
  * 送らないもの（アーカイブ済みの人・その種類を受け取れない人・見られないプロジェクト）は落とし、理由を skipped に出す（名前は出さない）。
  */
 import type { MemberRole } from "@/db/schema";
-import { fmtDate } from "@/lib/onoff/dates";
+import { fmtDate, isoDate } from "@/lib/onoff/dates";
+import { isYearEndHoliday, ruleOn, type WorkRule } from "@/lib/pl/wage";
 import { isOffDay } from "@/lib/onoff/schedule";
 
 /** 通知を受け取りうるメンバー（アーカイブ済みも含めて渡し、ここで落とす）。 */
@@ -73,9 +74,15 @@ export function slackEscape(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-/** 送る日か（土日・祝日は送らない）。 */
-export function isNotifyDay(today: Date): boolean {
-  return !isOffDay(today);
+/**
+ * 送る日か。土日・祝日と、勤務ルールの年末年始休暇（yearEndFrom〜yearEndTo）は送らない。
+ * その日に効く勤務ルールが無ければ、年末年始休暇は無いものとして土日・祝日だけで決める。
+ */
+export function isNotifyDay(today: Date, rules: readonly WorkRule[]): boolean {
+  if (isOffDay(today)) return false;
+  const date = isoDate(today);
+  const rule = ruleOn(rules, date);
+  return !(rule && isYearEndHoliday(date, rule));
 }
 
 const MAX_LINES = 30;

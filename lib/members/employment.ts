@@ -1,7 +1,8 @@
 /**
  * メンバーの雇用区分の履歴（employment_changes）の読み書き（server only）。
  * その日の区分は effective_on ≤ その日で最も新しい行（lib/pl/wage.ts の employmentOn）。行が無ければ社員。
- * 書くのは 管理 → メンバー と入退社の社員ページ（app/admin/employment-actions.ts）、入退社の「職制ハブに登録する」（app/onoff/cases/hub-actions.ts）。
+ * 書くのは入退社の社員ページ（app/admin/employment-actions.ts と、雇用区分の文字を変えたときの lib/onoff/person-write.ts）、
+ * 入退社の「職制ハブに登録する」（app/onoff/cases/hub-actions.ts）。
  */
 import "server-only";
 import { asc, inArray } from "drizzle-orm";

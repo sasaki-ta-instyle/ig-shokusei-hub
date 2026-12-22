@@ -25,6 +25,7 @@ import {
   ratioFor,
 } from "./seed-data";
 import { hashPassword, validateNewPassword } from "../lib/auth";
+import { ensureMemberPerson } from "../lib/members/member-person";
 
 async function main() {
   const initialPassword = process.env.SEED_INITIAL_PASSWORD;
@@ -99,13 +100,18 @@ async function main() {
         .where(eq(schema.members.name, m.name))
         .limit(1);
       if (existing) continue;
-      await tx.insert(schema.members).values({
-        name: m.name,
-        role: m.role,
-        isAdmin: m.isAdmin ?? false,
-        passwordHash: hashPassword(initialPassword),
-        sortOrder: (i + 1) * 10,
-      });
+      const [row] = await tx
+        .insert(schema.members)
+        .values({
+          name: m.name,
+          role: m.role,
+          isAdmin: m.isAdmin ?? false,
+          passwordHash: hashPassword(initialPassword),
+          sortOrder: (i + 1) * 10,
+        })
+        .returning({ id: schema.members.id });
+      // メンバーには社員台帳の行がいつも 1 つある（lib/members/member-person.ts）
+      await ensureMemberPerson(tx, row.id, { id: null, name: "seed" });
     }
 
     // タレント指標の定義（既にある key は触らない）

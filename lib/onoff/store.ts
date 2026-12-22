@@ -9,6 +9,8 @@ import type { HrService } from "@/db/schema";
 import type { AccountStore } from "./accounts-csv";
 import type { AssetStore } from "./assets";
 import type { PeopleStore } from "./people-csv";
+import { syncMemberPair } from "@/lib/members/member-person";
+import { guardLinkedPersonPatch } from "./person-write";
 import { planServiceTemplates } from "./templates";
 import type { AuditEntry } from "./types";
 
@@ -41,7 +43,20 @@ export function makeStore(q: Q, actor: OnoffActor): AccountStore & PeopleStore &
     createAccount: async (data) => one(await q.insert(schema.hrAccounts).values(data).returning()),
     updateAccount: async (id, patch) => one(await q.update(schema.hrAccounts).set(patch).where(eq(schema.hrAccounts.id, id)).returning()),
     createPerson: async (data) => one(await q.insert(schema.hrPeople).values(data).returning()),
-    updatePerson: async (id, patch) => one(await q.update(schema.hrPeople).set(patch).where(eq(schema.hrPeople.id, id)).returning()),
+    // 職制ハブにひも付いた社員は持ち主の決まりを確かめてから書き、メンバーの入社日をそろえる（取り込み側で外しているので、ここで止まるのは取りこぼし）
+    updatePerson: async (id, patch) => {
+      const before = one(await q.select().from(schema.hrPeople).where(eq(schema.hrPeople.id, id)).for("update"));
+      const data = await guardLinkedPersonPatch(q, before, patch, {
+        owned: "reject",
+        employmentEffectiveOn: null,
+        missingEffectiveOn: `${before.name} さんの雇用区分は社員のページで適用日と一緒に直してください`,
+        fix: "社員のページで選び直してください",
+        actorId: actor.id,
+      });
+      const after = one(await q.update(schema.hrPeople).set(data).where(eq(schema.hrPeople.id, id)).returning());
+      if (after.memberId !== null) await syncMemberPair(q, after.memberId);
+      return after;
+    },
     createAsset: async (data) => one(await q.insert(schema.hrAssets).values(data).returning()),
     updateAsset: async (id, patch) => one(await q.update(schema.hrAssets).set(patch).where(eq(schema.hrAssets.id, id)).returning()),
     audit: (e) => writeAudit(q, actor, e),

@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ProjectRef } from "@/lib/authz";
+import type { WorkRule } from "@/lib/pl/wage";
 import { buildDigests, isNotifyDay, slackEscape, type DigestItem, type DigestProvider, type NotifyMember } from "@/lib/notify/digest";
 import { onoffBlockReason, onoffItems, onoffProvider, type OnoffStep } from "@/lib/notify/providers/onoff";
 import { projectItems, projectsProvider, type OverdueProject } from "@/lib/notify/providers/projects";
@@ -29,13 +30,23 @@ const mem = (id: number, over: Partial<NotifyMember> = {}): NotifyMember => ({
 const ref = (over: Partial<ProjectRef> = {}): ProjectRef => ({ shokuseiId: 1, isPrivate: false, memberIds: [], taskAssigneeIds: [], orderReceiverShokuseiIds: [], ...over });
 const sec = (provider: Pick<DigestProvider, "key" | "title" | "blockReason">, items: DigestItem[]) => ({ provider, items });
 
+const RULES: WorkRule[] = [{ effectiveOn: "2026-04-01", startTime: "10:00", endTime: "18:00", breakMinutes: 60, fixedOvertimeHours: 11, overtimePremium: 1.25, summerLeaveDays: 3, yearEndFrom: "12-29", yearEndTo: "01-03" }];
+
 describe("送る日", () => {
   it("土日・祝日は送らない（平日だけ）", () => {
-    expect(isNotifyDay(D("2026-12-21"))).toBe(true);
-    expect(isNotifyDay(D("2026-12-19"))).toBe(false); // 土
-    expect(isNotifyDay(D("2026-12-20"))).toBe(false); // 日
-    expect(isNotifyDay(D("2027-01-01"))).toBe(false); // 元日
-    expect(isNotifyDay(D("2027-01-11"))).toBe(false); // 成人の日
+    expect(isNotifyDay(D("2026-12-21"), RULES)).toBe(true);
+    expect(isNotifyDay(D("2026-12-19"), RULES)).toBe(false); // 土
+    expect(isNotifyDay(D("2026-12-20"), RULES)).toBe(false); // 日
+    expect(isNotifyDay(D("2027-01-01"), RULES)).toBe(false); // 元日
+    expect(isNotifyDay(D("2027-01-11"), RULES)).toBe(false); // 成人の日
+  });
+
+  it("does not notify on weekday year-end holidays from the work rule", () => {
+    expect(isNotifyDay(D("2026-12-28"), RULES)).toBe(true); // 月・休暇の前
+    expect(isNotifyDay(D("2026-12-29"), RULES)).toBe(false); // 火
+    expect(isNotifyDay(D("2026-12-30"), RULES)).toBe(false);
+    expect(isNotifyDay(D("2027-01-04"), RULES)).toBe(true); // 月・休暇明け
+    expect(isNotifyDay(D("2026-12-29"), [])).toBe(true); // 勤務ルールが無ければ土日・祝日だけ
   });
 });
 

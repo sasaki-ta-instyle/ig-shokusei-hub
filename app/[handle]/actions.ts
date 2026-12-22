@@ -63,18 +63,24 @@ function optionalDate(fd: FormData, name: string, label: string): string | null 
   return raw === null ? null : v.isoDate(fd, name, label);
 }
 
-/** 入社日・生年月日・MBTI（空にした項目は消す）。 */
+/**
+ * 生年月日・MBTI（空にした項目は消す）。入社日は入退社の社員が持ち主なのでここでは変えない
+ * （送られてきて今の値と違えば止める。lib/onoff/person-owner.ts）。
+ */
 export async function saveProfile(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const { memberId } = await editTarget(fd);
-    const hireDate = optionalDate(fd, "hireDate", "入社日");
+    if (fd.has("hireDate")) {
+      const [cur] = await db.select({ hireDate: schema.members.hireDate }).from(schema.members).where(eq(schema.members.id, memberId));
+      if ((cur?.hireDate ?? null) !== optionalDate(fd, "hireDate", "入社日")) throw new v.ValidationError("入社日は入退社の社員のページで直します");
+    }
     const birthDate = optionalDate(fd, "birthDate", "生年月日");
     if (birthDate !== null && (birthDate > todayIso() || birthDate < BIRTH_MIN)) {
       throw new v.ValidationError("生年月日が正しくありません");
     }
     const mbti = parseMbti(v.optionalText(fd, "mbti", "MBTI", { max: 10 }) ?? "");
     if (!mbti.ok) throw new v.ValidationError(mbti.error);
-    await db.update(schema.members).set({ hireDate, birthDate, mbti: mbti.value }).where(eq(schema.members.id, memberId));
+    await db.update(schema.members).set({ birthDate, mbti: mbti.value }).where(eq(schema.members.id, memberId));
     return "プロフィールを保存しました";
   });
 }

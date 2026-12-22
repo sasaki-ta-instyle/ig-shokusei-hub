@@ -7,7 +7,7 @@
  * タブ・期は URL（?tab= / ?period= / 360度評価の期は ?cycle=）に持つ。
  */
 import { SHOW_GENERAL_RATIO } from "@/lib/general-ratio";
-import { asc } from "drizzle-orm";
+import { asc, isNotNull } from "drizzle-orm";
 import { DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
 import { Badge, PageHeader, Tabs } from "@/components/ui";
@@ -148,13 +148,18 @@ async function PeriodsTabLoader({ readOnly }: { readOnly: boolean }) {
 async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boolean; canDelete: boolean; selfId: number }) {
   const { rows: members, shokusei, sort } = await loadMembersSorted();
   const employment = await loadEmploymentRows(members.map((m) => m.id));
+  // 入退社の社員（入社日・雇用区分の持ち主）。在籍中のメンバーにはいつも 1 人いる
+  const personOf = new Map(
+    (await db.select({ id: schema.hrPeople.id, memberId: schema.hrPeople.memberId }).from(schema.hrPeople).where(isNotNull(schema.hrPeople.memberId))).map(
+      (p) => [p.memberId!, p.id],
+    ),
+  );
   const today = todayIso();
   return (
     <MembersTab
       readOnly={readOnly}
       canDelete={canDelete}
       selfId={selfId}
-      today={today}
       sort={sort}
       shokusei={shokusei}
       members={members.map((m) => ({
@@ -174,6 +179,8 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
         extraShokuseiIds: m.extraShokuseiIds,
         employmentRows: employment.get(m.id) ?? [],
         employmentNow: employmentOn(employment.get(m.id) ?? [], today),
+        hireDate: m.hireDate,
+        personId: personOf.get(m.id) ?? null,
       }))}
     />
   );

@@ -6,7 +6,9 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { schema } from "@/db/client";
 import type { HrCase, HrCaseStatus, HrCaseTask, HrPerson, HrTaskTemplate } from "@/db/schema";
-import { newPersonFromCase, personPatchForCaseStatus, personPatchFromCase, planServiceAction, selectTemplates, taskFromTemplate, templateApplies } from "./cases";
+import { syncMemberPair } from "@/lib/members/member-person";
+import { caseEmails, newPersonFromCase, personPatchForCaseStatus, personPatchFromCase, planServiceAction, selectTemplates, taskFromTemplate, templateApplies } from "./cases";
+import { guardLinkedPersonPatch, type PersonDraft } from "./person-write";
 import { todayJst } from "./dates";
 import { recalcDues } from "./schedule";
 import { writeAudit, type OnoffActor, type Q } from "./store";
@@ -27,38 +29,104 @@ export async function defaultAssignees(q: Q): Promise<Map<number, number | null>
 }
 
 /**
- * 社員台帳に職制ハブのメンバーをひも付ける。社員がまだひも付いておらず、アドレス（小文字）が在籍中のメンバーのメールと同じで、
- * そのメンバーがまだ誰ともひも付いていないときだけ。
+ * 案件のアドレスが在籍中のメンバーのメールと同じなら、そのメンバーにひも付いた社員（メンバーには社員がいつも 1 人いる）。
+ * 前から職制ハブにいる人の入社・退職の案件で、社員を 2 人にしないため。
+ */
+async function personOfMemberByEmail(q: Q, emails: string[]): Promise<HrPerson | null> {
+  if (emails.length === 0) return null;
+  const [row] = await q
+    .select({ p: P })
+    .from(P)
+    .innerJoin(M, eq(M.id, P.memberId))
+    .where(and(inArray(sql`lower(${M.email})`, emails), isNull(M.archivedAt)))
+    .orderBy(asc(M.id))
+    .limit(1);
+  return row?.p ?? null;
+}
+
+/** アカウント・貸与物・案件のどこからも参照されていない社員か（メンバーから作っただけの社員）。 */
+async function isUnreferencedPerson(q: Q, personId: number): Promise<boolean> {
+  const X = schema.hrAssets;
+  const [a] = await q.select({ id: A.id }).from(A).where(eq(A.personId, personId)).limit(1);
+  const [x] = await q.select({ id: X.id }).from(X).where(eq(X.personId, personId)).limit(1);
+  const [c] = await q.select({ id: C.id }).from(C).where(eq(C.personId, personId)).limit(1);
+  return !a && !x && !c;
+}
+
+/**
+ * まだひも付いていない社員のアドレスが、在籍中のメンバーのメールと同じなら、そのメンバーとひも付ける（入社の案件で会社アドレスを入れたとき）。
+ * メンバーにはもう社員がいるので、それがメンバーから作っただけの社員（参照なし）なら、この社員に置き換える
+ * （変更履歴はこの社員に付け替え、メンバーから作った社員は消す）。参照のある社員なら何もしない（労務が社員のページで確かめる）。
  */
 async function linkMemberByEmail(q: Q, actor: OnoffActor, p: HrPerson): Promise<HrPerson> {
   if (p.memberId !== null || p.emails.length === 0) return p;
   const [m] = await q
     .select({ id: M.id, name: M.name })
     .from(M)
-    .where(
-      and(
-        inArray(sql`lower(${M.email})`, p.emails.map((e) => e.toLowerCase())),
-        isNull(M.archivedAt),
-        notExists(q.select({ x: sql`1` }).from(P).where(eq(P.memberId, M.id))),
-      ),
-    )
+    .where(and(inArray(sql`lower(${M.email})`, p.emails.map((e) => e.toLowerCase())), isNull(M.archivedAt)))
     .orderBy(asc(M.id))
     .limit(1);
   if (!m) return p;
+  const [old] = await q.select().from(P).where(eq(P.memberId, m.id)).for("update");
+  if (old && (old.id === p.id || !(await isUnreferencedPerson(q, old.id)))) return p;
+  if (old) {
+    await q.update(schema.hrAuditLogs).set({ personId: p.id }).where(eq(schema.hrAuditLogs.personId, old.id));
+    await q.delete(P).where(eq(P.id, old.id));
+  }
   const [linked] = await q.update(P).set({ memberId: m.id }).where(and(eq(P.id, p.id), isNull(P.memberId))).returning();
   if (!linked) return p;
-  await writeAudit(q, actor, { entity: "person", entityId: p.id, personId: p.id, action: "ひも付け", summary: `${p.name} を職制ハブのメンバー（${m.name}）とひも付け` });
-  return linked;
+  await syncMemberPair(q, m.id);
+  await writeAudit(q, actor, {
+    entity: "person",
+    entityId: p.id,
+    personId: p.id,
+    action: "ひも付け",
+    summary: `${p.name} を職制ハブのメンバー（${m.name}）とひも付け${old ? "（メンバーから作った社員と置き換え）" : ""}`,
+  });
+  return (await q.select().from(P).where(eq(P.id, p.id)))[0] ?? linked;
 }
 
-/** 案件の内容を社員台帳に写す（無ければ作って案件に付ける）。 */
+/**
+ * 案件の内容を社員に写す。職制ハブにひも付いた社員には、氏名・アドレス（メンバーが持つ）と雇用区分（社員のページで適用日と一緒に直す）を写さない。
+ * 入社日を写したら、メンバーの入社日もそろえる。
+ */
+async function copyCaseToPerson(q: Q, actor: OnoffActor, c: HrCase, p: HrPerson, extra: Partial<HrPerson> = {}): Promise<HrPerson> {
+  const patch: PersonDraft = { ...personPatchFromCase(c, p), ...extra };
+  if (p.memberId !== null) {
+    delete patch.name;
+    delete patch.employment;
+  }
+  const data = await guardLinkedPersonPatch(q, p, patch, {
+    owned: "keep",
+    employmentEffectiveOn: null,
+    missingEffectiveOn: "雇用区分は社員のページで直してください",
+    fix: "案件の雇用区分を選び直してください",
+    actorId: actor.id,
+  });
+  const [u] = await q.update(P).set(data).where(eq(P.id, p.id)).returning();
+  if (u.memberId !== null) {
+    await syncMemberPair(q, u.memberId);
+    return u;
+  }
+  return linkMemberByEmail(q, actor, u);
+}
+
+/**
+ * 案件の内容を社員台帳に写す（無ければ作って案件に付ける）。
+ * 案件に社員が無く、アドレスが在籍中のメンバーと同じなら、そのメンバーの社員を使う（入社なら在籍に戻す）。
+ */
 export async function upsertPersonFromCase(q: Q, actor: OnoffActor, c: HrCase): Promise<HrPerson> {
   if (c.personId) {
-    const [p] = await q.select().from(P).where(eq(P.id, c.personId));
-    if (p) {
-      const [u] = await q.update(P).set(personPatchFromCase(c, p)).where(eq(P.id, p.id)).returning();
-      return linkMemberByEmail(q, actor, u);
-    }
+    const [p] = await q.select().from(P).where(eq(P.id, c.personId)).for("update");
+    if (p) return copyCaseToPerson(q, actor, c, p);
+  }
+  const existing = await personOfMemberByEmail(q, caseEmails(c.email));
+  if (existing) {
+    await q.update(C).set({ personId: existing.id }).where(eq(C.id, c.id));
+    const back = c.kind === "JOIN" && existing.status === "LEFT" ? { status: "ACTIVE" as const, leaveDate: null } : {};
+    const u = await copyCaseToPerson(q, actor, c, existing, back);
+    await writeAudit(q, actor, { entity: "person", entityId: u.id, personId: u.id, action: "ひも付け", summary: `${c.name}：職制ハブのメンバーの社員（${u.name}）を案件に使う` });
+    return u;
   }
   const [p] = await q.insert(P).values(newPersonFromCase(c)).returning();
   await q.update(C).set({ personId: p.id }).where(eq(C.id, c.id));

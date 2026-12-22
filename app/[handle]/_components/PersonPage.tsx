@@ -273,12 +273,11 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                 <EditBlock title="プロフィール" how="今の値を書き換えます。空にした項目は消えます">
                   <ActionForm action={saveProfile} submitLabel="プロフィールを保存" className="flex-wrap items-end">
                     <input type="hidden" name="memberId" value={memberId} />
-                    <Input id="profile-hireDate" label="入社日" name="hireDate" type="date" defaultValue={basic.hireDate ?? ""} />
                     <Input id="profile-birthDate" label="生年月日" name="birthDate" type="date" defaultValue={personal?.birthDate ?? ""} />
                     <Input id="profile-mbti" label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={basic.mbti ?? ""} />
                   </ActionForm>
                   <p className="mt-2 text-xs text-muted">
-                    名前・職制・役割・上長は <Link href="/admin?tab=members">管理 → メンバー</Link>、三人組は <Link href="/admin?tab=r360">管理 → 360度評価</Link> で直します
+                    名前・職制・役割・上長は <Link href="/admin?tab=members">管理 → メンバー</Link>、三人組は <Link href="/admin?tab=r360">管理 → 360度評価</Link>、入社日・雇用区分は入退社の社員のページで直します
                   </p>
                 </EditBlock>
                 <EditBlock title="グレード" how="適用日ごとに履歴へ足します。間違えた行は上の「グレードの履歴」で消してから入れ直します">

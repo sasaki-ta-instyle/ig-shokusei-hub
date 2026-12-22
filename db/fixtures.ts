@@ -26,6 +26,7 @@ import { addDays, mondayOf, todayIso } from "../lib/dates";
 import { closeDb, db, schema } from "./client";
 import type { MemberRole } from "./schema";
 import { hashPassword } from "../lib/auth";
+import { ensureMemberPerson } from "../lib/members/member-person";
 
 const FIXTURE_MEMBERS: readonly {
   key: string;
@@ -144,6 +145,8 @@ async function main() {
           .where(eq(schema.members.id, memberId.get(m.key)!));
       }
     }
+    // メンバーには社員台帳の行がいつも 1 つある（lib/members/member-person.ts）
+    for (const id of memberId.values()) await ensureMemberPerson(tx, id, { id: null, name: "fixtures" });
     await tx.delete(schema.memberShokusei).where(inArray(schema.memberShokusei.memberId, [...memberId.values()]));
     const mid = (key: string) => memberId.get(key)!;
 

@@ -1,11 +1,13 @@
 /**
  * 社員と職制ハブのメンバーのひも付け（社員の追加・編集の「職制ハブのメンバー」）。server only。
  * 選べるのは、アーカイブしていない・まだ誰ともひも付いていないメンバーと、その社員の今のメンバー。判定は lib/onoff/people.ts の memberLinkError。
+ * 在籍中のメンバーにひも付いた社員は、ひも付けを外せない・変えられない（lib/onoff/person-owner.ts の linkReleaseError）。
  */
 import "server-only";
 import { and, asc, eq, isNull, notExists, or, sql } from "drizzle-orm";
 import { schema } from "@/db/client";
 import { memberLinkError } from "@/lib/onoff/people";
+import { linkReleaseError } from "@/lib/onoff/person-owner";
 import type { OnoffActor, Q } from "@/lib/onoff/store";
 import { writeAudit } from "@/lib/onoff/store";
 import * as v from "@/lib/validate";
@@ -33,7 +35,14 @@ export async function loadLinkableMembers(q: Q, currentMemberId: number | null):
 /** フォームの memberId を読み、ひも付けてよいかを確かめる（だめなら ValidationError）。空 = ひも付けない。 */
 export async function readMemberLink(q: Q, fd: FormData, personId: number | null, current: number | null): Promise<number | null> {
   const next = v.optionalInt(fd, "memberId", "職制ハブのメンバー", { min: 1, max: 2_147_483_647 });
-  if (next === null || next === current) return next;
+  if (next === current) return next;
+  // 在籍中のメンバーからは外せない・付け替えられない（メンバーには社員がいつも 1 人ひも付く）
+  if (current !== null) {
+    const [cur] = await q.select({ name: M.name, archivedAt: M.archivedAt }).from(M).where(eq(M.id, current)).for("update");
+    const release = linkReleaseError(cur ? { name: cur.name, archived: cur.archivedAt !== null } : null, next, current);
+    if (release) throw new v.ValidationError(release);
+  }
+  if (next === null) return next;
   const [m] = await q.select({ name: M.name, archivedAt: M.archivedAt }).from(M).where(eq(M.id, next)).for("update");
   const [linked] = await q.select({ id: P.id, name: P.name }).from(P).where(eq(P.memberId, next));
   const err = memberLinkError(next, current, m ? { name: m.name, archived: m.archivedAt !== null } : null, linked ?? null, personId);
