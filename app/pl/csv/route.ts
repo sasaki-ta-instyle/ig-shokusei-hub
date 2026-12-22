@@ -3,11 +3,12 @@
  * 未ログイン 401 / 権限外（他職制）403 / 不正な指定 400。
  * 人件費・社員以外の人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は
  * cost.viewTotal（admin・自職制の chief/lead）だけ。ほかの人には空欄・列なし（時間は中身に書く）。判定は ../_lib/visibility.ts（画面と同じ）。
+ * 代行売上は、給与の負担が入る職制では代行売上と収入の計も同じく cost.viewTotal の人だけ。会社の売上の実績・率はどの人の CSV にも出さない。
  */
 import { showGeneralRatio } from "@/lib/general-ratio";
 import { csvResponse, type CsvCell } from "@/lib/csv";
 import { monthLabel, monthOf, NO_COMPANY, type PlPlanResult, type PlResult } from "@/lib/pl";
-import { getShokuseiMonthly, getShokuseiPl } from "@/lib/pl/queries";
+import { getShokuseiMonthly, getShokuseiPl, loadAgencyLaborDerived } from "@/lib/pl/queries";
 import { todayIso } from "@/lib/dates";
 import { MONTHLY_ITEMS } from "../_components/MonthlyPl";
 import { requireActor } from "@/lib/session";
@@ -28,12 +29,14 @@ export async function GET(req: Request) {
     throw err;
   }
   if (!ctx) return Response.json({ error: "期がありません" }, { status: 404 });
-  const [result, plan, companies] = await Promise.all([
+  const [result, plan, companies, agencyLaborDerived] = await Promise.all([
     getShokuseiPl(ctx.shokusei.id, ctx.period.id),
     getPlanSnapshot(ctx.shokusei.id, ctx.period.id),
     db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies),
+    loadAgencyLaborDerived(ctx.shokusei.id),
   ]);
   const showLabor = can(actor, "cost.viewTotal", { shokuseiId: ctx.shokusei.id, ownerMemberId: null });
+  const view = { showLabor, agencyLaborDerived };
   const yen = (v: number | "unset" | "hidden" | "none" | null): CsvCell => (v === "unset" ? "未設定" : v === "hidden" || v === "none" ? null : v);
 
   const rows: CsvCell[][] = [["項目", "中身", "期初（目標）（円）", "実績（円）", "差（円）"]];
@@ -42,7 +45,11 @@ export async function GET(req: Request) {
     hours: `${result.laborHours}h`,
     missingWage: result.missingWage,
     expensedHours: result.expensedHours > 0 ? `${result.expensedHours}h` : null,
-  }, result.recurringTool.paid > 0 ? `${result.recurringTool.paid}円` : null)) {
+    agencyLaborDerived,
+  }, result.recurringTool.paid > 0 ? `${result.recurringTool.paid}円` : null, {
+    hasContracts: result.agency !== null,
+    missingMonths: [...new Set(result.agency?.contracts.flatMap((c) => c.missingActualMonths) ?? [])].sort().map((m) => monthLabel(m)),
+  })) {
     if (r.kind === "section") rows.push([r.label]);
     else rows.push([r.label, r.note, yen(r.plan), yen(r.actual), r.diff]);
   }
@@ -82,6 +89,7 @@ export async function GET(req: Request) {
     [
       ["budget", "予算"],
       ["internalSales", "社内売上"],
+      ["agencySales", "代行売上"],
       ["laborCost", "人件費"],
       ["staffLaborCost", "社員以外の人件費"],
       ["internalOrders", "社内外注"],
@@ -89,7 +97,7 @@ export async function GET(req: Request) {
       ["expense", "使い道の計"],
       ["profit", "残り"],
     ] as const
-  ).filter(([key]) => plKeyVisible(key, showLabor));
+  ).filter(([key]) => plKeyVisible(key, view));
   rows.push(["会社", ...companyCols.map(([, label]) => label)]);
   for (const c of result.byCompany) {
     const name = c.companyId === NO_COMPANY ? "会社なし" : (companies.find((x) => x.id === c.companyId)?.name ?? String(c.companyId));
@@ -107,9 +115,9 @@ export async function GET(req: Request) {
     ];
     rows.push([]);
     rows.push(["月別（円）", ...groups.flatMap((g) => [`${g.label} 目標`, `${g.label} 実績`, `${g.label} 前年`])]);
-    const order = ["budget", "internalSales", "income", "laborCost", "staffLaborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
+    const order = ["budget", "internalSales", "agencySales", "income", "laborCost", "staffLaborCost", "internalOrders", "externalSpend", "expense", "profit"] as const;
     for (const key of order) {
-      if (!plKeyVisible(key, showLabor)) continue;
+      if (!plKeyVisible(key, view)) continue;
       const label = MONTHLY_ITEMS.find((i) => i.key === key)!.label;
       rows.push([label, ...groups.flatMap((g) => [g.plan?.[key] ?? null, g.actual?.[key] ?? null, g.lastYear?.[key] ?? null])]);
     }

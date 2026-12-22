@@ -114,6 +114,7 @@ describe("design.md §16-1：PR 職制の期初計画", () => {
     const r = pl({
       budget: 4800 * MAN,
       internalSales: 0,
+      agencySales: 0,
       laborCost: 1920 * MAN,
       staffLaborCost: 0,
       internalOrders: 1200 * MAN,

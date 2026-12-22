@@ -80,6 +80,14 @@ async function deleteRow(tx: Tx, kind: ArchivedKind, id: number): Promise<void> 
         )
         .limit(1);
       if (ratio) throw new v.ValidationError("この会社は会社 × 職制の比率で職制の予算に入っているため削除できません。アーカイブのままにしておいてください");
+      // 売上の実績は代行売上の元。0 でない月があれば消さない（0 の月だけ一緒に消す）
+      const [actual] = await tx
+        .select({ id: schema.companySalesActuals.id })
+        .from(schema.companySalesActuals)
+        .where(and(eq(schema.companySalesActuals.companyId, id), gt(schema.companySalesActuals.amount, 0)))
+        .limit(1);
+      if (actual) throw new v.ValidationError("この会社は売上の実績が入っている月があるため削除できません。アーカイブのままにしておいてください");
+      await tx.delete(schema.companySalesActuals).where(eq(schema.companySalesActuals.companyId, id));
       await tx.delete(schema.companyBudgets).where(eq(schema.companyBudgets.companyId, id));
       await tx.delete(schema.companyShokuseiRatios).where(eq(schema.companyShokuseiRatios.companyId, id));
       await tx.delete(schema.companies).where(eq(schema.companies.id, id));
@@ -97,7 +105,7 @@ async function deleteRow(tx: Tx, kind: ArchivedKind, id: number): Promise<void> 
       await tx.delete(schema.talentMetrics).where(eq(schema.talentMetrics.id, id));
       return;
     case "project":
-      // タスク・プロジェクトのメンバー・議事録は cascade で一緒に消える。ログ・社外支出があれば外部キーで止まる
+      // タスク・プロジェクトのメンバー・議事録・代行と率の履歴は cascade で一緒に消える。ログ・社外支出があれば外部キーで止まる
       await tx.delete(schema.projects).where(eq(schema.projects.id, id));
       return;
   }

@@ -156,3 +156,20 @@ export { monthlyPayroll, payrollTotals, type PayrollMemberIn, type PayrollMonth 
 export { personalMonthly, type PersonalMonthly, type PersonalMonthRow } from "./personal-monthly";
 export { monthlyActual, monthlyBudget, monthlyPlanLines, sumPl, sumPlanPl } from "./monthly";
 export { recurringToolSpend, shokuseiToolExpenses, shokuseiToolMonthly, type ShokuseiToolIn } from "./shokusei-tools";
+export {
+  agencyActualByCompany,
+  agencyActualTotal,
+  agencyMonthActive,
+  agencyMonthly,
+  agencyPlanTotal,
+  agencyRateOn,
+  computeAgency,
+  computeAgencyContract,
+  noAgency,
+  type AgencyBasis,
+  type AgencyContractIn,
+  type AgencyContractResult,
+  type AgencyRateIn,
+  type AgencyResult,
+  type AgencySources,
+} from "./agency";

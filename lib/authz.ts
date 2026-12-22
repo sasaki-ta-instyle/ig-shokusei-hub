@@ -113,6 +113,11 @@ export type Resources = {
   "pl.view": { shokuseiId: number };
   /** PL の「目標を確定」（plan_snapshots への保存・上書き）。 */
   "pl.confirmPlan": { shokuseiId: number };
+  /**
+   * 代行（プロジェクトのテンプレート）の率と、給与の負担をするメンバーを見る・決める（作るときのテンプレート・率の行の追加と削除）。
+   * 率は会社の売上・人の給与を推し量れるので、管理者とその職制の職制長だけ。職制はプロジェクトの職制。
+   */
+  "agency.manage": { shokuseiId: number };
   /** 社外支出の登録。 */
   "expense.create": { shokuseiId: number };
   /** タスクの検収（accepted_at）。依頼元職制 = プロジェクトの職制（再依頼は親タスクの受け手。lib/pl/orders.ts の requesterOf）。 */
@@ -342,6 +347,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
   // 明細は自職制の全員（メンバーも「自分が動かせる行」を選ぶため。design.md §8-2）
   "pl.view": (a, r) => a.role === "admin" || inOwnShokusei(a, r.shokuseiId),
   "pl.confirmPlan": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
+  // 率は会社の売上の実績・人の給与と掛けて代行売上になるので、会社の売上を見られる職制長（自職制）と管理者だけ。上長・メンバーには出さない
+  "agency.manage": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
   "expense.create": (a, r) =>
     a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId)),
 

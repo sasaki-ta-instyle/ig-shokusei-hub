@@ -3,7 +3,7 @@
  * 頼む側が相手の余裕を見て選べるように、支える職制の仕事が売上として見えるように、全員に出す。
  * 明細（行ごと・会社別・約束済みの内訳）は /pl で、自職制の人だけ（pl.view）。
  * 人件費と、引き算で人件費が出る円（利益・財布の残り・計画との差・理想との差）は、cost.viewTotal（admin・自職制の chief/lead）の職制だけ。
- * ほかの職制は予算・社内売上と承認済みの時間だけ（判定は ../_lib/visibility.ts の summaryView）。依頼の流れは合意した額なので全員に出す。
+ * ほかの職制は予算・社内売上・代行売上と承認済みの時間だけ（代行売上に給与の負担が入る職制は代行売上も「—」。判定は ../_lib/visibility.ts の summaryView）。依頼の流れは合意した額なので全員に出す。
  */
 import { SHOW_GENERAL_RATIO } from "@/lib/general-ratio";
 import type { Metadata } from "next";
@@ -15,7 +15,7 @@ import { Badge, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { assertCan, can } from "@/lib/authz";
 import { formatDiffMan, formatHours, formatManAuto } from "@/lib/format";
 import { diff, planResult } from "@/lib/pl";
-import { getShokuseiPl, parentTasks, requesterShokuseiSql } from "@/lib/pl/queries";
+import { getShokuseiPl, loadAgencyLaborDerived, parentTasks, requesterShokuseiSql } from "@/lib/pl/queries";
 import { requireActorPage } from "@/lib/session";
 import { getPlanSnapshot } from "../_lib/context";
 import { summaryView, type SummaryView } from "../_lib/visibility";
@@ -59,7 +59,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
   for (const s of shokusei) {
     const canDetail = can(actor, "pl.view", { shokuseiId: s.id });
     const showLabor = can(actor, "cost.viewTotal", { shokuseiId: s.id, ownerMemberId: null });
-    const [r, plan] = await Promise.all([getShokuseiPl(s.id, period.id), getPlanSnapshot(s.id, period.id)]);
+    const [r, plan, agencyLaborDerived] = await Promise.all([getShokuseiPl(s.id, period.id), getPlanSnapshot(s.id, period.id), loadAgencyLaborDerived(s.id)]);
     const planProfit = plan?.snapshot ? planResult(plan.snapshot).profit : null;
     summaries.push({
       id: s.id,
@@ -74,13 +74,14 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
           gapToRatio: r.basis.gapToRatio,
           shortOfLabor: r.basis.shortOfLabor,
           internalSales: r.actual.internalSales,
+          agencySales: r.actual.agencySales,
           laborCost: r.actual.laborCost,
           laborHours: r.laborHours,
           profit: r.actual.profit,
           remaining: r.wallet.remaining,
           planDiff: diff(r.actual.profit, planProfit),
         },
-        showLabor,
+        { showLabor, agencyLaborDerived },
       ),
     });
   }
@@ -143,7 +144,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
         <div className="mb-4 flex flex-wrap items-baseline gap-3">
           <h3>職制ごとの要約</h3>
           {summaries.some((x) => x.view.laborCost === null) ? (
-            <span className="text-sm text-muted">「—」は人件費を含む円です。その職制の職制長・上長が見られます</span>
+            <span className="text-sm text-muted">「—」は人件費を含む円（代行売上は給与の負担を含むもの）です。その職制の職制長・上長が見られます</span>
           ) : null}
         </div>
         <Table
@@ -153,6 +154,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
               <Th num>予算</Th>
               {laborBasis ? <Th num>一般比率の予算との差</Th> : null}
               <Th num>社内売上</Th>
+              <Th num>代行売上</Th>
               <Th num>人件費</Th>
               <Th num>利益</Th>
               <Th num>財布の残り</Th>
@@ -176,6 +178,7 @@ export default async function PlSummaryPage({ searchParams }: { searchParams: Pr
                 </Td>
               ) : null}
               <Td num>{man(v.internalSales)}</Td>
+              <Td num>{yenOrDash(v.agencySales)}</Td>
               <Td num>
                 {v.laborCost !== null ? man(v.laborCost) : formatHours(v.laborHours)}
                 {v.laborCost !== null && s.missingWage ? <span className="block text-xs text-error">時給なしあり</span> : null}

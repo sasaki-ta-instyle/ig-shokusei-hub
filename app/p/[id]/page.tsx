@@ -1,6 +1,6 @@
 /**
  * プロジェクトページ（spec §5 /p/[id]、Notion のページ相当）。
- * プロパティ → 時間と予算（予算時間・使った時間・残業・KPI・メンバー別）→ 本文（BlockNote）→ タスク表（再依頼は親の下）→ お金の流れ → ガント → 議事録。
+ * プロパティ → 時間と予算（予算時間・使った時間・残業・KPI・メンバー別）→ 代行（代行のプロジェクトだけ）→ 本文（BlockNote）→ タスク表（再依頼は親の下）→ お金の流れ → ガント → 議事録。
  * 円は実際の給与の時給で数える。合計の円は cost.viewTotal（管理者・その職制の職制長と上長・主）、人ごとの円は cost.viewByMember（管理者・本人）だけに出す。
  * 閲覧は project.view、プロパティは project.editProps、本文・タスクの追加・議事録は project.editContent、
  * タスク 1 行ごとの編集・依頼・検収・再依頼は app/p/_lib/task-perms.ts。
@@ -18,7 +18,9 @@ import { requireActorPage } from "@/lib/session";
 import { todayIso } from "@/lib/dates";
 import { formatDateTime, formatHours, formatMan, formatPct } from "@/lib/format";
 import { idParam, loadMasters, loadMeetings, loadOrderRates, loadProject, loadProjectLogs, loadTasks, refOf } from "../_lib/data";
-import { loadWageLookup } from "@/lib/pl/queries";
+import { getCurrentPeriod, loadCompanies, loadShokuseiAgency, loadWageLookup } from "@/lib/pl/queries";
+import { loadProjectAgency } from "../_lib/agency";
+import { AgencySection } from "../_components/AgencySection";
 import { actualsByMember, actualsByShokusei, actualsByTask, projectHoursSummary, projectOrderFlow, splitActuals, sumHours, type ActualSplit } from "@/lib/pl";
 import { JUDGEMENT_LABEL } from "@/lib/status";
 import { ganttRowsFor } from "../_lib/gantt";
@@ -74,6 +76,21 @@ export default async function ProjectPage({ params }: Props) {
   const today = todayIso();
 
   const showTotal = can(actor, "cost.viewTotal", { shokuseiId: p.shokuseiId, ownerMemberId: p.ownerMemberId });
+  // 代行：率と月の額は agency.manage（管理者・その職制の職制長）の人にだけ読む
+  const manageAgency = can(actor, "agency.manage", { shokuseiId: p.shokuseiId });
+  const agency = await loadProjectAgency(p.id, manageAgency);
+  const agencyPeriod = agency && manageAgency ? await getCurrentPeriod() : null;
+  const agencyMonthly =
+    agency && manageAgency && agencyPeriod
+      ? await (async () => {
+          const result = await loadShokuseiAgency(p.shokuseiId, agencyPeriod, await loadCompanies(agencyPeriod.id), today);
+          return {
+            periodLabel: agencyPeriod.label,
+            months: result?.months ?? [],
+            contract: result?.contracts.find((c) => c.projectId === p.id) ?? null,
+          };
+        })()
+      : null;
   const [masters, tasks, logs, wageOf, orderRates, meetings] = await Promise.all([
     loadMasters(),
     loadTasks([p.id]),
@@ -278,6 +295,21 @@ export default async function ProjectPage({ params }: Props) {
           タスクに付いていないログ（ログで「仕事」だけ選んだ分）{formatHours(sumHours(logs.filter((l) => l.taskId === null).map((l) => l.hours)))} も使った時間に入ります。
         </p>
       </section>
+
+      {agency ? (
+        <AgencySection
+          projectId={p.id}
+          agency={agency}
+          companyName={companyName(p.companyId)}
+          startDate={p.startDate}
+          endDate={p.endDate}
+          manage={manageAgency}
+          members={manageAgency ? masters.members.filter((m) => m.shokuseiIds.includes(p.shokuseiId)).map((m) => ({ id: m.id, name: m.name })) : []}
+          memberName={memberName}
+          monthly={agencyMonthly}
+          today={today}
+        />
+      ) : null}
 
       <section className="hub-section" aria-label="本文">
         <h3>本文</h3>

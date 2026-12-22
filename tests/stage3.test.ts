@@ -166,10 +166,11 @@ describe("計画のスナップショット", () => {
 
   it("月別がない古い確定（version 1）は byMonth = null で読める", () => {
     const s = planSnapshotFrom(result, monthly());
-    // version 1 は社員以外の人件費を持たない（null。社外支出の目標に含まれている）
-    const legacy = <T extends object>(l: T) => ({ ...l, staffLaborCost: null });
+    // version 1 は社員以外の人件費・代行売上を持たない（null。社員以外の人件費は社外支出の目標に含まれている）
+    const legacy = <T extends object>(l: T) => ({ ...l, staffLaborCost: null, agencySales: null });
     expect(parsePlanSnapshot({ version: 1, lines: s.lines, byCompany: s.byCompany })).toEqual({
       version: 1,
+      agencySalaryShare: false,
       lines: legacy(s.lines),
       byCompany: s.byCompany.map((c) => ({ ...c, lines: legacy(c.lines) })),
       byMonth: null,

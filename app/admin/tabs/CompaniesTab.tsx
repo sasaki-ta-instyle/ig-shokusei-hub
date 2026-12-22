@@ -1,12 +1,16 @@
+import { and, eq, gte, lte } from "drizzle-orm";
+import { db, schema } from "@/db/client";
 import { ActionForm, Input, Select, Table, Td, Th, SortTh } from "@/components/ui";
+import { monthLabel, periodMonths } from "@/lib/pl";
 import { loadBrandsByCompany, loadCompaniesSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_OPTIONS } from "@/lib/master-labels";
-import { saveBrand, saveCompany, setAdminSort } from "../actions";
+import { saveBrand, saveCompany, saveCompanySalesActuals, setAdminSort } from "../actions";
 import { deleteArchivedBrand, deleteArchivedCompany } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
 
 /**
- * 会社と売上予算（予算は選んでいる期のもの、円）と、その下のブランド・プロジェクト。
+ * 会社と売上予算（予算は選んでいる期のもの、円）と、月ごとの売上の実績、その下のブランド・プロジェクト。
+ * 売上予算・実績はグループの未公開の財務情報なので、このタブ（管理者と職制長だけが開ける）の外には出さない。
  * canDelete（archive.delete）の人には、アーカイブした行に「削除」を出す。
  */
 export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId: number; readOnly: boolean; canDelete: boolean }) {
@@ -71,6 +75,8 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
           </ActionForm>
         </section>
       )}
+
+      <SalesActualsSection periodId={periodId} companies={companies} readOnly={readOnly} />
 
       <BrandsSection companies={companies} brands={brands} readOnly={readOnly} canDelete={canDelete} />
     </div>
@@ -150,6 +156,87 @@ function BrandsSection({
           </ActionForm>
         </section>
       )}
+    </section>
+  );
+}
+
+/**
+ * 月ごとの売上の実績（選んでいる期の 6 か月）。代行（会社の売上 × 率）の代行売上の元。
+ * 空欄 = 未入力（代行売上は 0 円で、終わった月なら PL に「未入力の月」と出る）。0 と入れた月とは別。
+ * 会社の行は、アーカイブしていない会社と、この期に実績の入っているアーカイブした会社。
+ */
+async function SalesActualsSection({
+  periodId,
+  companies,
+  readOnly,
+}: {
+  periodId: number;
+  companies: { id: number; name: string; archivedAt: Date | null }[];
+  readOnly: boolean;
+}) {
+  const [period] = await db.select().from(schema.periods).where(eq(schema.periods.id, periodId));
+  if (!period) return null;
+  const months = periodMonths(period.startDate, period.endDate);
+  const rows = await db
+    .select({ companyId: schema.companySalesActuals.companyId, month: schema.companySalesActuals.month, amount: schema.companySalesActuals.amount })
+    .from(schema.companySalesActuals)
+    .where(and(gte(schema.companySalesActuals.month, `${months[0]}-01`), lte(schema.companySalesActuals.month, `${months[months.length - 1]}-01`)));
+  const amountOf = (companyId: number, month: string) => rows.find((r) => r.companyId === companyId && r.month.slice(0, 7) === month)?.amount;
+  const shown = companies.filter((c) => c.archivedAt === null || rows.some((r) => r.companyId === c.id));
+
+  return (
+    <section className="flex flex-col gap-4" aria-label="売上の実績">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h3>売上の実績（月ごと）</h3>
+        <span className="text-sm text-muted">
+          {period.label}。代行（会社の売上 × 率）の代行売上の元になります。空欄は未入力（その月の代行売上は 0 円）
+          {readOnly ? "。職制長は閲覧だけです" : ""}
+        </span>
+      </div>
+      <Table
+        dense
+        head={
+          <tr>
+            <Th>会社</Th>
+            {months.map((m) => (
+              <Th key={m} num>{monthLabel(m)}（円）</Th>
+            ))}
+            <Th />
+          </tr>
+        }
+      >
+        {shown.map((c) => {
+          const f = `sales-actual-${c.id}`;
+          return (
+            <tr key={c.id}>
+              <Td>{c.archivedAt === null ? c.name : `${c.name}（アーカイブ）`}</Td>
+              {months.map((m) => (
+                <Td key={m} num>
+                  <Input
+                    form={f}
+                    name={`m_${m}`}
+                    type="number"
+                    min={0}
+                    step={1}
+                    defaultValue={amountOf(c.id, m) ?? ""}
+                    disabled={readOnly}
+                    className="w-32 text-right"
+                    aria-label={`${c.name} ${monthLabel(m)}の売上の実績`}
+                  />
+                </Td>
+              ))}
+              <Td>
+                {readOnly ? null : (
+                  <ActionForm id={f} action={saveCompanySalesActuals}>
+                    <input type="hidden" name="companyId" value={c.id} />
+                    <input type="hidden" name="periodId" value={periodId} />
+                  </ActionForm>
+                )}
+              </Td>
+            </tr>
+          );
+        })}
+      </Table>
     </section>
   );
 }

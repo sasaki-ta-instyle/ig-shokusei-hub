@@ -8,7 +8,7 @@ import { Table, Td, Th } from "@/components/ui";
 import { formatDiffMan, formatManAuto } from "@/lib/format";
 import { diff, monthLabel, planLineComparable, type PlPlanResult, type PlResult } from "@/lib/pl";
 import type { ShokuseiMonthly } from "@/lib/pl/queries";
-import { plKeyVisible } from "../_lib/visibility";
+import { plKeyVisible, type PlAmountView } from "../_lib/visibility";
 
 export const MONTHLY_ITEMS = [
   { key: "profit", label: "職制の利益" },
@@ -16,6 +16,7 @@ export const MONTHLY_ITEMS = [
   { key: "expense", label: "支出の計" },
   { key: "budget", label: "予算" },
   { key: "internalSales", label: "社内売上" },
+  { key: "agencySales", label: "代行売上" },
   { key: "laborCost", label: "人件費" },
   { key: "staffLaborCost", label: "社員以外の人件費" },
   { key: "internalOrders", label: "社内外注" },
@@ -24,15 +25,15 @@ export const MONTHLY_ITEMS = [
 
 export type MonthlyItemKey = (typeof MONTHLY_ITEMS)[number]["key"];
 
-/** 見る人に出す項目（cost.viewTotal なしは収入側だけ。_lib/visibility.ts）。 */
-export function visibleMonthlyItems(showLabor: boolean) {
-  return MONTHLY_ITEMS.filter((i) => plKeyVisible(i.key, showLabor));
+/** 見る人に出す項目（cost.viewTotal なしは収入側だけ。給与の負担が入る職制はさらに代行売上・収入の計を除く。_lib/visibility.ts）。 */
+export function visibleMonthlyItems(view: PlAmountView) {
+  return MONTHLY_ITEMS.filter((i) => plKeyVisible(i.key, view));
 }
 
-/** URL の項目。出せない項目・知らない値は、出せる項目の先頭（viewTotal ありは利益、なしは収入の計）。 */
-export function parseMonthlyItem(v: string | string[] | undefined, showLabor: boolean): MonthlyItemKey {
+/** URL の項目。出せない項目・知らない値は、出せる項目の先頭（viewTotal ありは利益、なしは収入の計か予算）。 */
+export function parseMonthlyItem(v: string | string[] | undefined, view: PlAmountView): MonthlyItemKey {
   const s = Array.isArray(v) ? v[0] : v;
-  const items = visibleMonthlyItems(showLabor);
+  const items = visibleMonthlyItems(view);
   return items.find((i) => i.key === s)?.key ?? items[0].key;
 }
 
@@ -46,11 +47,11 @@ export function MonthlyPl({
   currentMonth,
   hrefFor,
   laborBasis,
-  showLabor,
+  view,
 }: {
   monthly: ShokuseiMonthly;
-  /** 人件費と引き算で人件費が出る項目を出すか（cost.viewTotal）。 */
-  showLabor: boolean;
+  /** 円の見え方（cost.viewTotal と、代行売上に給与の負担が入るか）。 */
+  view: PlAmountView;
   /** 予算を今の人件費から出す期（予算は 6 か月に均等割り）。 */
   laborBasis: boolean;
   item: MonthlyItemKey;
@@ -87,7 +88,7 @@ export function MonthlyPl({
   return (
     <>
       <nav className="tabs mb-4 flex-wrap" aria-label="月別に見る項目">
-        {visibleMonthlyItems(showLabor).map((i) => (
+        {visibleMonthlyItems(view).map((i) => (
           <Link key={i.key} href={hrefFor(i.key)} className="tab" role="tab" aria-selected={i.key === item} scroll={false}>
             {i.label}
           </Link>
@@ -114,11 +115,11 @@ export function MonthlyPl({
           : null}
       </Table>
       <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
-        <li>予算は{laborBasis ? "期の 6 か月に均等割り（今の人件費から出す期）" : "担当月に均等割り"}、社内売上・社内外注は検収日の月、人件費はログの週（月曜）の月、社員以外の人件費・社外支出は支払日の月で数えます。</li>
+        <li>予算は{laborBasis ? "期の 6 か月に均等割り（今の人件費から出す期）" : "担当月に均等割り"}、社内売上・社内外注は検収日の月、代行売上はその月の会社の売上の実績・月収から、人件費はログの週（月曜）の月、社員以外の人件費・社外支出は支払日の月で数えます。</li>
         <li>
           目標は「目標を確定」した時点の見込みを月に置いたもの（未検収のオーダーは締め切りの月、人件費の見込みは残りの日数で割る）。
           {monthly.planWithoutMonths ? "今の目標は月別を持たない形で確定されているため、月の目標は空欄です。確定し直すと月別が入ります。" : ""}
-          {monthly.half.plan !== null && monthly.half.plan.staffLaborCost === null && showLabor
+          {monthly.half.plan !== null && monthly.half.plan.staffLaborCost === null && view.showLabor
             ? "今の目標は社員以外の人件費を分ける前に確定したため、その目標は無く、社外支出の目標に含まれています（差は出しません）。確定し直すと分かれます。"
             : ""}
         </li>

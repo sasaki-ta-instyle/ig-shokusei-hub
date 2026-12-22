@@ -163,11 +163,11 @@ describe("月別", () => {
     expect(m.map((x) => x.profit)).toEqual(before.map((x) => x.profit));
   });
 
-  it("目標：約束済みの社員以外の人件費は支払予定日の月。月の合計は目標の行と一致する（version 3）", () => {
+  it("目標：約束済みの社員以外の人件費は支払予定日の月。月の合計は目標の行と一致する（version 4）", () => {
     const lines = monthlyPlanLines(input, result, months);
     expect(lines.map((x) => x.staffLaborCost)).toEqual([0, 30 * MAN, 0, 25 * MAN, 5 * MAN, 0]);
     const s = planSnapshotFrom(result, lines.map((l, i) => ({ month: months[i], lines: l })));
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     expect(s.lines.staffLaborCost).toBe(60 * MAN);
     expect(s.lines.externalSpend).toBe(50 * MAN);
     expect(parsePlanSnapshot(JSON.parse(JSON.stringify(s)))).toEqual(s);
@@ -220,7 +220,7 @@ describe("分ける前に確定した目標（version 1・2）", () => {
 
   it("PL の表：社員以外の人件費の目標は「—」（none）、社外支出と社員以外の人件費の差は出さない、利益の差は出す", () => {
     const s = parsePlanSnapshot(JSON.parse(JSON.stringify(v2)))!;
-    const rows = plRows(result.actual, s, null, result.basis, { show: true, hours: "70h", missingWage: false }).filter(
+    const rows = plRows(result.actual, s, null, result.basis, { show: true, hours: "70h", missingWage: false, agencyLaborDerived: false }).filter(
       (r): r is Extract<PlRow, { key: string }> => r.kind !== "section",
     );
     const staff = rows.find((r) => r.key === "staffLaborCost")!;
@@ -244,9 +244,9 @@ describe("見え方", () => {
   const result = computeShokuseiPl(baseInput());
 
   it("does not show staffLaborCost to members without cost.viewTotal", () => {
-    expect(plKeyVisible("staffLaborCost", false)).toBe(false);
-    expect(plKeyVisible("staffLaborCost", true)).toBe(true);
-    const rows = plRows(result.actual, null, null, result.basis, { show: false, hours: "70h", missingWage: false }).filter(
+    expect(plKeyVisible("staffLaborCost", { showLabor: false, agencyLaborDerived: false })).toBe(false);
+    expect(plKeyVisible("staffLaborCost", { showLabor: true, agencyLaborDerived: false })).toBe(true);
+    const rows = plRows(result.actual, null, null, result.basis, { show: false, hours: "70h", missingWage: false, agencyLaborDerived: false }).filter(
       (r): r is Extract<PlRow, { key: string }> => r.kind !== "section",
     );
     const staff = rows.find((r) => r.key === "staffLaborCost")!;
@@ -254,8 +254,8 @@ describe("見え方", () => {
     expect(staff.diff).toBeNull();
     const numbers = rows.flatMap((r) => [r.plan, r.actual, r.diff]).filter((v): v is number => typeof v === "number");
     expect(numbers).not.toContain(result.actual.staffLaborCost);
-    expect(visibleMonthlyItems(false).map((i) => i.key)).not.toContain("staffLaborCost");
-    expect(visibleMonthlyItems(true).map((i) => i.key)).toContain("staffLaborCost");
+    expect(visibleMonthlyItems({ showLabor: false, agencyLaborDerived: false }).map((i) => i.key)).not.toContain("staffLaborCost");
+    expect(visibleMonthlyItems({ showLabor: true, agencyLaborDerived: false }).map((i) => i.key)).toContain("staffLaborCost");
   });
 
   it("staff expense detail rows hidden without cost.viewTotal", () => {

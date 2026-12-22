@@ -5,7 +5,7 @@
  * 返り値は ActionResult（画面の ActionForm が表示する）。
  */
 import { revalidatePath } from "next/cache";
-import { asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { budgetBasisEnum, businessTypeEnum, memberRoleEnum } from "@/db/schema";
 import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth";
@@ -20,7 +20,7 @@ import { ensureMemberPerson, syncMemberPair } from "@/lib/members/member-person"
 import { memberPersonViolationMessage } from "@/lib/onoff/person-owner";
 import { parseWorkRule } from "./_lib/work-rule-input";
 import { parseGoalDueDate } from "./_lib/period-input";
-import { decideCompanyRatios, laborBudget, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
+import { decideCompanyRatios, laborBudget, periodMonths, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
 import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -284,6 +284,47 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
     });
     await applyGlobalOrder("companies", periodId);
     return companyId ? "会社を保存しました" : "会社を追加しました";
+  });
+}
+
+/**
+ * 会社の月ごとの売上の実績（選んでいる期の 6 か月、1 社分）。代行（会社の売上 × 率）の元。
+ * 欄ごとに：数字 = その月の実績（0 も入れた値）、空 = 未入力に戻す（行を消す）。期の月以外は受け付けない。
+ */
+export async function saveCompanySalesActuals(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async (actor) => {
+    const companyId = v.id(fd, "companyId", "会社");
+    const periodId = v.id(fd, "periodId", "期");
+    const [period] = await db.select().from(schema.periods).where(eq(schema.periods.id, periodId));
+    if (!period) throw new v.ValidationError("期が見つかりません");
+    const [company] = await db.select({ id: schema.companies.id }).from(schema.companies).where(eq(schema.companies.id, companyId));
+    if (!company) throw new v.ValidationError("会社が見つかりません");
+    const months = periodMonths(period.startDate, period.endDate);
+    const values = months.map((month) => {
+      const name = `m_${month}`;
+      const raw = fd.get(name);
+      if (raw === null || (typeof raw === "string" && raw.trim() === "")) return { month, amount: null };
+      return { month, amount: v.int(fd, name, `${month} の売上の実績`, { min: 0, max: 2_000_000_000 }) };
+    });
+    await db.transaction(async (tx) => {
+      for (const { month, amount } of values) {
+        const day = `${month}-01`;
+        if (amount === null) {
+          await tx
+            .delete(schema.companySalesActuals)
+            .where(and(eq(schema.companySalesActuals.companyId, companyId), eq(schema.companySalesActuals.month, day)));
+          continue;
+        }
+        await tx
+          .insert(schema.companySalesActuals)
+          .values({ companyId, month: day, amount, createdBy: actor.id })
+          .onConflictDoUpdate({
+            target: [schema.companySalesActuals.companyId, schema.companySalesActuals.month],
+            set: { amount, createdBy: actor.id, updatedAt: new Date() },
+          });
+      }
+    });
+    return "売上の実績を保存しました";
   });
 }
 

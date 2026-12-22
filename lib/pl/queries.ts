@@ -13,7 +13,9 @@ import { mondayOf, todayIso } from "@/lib/dates";
 import { buildLedger, sameKindComparison, type Ledger, type LedgerTaskIn } from "./ledger";
 import { laborCost, logHours } from "./labor";
 import {
+  isExpensedOn,
   makeWageLookup,
+  salaryOn,
   type Allowance,
   type EmploymentChangeIn,
   type GradeChangeIn,
@@ -28,6 +30,7 @@ import { halfOf, periodMonths, shiftMonth } from "./months";
 import { monthlyPayroll, type PayrollMonth } from "./payroll";
 import { parsePlanSnapshot } from "./plan";
 import { shokuseiToolExpenses, type ShokuseiToolIn } from "./shokusei-tools";
+import { computeAgency, type AgencyContractIn, type AgencyResult } from "./agency";
 import { computeShokuseiPl, planPl, type CompanyPl, type PlPlanResult, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 import type { CompanyRatioSet } from "./company-ratio";
 import type { CompanyIn, TaskIn } from "./types";
@@ -291,6 +294,137 @@ export async function loadCompanyRatios(shokuseiId: number, periodId: number): P
   };
 }
 
+/** 職制の代行のプロジェクト（ステータス・アーカイブにかかわらず全部。数える月はプロジェクトの期間と率の履歴で決まる）。 */
+export async function loadAgencyContracts(shokuseiId: number): Promise<(AgencyContractIn & { name: string })[]> {
+  const rows = await db
+    .select({
+      projectId: schema.projects.id,
+      name: schema.projects.name,
+      companyId: schema.projects.companyId,
+      basis: schema.projectAgency.basis,
+      startDate: schema.projects.startDate,
+      endDate: schema.projects.endDate,
+    })
+    .from(schema.projectAgency)
+    .innerJoin(schema.projects, eq(schema.projects.id, schema.projectAgency.projectId))
+    .where(eq(schema.projects.shokuseiId, shokuseiId))
+    .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));
+  if (rows.length === 0) return [];
+  const rates = await db
+    .select({
+      projectId: schema.projectAgencyRates.projectId,
+      memberId: schema.projectAgencyRates.memberId,
+      effectiveOn: schema.projectAgencyRates.effectiveOn,
+      ratePct: schema.projectAgencyRates.ratePct,
+    })
+    .from(schema.projectAgencyRates)
+    .where(
+      inArray(
+        schema.projectAgencyRates.projectId,
+        rows.map((r) => r.projectId),
+      ),
+    )
+    .orderBy(asc(schema.projectAgencyRates.effectiveOn), asc(schema.projectAgencyRates.id));
+  return rows.map((r) => {
+    // 代行の会社はプロジェクトの会社。代行のあいだは空にできない（app/p/_lib/mutations.ts）。空なら壊れたデータとして止める
+    if (r.companyId === null) throw new Error(`agency project ${r.projectId} has no company`);
+    return {
+      ...r,
+      companyId: r.companyId,
+      rates: rates.filter((x) => x.projectId === r.projectId).map((x) => ({ memberId: x.memberId, effectiveOn: x.effectiveOn, ratePct: Number(x.ratePct) })),
+    };
+  });
+}
+
+/** 会社 × 月の売上の実績（'YYYY-MM' をキーに）。 */
+export async function loadCompanySalesActuals(companyIds: readonly number[], months: readonly string[]): Promise<Map<number, Map<string, number>>> {
+  const out = new Map<number, Map<string, number>>();
+  if (companyIds.length === 0 || months.length === 0) return out;
+  const rows = await db
+    .select({ companyId: schema.companySalesActuals.companyId, month: schema.companySalesActuals.month, amount: schema.companySalesActuals.amount })
+    .from(schema.companySalesActuals)
+    .where(
+      and(
+        inArray(schema.companySalesActuals.companyId, [...companyIds]),
+        gte(schema.companySalesActuals.month, `${months[0]}-01`),
+        lte(schema.companySalesActuals.month, `${months[months.length - 1]}-01`),
+      ),
+    );
+  for (const r of rows) {
+    const m = out.get(r.companyId) ?? new Map<string, number>();
+    m.set(r.month.slice(0, 7), r.amount);
+    out.set(r.companyId, m);
+  }
+  return out;
+}
+
+/**
+ * 職制×期の代行（lib/pl/agency.ts）。代行のプロジェクトが無ければ null。
+ * 月収は人件費の素（payroll）と同じ報酬の行（その日に効いている月収）。経費で持つ人（グレード I・社員以外）と報酬が無い人は null。
+ */
+export async function loadShokuseiAgency(
+  shokuseiId: number,
+  period: { startDate: string; endDate: string },
+  companies: readonly CompanyIn[],
+  today: string,
+): Promise<AgencyResult | null> {
+  const contracts = await loadAgencyContracts(shokuseiId);
+  if (contracts.length === 0) return null;
+  const months = periodMonths(period.startDate, period.endDate);
+  const memberIds = [...new Set(contracts.flatMap((c) => c.rates.map((r) => r.memberId).filter((x): x is number => x !== null)))];
+  const [actuals, comps, grades, employment] = await Promise.all([
+    loadCompanySalesActuals([...new Set(contracts.map((c) => c.companyId))], months),
+    memberIds.length > 0
+      ? db
+          .select({
+            memberId: schema.compensationRecords.memberId,
+            effectiveOn: schema.compensationRecords.effectiveOn,
+            monthlySalary: schema.compensationRecords.monthlySalary,
+          })
+          .from(schema.compensationRecords)
+          .where(inArray(schema.compensationRecords.memberId, memberIds))
+      : Promise.resolve([]),
+    memberIds.length > 0 ? loadGradesByMember() : Promise.resolve(new Map<number, GradeChangeIn[]>()),
+    memberIds.length > 0 ? loadEmploymentByMember() : Promise.resolve(new Map<number, EmploymentChangeIn[]>()),
+  ]);
+  const compByMember = groupByMember(comps);
+  return computeAgency({
+    months,
+    periodStart: period.startDate,
+    today,
+    contracts,
+    sources: {
+      salesActual: (companyId, month) => actuals.get(companyId)?.get(month) ?? null,
+      salesBudget: (companyId) => companies.find((c) => c.id === companyId)?.salesBudget ?? 0,
+      salaryOn: (memberId, date) => {
+        if (isExpensedOn({ grades: grades.get(memberId) ?? [], employment: employment.get(memberId) ?? [] }, date)) return null;
+        return salaryOn(compByMember.get(memberId) ?? [], date);
+      },
+    },
+  });
+}
+
+/**
+ * 代行売上の円を、合計の円（cost.viewTotal）を見られない人に伏せるか（app/pl/_lib/visibility.ts に渡す）。
+ * 給与の負担（salary_share）の代行が、この職制にいちどでもあった（どの期でも）か、確定した目標に給与の負担が入っていれば true。
+ * 期ごとに変えないのは、前年・通期計の列から別の期の給与の負担が見えないようにするため。
+ */
+export async function loadAgencyLaborDerived(shokuseiId: number): Promise<boolean> {
+  const [project] = await db
+    .select({ id: schema.projects.id })
+    .from(schema.projectAgency)
+    .innerJoin(schema.projects, eq(schema.projects.id, schema.projectAgency.projectId))
+    .where(and(eq(schema.projects.shokuseiId, shokuseiId), eq(schema.projectAgency.basis, "salary_share")))
+    .limit(1);
+  if (project) return true;
+  const [plan] = await db
+    .select({ id: schema.planSnapshots.id })
+    .from(schema.planSnapshots)
+    .where(and(eq(schema.planSnapshots.shokuseiId, shokuseiId), sql`${schema.planSnapshots.data} ->> 'agencySalaryShare' = 'true'`))
+    .limit(1);
+  return plan !== undefined;
+}
+
 /**
  * 職制×期の PL 入力を DB から集める。
  * - タスク：この職制が依頼元（プロジェクトの職制）か受け手のもの。検収済みは検収日が期内のもの、未検収はすべて（約束済み）
@@ -368,6 +502,7 @@ export async function loadShokuseiPlInput(
   ]);
 
   const tasks: TaskIn[] = taskRows.map(({ status, ...t }) => ({ ...t, canceled: status === "canceled" }));
+  const agency = await loadShokuseiAgency(shokuseiId, period, companies, today);
 
   return {
     shokuseiId,
@@ -381,6 +516,7 @@ export async function loadShokuseiPlInput(
       laborSharePct: Number(period.laborSharePct),
     },
     companyRatios,
+    ...(agency ? { agency } : {}),
     companies,
     ratios: ratioRows.map((r) => ({
       businessType: r.businessType,

@@ -4,7 +4,7 @@
  * 見られるのは pl.view（admin は全職制、ほかは自職制）。職制に属していない人は全職制の要約（/pl/all）へ。
  * 計画の確定と社外支出の登録は admin と自職制の chief だけ。
  * 人件費・社員以外の人件費の円と、引き算で人件費が出る円（支出の計・利益・社内外注・社外支出・財布の使った/約束済み/残り・会社別の使い道）は cost.viewTotal（admin・自職制の chief/lead）だけ。
- * ほかの人には収入側の円（予算・社内売上）と時間を出す。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す
+ * ほかの人には収入側の円（予算・社内売上・代行売上）と時間を出す。代行売上に給与の負担が入る職制では、代行売上と収入の計も cost.viewTotal の人だけ。どれを伏せるかは _lib/visibility.ts。社内オーダーの明細と社外支出の明細は合意・支払の額なので全員に出す
  * （社外支出の明細のうち、社員以外の人件費に入る種類「派遣・業務委託・アルバイト・社長」の行は cost.viewTotal がある人だけ）。
  * 数字はすべて lib/pl（実績は承認済みのログだけ）。画面は表示するだけ。
  */
@@ -19,8 +19,9 @@ import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "
 import { can } from "@/lib/authz";
 import { withBasePath } from "@/lib/base-path";
 import { formatDate, formatDateTime, formatDiffMan, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
-import { diff, laborBreakdown, monthOf, NO_COMPANY, periodMonths, perHeadItemsOn, planPl, shokuseiToolMonthly } from "@/lib/pl";
-import { getOrderLines, getShokuseiMonthly, getShokuseiPl, loadShokuseiTools } from "@/lib/pl/queries";
+import { diff, laborBreakdown, monthLabel, monthOf, NO_COMPANY, periodMonths, perHeadItemsOn, planPl, shokuseiToolMonthly } from "@/lib/pl";
+import { getOrderLines, getShokuseiMonthly, getShokuseiPl, loadAgencyLaborDerived, loadShokuseiTools } from "@/lib/pl/queries";
+import { AGENCY_BASIS_LABEL } from "@/app/p/_lib/agency-input";
 import { loadProject, refOf } from "@/app/p/_lib/data";
 import { todayIso, DATE_INPUT_MAX } from "@/lib/dates";
 import { MonthlyPl, parseMonthlyItem } from "./_components/MonthlyPl";
@@ -30,7 +31,7 @@ import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
 import { plRows, type PlRowValue } from "./_lib/rows";
-import { expenseDetailVisible, plKeyVisible, walletView } from "./_lib/visibility";
+import { agencyContractAmountVisible, expenseDetailVisible, plKeyVisible, walletView, type PlAmountView } from "./_lib/visibility";
 import { addShokuseiTool, confirmPlan, createExpense, deleteShokuseiTool } from "./actions";
 
 export const metadata: Metadata = { title: "職制 PL | 職制ハブ" };
@@ -57,9 +58,10 @@ export default async function PlPage({
   const q = (over: { shokusei?: number; period?: number }) =>
     `?shokusei=${over.shokusei ?? shokusei.id}&period=${over.period ?? period.id}`;
 
-  const result = await getShokuseiPl(shokusei.id, period.id);
+  const [result, agencyLaborDerived] = await Promise.all([getShokuseiPl(shokusei.id, period.id), loadAgencyLaborDerived(shokusei.id)]);
   const showLabor = can(actor, "cost.viewTotal", { shokuseiId: shokusei.id, ownerMemberId: null });
-  const monthlyItem = parseMonthlyItem(sp.m, showLabor);
+  const view: PlAmountView = { showLabor, agencyLaborDerived };
+  const monthlyItem = parseMonthlyItem(sp.m, view);
   const [plan, companies, expenseRows, projects, members, monthly, orderLines, shokuseiNames] = await Promise.all([
     getPlanSnapshot(shokusei.id, period.id),
     db.select({ id: schema.companies.id, name: schema.companies.name, archivedAt: schema.companies.archivedAt }).from(schema.companies).orderBy(asc(schema.companies.sortOrder)),
@@ -80,9 +82,14 @@ export default async function PlPage({
   ]);
   // 明細の案件名は見られるものだけ出す（他職制の非公開プロジェクトの名前を PL から漏らさない）
   const visibleProjectIds = new Set<number>();
-  for (const pid of new Set(orderLines.map((o) => o.projectId))) {
+  const visibleProjectNames = new Map<number, string>();
+  const agencyContracts = result.agency?.contracts ?? [];
+  for (const pid of new Set([...orderLines.map((o) => o.projectId), ...agencyContracts.map((c) => c.projectId)])) {
     const p = await loadProject(pid);
-    if (p && can(actor, "project.view", refOf(p))) visibleProjectIds.add(pid);
+    if (p && can(actor, "project.view", refOf(p))) {
+      visibleProjectIds.add(pid);
+      visibleProjectNames.set(pid, p.name);
+    }
   }
   const shokuseiName = (id: number) => shokuseiNames.find((x) => x.id === id)?.name ?? "—";
   const received = orderLines.filter((o) => o.receiverShokuseiId === shokusei.id);
@@ -91,6 +98,9 @@ export default async function PlPage({
     id === null || id === NO_COMPANY ? "会社なし" : (companies.find((c) => c.id === id)?.name ?? `会社 ${id}`);
 
   const snapshot = plan?.snapshot ?? null;
+  // 代行：売上の実績が未入力の終わった月（どの契約の分もまとめて）
+  const agencyMissingMonths = [...new Set(agencyContracts.flatMap((c) => c.missingActualMonths))].sort();
+  const canManageAgency = can(actor, "agency.manage", { shokuseiId: shokusei.id });
   const rows = plRows(
     result.actual,
     snapshot,
@@ -101,8 +111,10 @@ export default async function PlPage({
       hours: formatHours(result.laborHours),
       missingWage: result.missingWage,
       expensedHours: result.expensedHours > 0 ? formatHours(result.expensedHours) : null,
+      agencyLaborDerived,
     },
     result.recurringTool.paid > 0 ? man(result.recurringTool.paid) : null,
+    { hasContracts: result.agency !== null, missingMonths: agencyMissingMonths.map(monthLabel) },
   );
   const basis = result.basis;
   // 給与の内訳（給与・法定福利費）は管理者だけ。職制長などには人件費（込み）までを出す
@@ -115,6 +127,7 @@ export default async function PlPage({
     [
       ["budget", "予算"],
       ["internalSales", "社内売上"],
+      ["agencySales", "代行売上"],
       ["laborCost", "人件費"],
       ["staffLaborCost", "社員以外の人件費"],
       ["internalOrders", "社内外注"],
@@ -122,7 +135,7 @@ export default async function PlPage({
       ["expense", "使い道の計"],
       ["profit", "残り"],
     ] as const
-  ).filter(([key]) => plKeyVisible(key, showLabor));
+  ).filter(([key]) => plKeyVisible(key, view));
   const planByCompany = new Map((snapshot?.byCompany ?? []).map((c) => [c.companyId, planPl(c.lines)]));
   // 社外支出の明細：社員以外の人件費に入る行（派遣・業務委託・アルバイト・社長）は cost.viewTotal がある人だけ
   const shownExpenses = expenseRows.filter((e) => expenseDetailVisible(e.kind, showLabor));
@@ -133,7 +146,7 @@ export default async function PlPage({
       <PageHeader
         eyebrow="PL"
         title={`${shokusei.name} 職制 PL`}
-        description="予算と社内売上から、人件費・社員以外の人件費・社内外注・社外支出を引いた職制の利益です。実績は承認済みのログだけで数えます。"
+        description="予算・社内売上・代行売上から、人件費・社員以外の人件費・社内外注・社外支出を引いた職制の利益です。実績は承認済みのログだけで数えます。"
         actions={
           <>
             <Badge tone="warning">数字は仮</Badge>
@@ -419,7 +432,7 @@ export default async function PlPage({
             currentMonth={monthOf(todayIso())}
             hrefFor={(m) => `/pl${q({})}&m=${m}#monthly`}
             laborBasis={basis.kind === "labor"}
-            showLabor={showLabor}
+            view={view}
           />
         ) : (
           <EmptyState title="この期は 6 か月ではないため、月別に分けられません" description="期は上期（4〜9 月）か下期（10〜3 月）の 6 か月で登録してください。" />
@@ -496,6 +509,82 @@ export default async function PlPage({
           </div>
         )}
       </section>
+
+      {/* ── 代行売上の明細 ── */}
+      {result.agency ? (
+        <section className="mb-12">
+          <div className="mb-4 flex items-baseline gap-3">
+            <h3>代行売上の明細</h3>
+            <span className="text-sm text-muted">代行のプロジェクトごとの月の額。会社の売上 × 率はその月の会社の売上の実績から、給与の負担はその月の月収から出す</span>
+          </div>
+          <Table
+            head={
+              <tr>
+                <Th>代行</Th>
+                <Th>会社</Th>
+                <Th>数え方</Th>
+                {result.agency.months.map((m) => (
+                  <Th key={m} num>{monthLabel(m)}</Th>
+                ))}
+                <Th num>実績の計</Th>
+                <Th num>目標</Th>
+              </tr>
+            }
+          >
+            {agencyContracts.map((c) => {
+              const shown = agencyContractAmountVisible(c.basis, showLabor);
+              const yen = (n: number) => (shown ? man(n) : <span className="text-muted">—</span>);
+              return (
+                <tr key={c.projectId}>
+                  <Td>
+                    {visibleProjectIds.has(c.projectId) ? (
+                      <Link href={`/p/${c.projectId}`} className="underline underline-offset-4">
+                        {visibleProjectNames.get(c.projectId)}
+                      </Link>
+                    ) : (
+                      <span className="text-muted">（見られない案件）</span>
+                    )}
+                    {canManageAgency && c.memberIds.length > 0 ? (
+                      <div className="text-xs text-muted">{c.memberIds.map((id) => members.find((m) => m.id === id)?.name ?? `メンバー ${id}`).join("・")}</div>
+                    ) : null}
+                  </Td>
+                  <Td>{companyName(c.companyId)}</Td>
+                  <Td className="whitespace-nowrap">{AGENCY_BASIS_LABEL[c.basis]}</Td>
+                  {c.actualByMonth.map((v, i) => (
+                    <Td key={i} num className={c.missingActualMonths.includes(result.agency!.months[i]) ? "text-warning" : ""}>
+                      {c.missingActualMonths.includes(result.agency!.months[i]) ? "未入力" : yen(v)}
+                    </Td>
+                  ))}
+                  <Td num className="font-semibold">{yen(c.actualByMonth.reduce((s, v) => s + v, 0))}</Td>
+                  <Td num>{yen(c.planByMonth.reduce((s, v) => s + v, 0))}</Td>
+                </tr>
+              );
+            })}
+          </Table>
+          <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
+            <li>
+              数える月はプロジェクトの開始日〜終了日にかかる月で、率はその月の月末に効いている率です。会社の売上 × 率は、会社の売上の実績が入った月だけ数えます（管理 → 会社と売上予算）。給与の負担は今月までの月を、その月の月収（手当・法定福利費は入れない）で数えます。
+            </li>
+            <li>目標は、会社の売上 × 率が売上予算を 6 か月に割った額 × 率、給与の負担が期の初日の月収 × 率です。</li>
+            {agencyContracts.some((c) => !agencyContractAmountVisible(c.basis, showLabor)) ? <li>給与の負担の円は人の給与から出るため、職制長・上長が見られます。</li> : null}
+            {canManageAgency ? <li>率と負担するメンバーは、それぞれのプロジェクトのページの「代行」で見て決めます（管理者・職制長だけ）。</li> : null}
+          </ul>
+          {agencyMissingMonths.length > 0 ? (
+            <p className="notice notice-error mt-3">
+              会社の売上の実績が未入力の月があります（{agencyMissingMonths.map(monthLabel).join("・")}）。その月の代行売上は 0 円で数えています。管理者が 管理 → 会社と売上予算 で入れます。
+            </p>
+          ) : null}
+          {showLabor && agencyContracts.some((c) => c.missingSalary.length > 0) ? (
+            <p className="notice notice-error mt-3">
+              給与の負担で、月収が出ない人がいます（報酬が未登録、または社長・社員以外で人件費に入れない人）。その人の分は 0 円で数えています
+              {canManageAgency
+                ? `（${[...new Set(agencyContracts.flatMap((c) => c.missingSalary.map((x) => x.memberId)))].map((id) => members.find((m) => m.id === id)?.name ?? `メンバー ${id}`).join("・")}）`
+                : ""}
+              。
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* ── 会社別内訳 ── */}
       <section className="mb-12">

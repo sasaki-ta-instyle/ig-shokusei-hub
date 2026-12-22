@@ -63,6 +63,11 @@ export const expenseKindEnum = pgEnum("expense_kind", [
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
 /** 職制の予算の出し方。ratio = 売上予算 × 一般比率、labor = 今の人件費（法定福利費込み）÷ 人件費の割合（design.md §4-8 の仮説）。 */
 export const budgetBasisEnum = pgEnum("budget_basis", ["ratio", "labor"]);
+/**
+ * 代行（プロジェクトのテンプレート）の数え方（lib/pl/agency.ts）。
+ * sales_pct = 会社の月の売上の実績 × 率、salary_share = メンバーの月収 × 負担の率（会社がその人の給与の一部を負担する）。
+ */
+export const agencyBasisEnum = pgEnum("agency_basis", ["sales_pct", "salary_share"]);
 /** タレント指標の単位・数える区切り・見られる範囲（表示名と判定は lib/talent/metrics.ts）。 */
 export const talentUnitEnum = pgEnum("talent_unit", ["percent", "count", "score", "days", "hours", "ratio"]);
 export const talentGranularityEnum = pgEnum("talent_granularity", ["month", "half", "year"]);
@@ -75,6 +80,7 @@ export type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export type Judgement = (typeof judgementEnum.enumValues)[number];
 export type ExpenseKind = (typeof expenseKindEnum.enumValues)[number];
 export type ExpenseStatus = (typeof expenseStatusEnum.enumValues)[number];
+export type AgencyBasis = (typeof agencyBasisEnum.enumValues)[number];
 export type TalentUnit = (typeof talentUnitEnum.enumValues)[number];
 export type TalentGranularity = (typeof talentGranularityEnum.enumValues)[number];
 export type TalentVisibility = (typeof talentVisibilityEnum.enumValues)[number];
@@ -208,6 +214,30 @@ export const companyBudgets = pgTable(
   (t) => [
     unique("company_budgets_company_period_uq").on(t.companyId, t.periodId),
     check("company_budgets_nonneg", sql`${t.salesBudget} >= 0`),
+  ],
+);
+
+/**
+ * 会社の月ごとの売上の実績（円）。month は月の 1 日。入れていない月は行が無い（0 と入れた月とは別）。
+ * 代行（数え方 sales_pct）の代行売上の元（lib/pl/agency.ts）。売上予算と同じく管理者が入れ、職制長は閲覧だけ。上長・メンバーには出さない。
+ */
+export const companySalesActuals = pgTable(
+  "company_sales_actuals",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id),
+    month: date("month").notNull(),
+    amount: integer("amount").notNull(),
+    /** 最後に保存した人。 */
+    createdBy: integer("created_by").references(() => members.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("company_sales_actuals_company_month_uq").on(t.companyId, t.month),
+    check("company_sales_actuals_nonneg", sql`${t.amount} >= 0`),
+    check("company_sales_actuals_month_first", sql`extract(day from ${t.month}) = 1`),
   ],
 );
 
@@ -413,6 +443,45 @@ export const projectMembers = pgTable(
       .references(() => members.id),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.memberId] })],
+);
+
+/**
+ * 代行（プロジェクトのテンプレート）。行があるプロジェクトが代行で、プロジェクトと 1 対 1。
+ * 代行の相手の会社はプロジェクトの会社（projects.company_id。代行のあいだは空にできない）、数える月はプロジェクトの開始日〜終了日。
+ * 率は project_agency_rates（適用日ごとの履歴）。毎月の代行売上は lib/pl/agency.ts が出す。
+ */
+export const projectAgency = pgTable("project_agency", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  basis: agencyBasisEnum("basis").notNull(),
+  createdBy: integer("created_by").references(() => members.id),
+  createdAt: createdAt(),
+});
+
+/**
+ * 代行の率（%）。適用日から、同じ相手（sales_pct は member_id = null、salary_share はメンバーごと）の次の行の前日まで効く。
+ * 月の率はその月の月末時点で効いている行。やめるときは 0 の行を足す（過去の月を書き換えない）。
+ */
+export const projectAgencyRates = pgTable(
+  "project_agency_rates",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projectAgency.projectId, { onDelete: "cascade" }),
+    /** salary_share の負担するメンバー。sales_pct は null。 */
+    memberId: integer("member_id").references(() => members.id),
+    effectiveOn: date("effective_on").notNull(),
+    ratePct: numeric("rate_pct", { precision: 5, scale: 2 }).notNull(),
+    createdBy: integer("created_by").references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("project_agency_rates_company_uq").on(t.projectId, t.effectiveOn).where(sql`${t.memberId} is null`),
+    uniqueIndex("project_agency_rates_member_uq").on(t.projectId, t.memberId, t.effectiveOn).where(sql`${t.memberId} is not null`),
+    check("project_agency_rates_range", sql`${t.ratePct} >= 0 and ${t.ratePct} <= 100`),
+  ],
 );
 
 export const tasks = pgTable(

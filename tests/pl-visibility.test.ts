@@ -8,27 +8,29 @@ import { plKeyVisible, summaryView, walletView } from "@/app/pl/_lib/visibility"
 import { plRows, type PlRow } from "@/app/pl/_lib/rows";
 import { parseMonthlyItem, visibleMonthlyItems } from "@/app/pl/_components/MonthlyPl";
 
-const actual = pl({ budget: 1_000_000, internalSales: 200_000, laborCost: 600_000, staffLaborCost: 0, internalOrders: 100_000, externalSpend: 50_000 });
+const actual = pl({ budget: 1_000_000, internalSales: 200_000, agencySales: 0, laborCost: 600_000, staffLaborCost: 0, internalOrders: 100_000, externalSpend: 50_000 });
 const basis = { kind: "ratio" as const, welfarePct: 15, laborSharePct: 60, missingSalary: false };
+/** 代行売上に給与の負担が入らない職制の見え方（ここのテストの既定）。 */
+const v = (showLabor: boolean) => ({ showLabor, agencyLaborDerived: false });
 const rowsFor = (show: boolean) =>
-  plRows(actual, null, { hours: "3h", cost: null }, basis, { show, hours: "40h", missingWage: false }).filter(
+  plRows(actual, null, { hours: "3h", cost: null }, basis, { show, hours: "40h", missingWage: false, agencyLaborDerived: false }).filter(
     (r): r is Extract<PlRow, { key: string }> => r.kind !== "section",
   );
 const LABOR_DERIVED = ["laborCost", "internalOrders", "externalSpend", "expense", "profit"];
 
 describe("plKeyVisible", () => {
   it("cost.viewTotal ありは全項目を出す", () => {
-    for (const k of [...LABOR_DERIVED, "budget", "income"]) expect(plKeyVisible(k, true)).toBe(true);
+    for (const k of [...LABOR_DERIVED, "budget", "income"]) expect(plKeyVisible(k, v(true))).toBe(true);
   });
   it("does not show labor-derived yen without cost.viewTotal", () => {
-    for (const k of LABOR_DERIVED) expect(plKeyVisible(k, false)).toBe(false);
+    for (const k of LABOR_DERIVED) expect(plKeyVisible(k, v(false))).toBe(false);
   });
   it("収入側（予算・社内売上・外部売上・収入の計）は viewTotal なしでも出す", () => {
-    for (const k of ["budget", "internalSales", "externalSales", "income"]) expect(plKeyVisible(k, false)).toBe(true);
+    for (const k of ["budget", "internalSales", "externalSales", "income"]) expect(plKeyVisible(k, v(false))).toBe(true);
   });
   it("defaults to hidden for unknown keys (fail-closed)", () => {
-    expect(plKeyVisible("somethingNew", false)).toBe(false);
-    expect(plKeyVisible("__proto__", false)).toBe(false);
+    expect(plKeyVisible("somethingNew", v(false))).toBe(false);
+    expect(plKeyVisible("__proto__", v(false))).toBe(false);
   });
 });
 
@@ -79,6 +81,7 @@ describe("summaryView（全職制の要約）", () => {
     gapToRatio: 100_000,
     shortOfLabor: 20_000,
     internalSales: 200_000,
+    agencySales: 0,
     laborCost: 600_000,
     laborHours: 40,
     profit: 450_000,
@@ -86,34 +89,34 @@ describe("summaryView（全職制の要約）", () => {
     planDiff: -10_000,
   };
   it("does not show labor cost / profit / remaining / plan diff / gap without cost.viewTotal", () => {
-    const v = summaryView(d, false);
-    expect(v.laborCost).toBeNull();
-    expect(v.profit).toBeNull();
-    expect(v.remaining).toBeNull();
-    expect(v.planDiff).toBeNull();
-    expect(v.gapToRatio).toBeNull();
-    expect(v.shortOfLabor).toBeNull();
+    const s = summaryView(d, v(false));
+    expect(s.laborCost).toBeNull();
+    expect(s.profit).toBeNull();
+    expect(s.remaining).toBeNull();
+    expect(s.planDiff).toBeNull();
+    expect(s.gapToRatio).toBeNull();
+    expect(s.shortOfLabor).toBeNull();
   });
   it("viewTotal なしでも予算・社内売上・時間と「人件費より少ない」の事実は出す", () => {
-    const v = summaryView(d, false);
-    expect([v.budget, v.idealBudget, v.internalSales, v.laborHours, v.isShortOfLabor]).toEqual([1_000_000, 900_000, 200_000, 40, true]);
+    const s = summaryView(d, v(false));
+    expect([s.budget, s.idealBudget, s.internalSales, s.laborHours, s.isShortOfLabor]).toEqual([1_000_000, 900_000, 200_000, 40, true]);
   });
   it("viewTotal ありは全部", () => {
-    const v = summaryView(d, true);
-    expect([v.laborCost, v.profit, v.remaining, v.planDiff, v.gapToRatio, v.shortOfLabor]).toEqual([600_000, 450_000, 250_000, -10_000, 100_000, 20_000]);
+    const s = summaryView(d, v(true));
+    expect([s.laborCost, s.profit, s.remaining, s.planDiff, s.gapToRatio, s.shortOfLabor]).toEqual([600_000, 450_000, 250_000, -10_000, 100_000, 20_000]);
   });
 });
 
 describe("月別の項目", () => {
   it("viewTotal なしは収入側の項目だけ", () => {
-    expect(visibleMonthlyItems(false).map((i) => i.key)).toEqual(["income", "budget", "internalSales"]);
+    expect(visibleMonthlyItems(v(false)).map((i) => i.key)).toEqual(["income", "budget", "internalSales", "agencySales"]);
   });
   it("does not open a labor-derived tab from the URL without cost.viewTotal", () => {
-    for (const k of LABOR_DERIVED) expect(parseMonthlyItem(k, false)).toBe("income");
-    expect(parseMonthlyItem(undefined, false)).toBe("income");
+    for (const k of LABOR_DERIVED) expect(parseMonthlyItem(k, v(false))).toBe("income");
+    expect(parseMonthlyItem(undefined, v(false))).toBe("income");
   });
   it("viewTotal ありは利益が既定、全項目を開ける", () => {
-    expect(parseMonthlyItem(undefined, true)).toBe("profit");
-    expect(parseMonthlyItem("laborCost", true)).toBe("laborCost");
+    expect(parseMonthlyItem(undefined, v(true))).toBe("profit");
+    expect(parseMonthlyItem("laborCost", v(true))).toBe("laborCost");
   });
 });

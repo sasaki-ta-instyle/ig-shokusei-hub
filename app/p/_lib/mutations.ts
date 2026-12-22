@@ -18,6 +18,8 @@ import { isItemIcon } from "@/lib/item-icons";
 import { splitByHours } from "@/lib/pl/orders";
 import { assertProjectBrand } from "@/lib/brand-rule";
 import { deleteArchived } from "@/lib/archive-delete";
+import { insertAgencyTemplate, isAgencyProject } from "./agency";
+import type { AgencyTemplate } from "./agency-input";
 
 const TASK_STATUSES = taskStatusEnum.enumValues;
 const JUDGEMENTS = judgementEnum.enumValues;
@@ -104,11 +106,17 @@ export async function createProject(
     status: string;
     kgi?: string | null;
     ownerMemberId?: number | null;
+    /** 代行のテンプレート（app/p/_lib/agency-input.ts）。null・省略はふつうのプロジェクト。 */
+    agency?: AgencyTemplate | null;
   },
 ): Promise<number> {
   assertCan(actor, "project.create", { shokuseiId: input.shokuseiId });
+  const agency = input.agency ?? null;
+  // 代行の率は会社の売上・人の給与を推し量れるので、決められるのは管理者とその職制の職制長だけ（agency.manage）
+  if (agency) assertCan(actor, "agency.manage", { shokuseiId: input.shokuseiId });
   await assertActiveShokusei(input.shokuseiId);
   if (input.companyId !== null) await assertActiveCompany(input.companyId);
+  if (agency && input.companyId === null) throw new v.ValidationError("代行は相手の会社を選んでください");
   // 主（KGI を持つ人）は基本は上長。フォームが既定で上長を選ぶ。指定が無ければ作った人
   const ownerMemberId = input.ownerMemberId ?? actor.id;
   await assertActiveMembers([ownerMemberId]);
@@ -128,11 +136,14 @@ export async function createProject(
         icon,
         status,
         kgi: input.kgi ?? null,
+        startDate: agency?.startDate ?? null,
+        endDate: agency?.endDate ?? null,
         createdBy: actor.id,
         ownerMemberId,
         sortOrder: (m ?? 0) + 10,
       })
       .returning({ id: schema.projects.id });
+    if (agency) await insertAgencyTemplate(tx, { projectId: row.id, shokuseiId: input.shokuseiId, template: agency, actorId: actor.id });
     // メンバーが作ったときは作った人もアサインする（主を上長にしても、自分の作ったプロジェクトを見て直せるように）
     await joinProject(tx, row.id, actor.role === "member" && actor.id !== ownerMemberId ? [ownerMemberId, actor.id] : [ownerMemberId]);
     return row.id;
@@ -192,9 +203,12 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
     set.status = status;
     set.archivedAt = status === "archived" ? (p.archivedAt ?? new Date()) : null;
   }
+  // 代行の相手はプロジェクトの会社。代行のあいだは会社を空にできず、職制も移せない（代行売上が職制と会社から外れないように）
+  const agency = has("companyId") || has("shokuseiId") ? await isAgencyProject(db, projectId) : false;
   if (has("companyId")) {
     const companyId = v.optionalInt(src, "companyId", "会社", { min: 1 });
     if (companyId !== null) await assertActiveCompany(companyId);
+    if (agency && companyId === null) throw new v.ValidationError("代行のプロジェクトは会社を空にできません（代行の相手の会社です）");
     set.companyId = companyId;
   }
   if (has("brandId")) set.brandId = v.optionalInt(src, "brandId", "ブランド", { min: 1 });
@@ -209,6 +223,7 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
   if (has("shokuseiId")) {
     const shokuseiId = v.id(src, "shokuseiId", "職制");
     if (shokuseiId !== p.shokuseiId) {
+      if (agency) throw new v.ValidationError("代行のプロジェクトはほかの職制に移せません（代行売上はこの職制の収入です）");
       await assertActiveShokusei(shokuseiId);
       assertCan(actor, "project.create", { shokuseiId }); // 移す先の職制にも作れる人だけ
       const [clash] = await db

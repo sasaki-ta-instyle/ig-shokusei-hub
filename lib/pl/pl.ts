@@ -1,12 +1,14 @@
 /**
  * 職制 PL（spec §4）。
- * PL = 収入(予算 ＋ 社内売上) − 支出(人件費 ＋ 社員以外の人件費 ＋ 社内外注 ＋ 社外支出) = 利益。会社別内訳も同じ式。
+ * PL = 収入(予算 ＋ 社内売上 ＋ 代行売上) − 支出(人件費 ＋ 社員以外の人件費 ＋ 社内外注 ＋ 社外支出) = 利益。会社別内訳も同じ式。
+ * 代行売上 = 代行のプロジェクトの毎月の額（lib/pl/agency.ts）。予算の元には入れず、財布（予算から使う）にも入れない（社内売上と同じ）。
  * 社員以外の人件費 = 社外支出として登録した種類「派遣・業務委託・アルバイト・社長」（lib/pl/expenses.ts）。予算の元には入れない。
  * 媒体費（預かり分）は利益に入れず、別枠で出す。
  */
 import { laborBudget, shokuseiBudget, type BudgetBasisIn, type LaborBudget, type ShokuseiBudget } from "./budget";
 import { companyRatioBudget, type CompanyRatioLine, type CompanyRatioSet } from "./company-ratio";
 import { externalSpend } from "./expenses";
+import { agencyActualByCompany, agencyActualTotal, agencyPlanTotal, type AgencyResult } from "./agency";
 import { recurringToolSpend } from "./shokusei-tools";
 import { laborCommitted, laborCost, logHours, recentWeeklyAverageCost, remainingWeeks, expensedHours } from "./labor";
 import { internalOrders, internalOrdersCommitted, internalSales, isInternalOrder } from "./orders";
@@ -18,6 +20,8 @@ import type { WageLookup } from "./wage";
 export type PlLines = {
   budget: number;
   internalSales: number;
+  /** 代行売上（lib/pl/agency.ts。会社の売上の実績 × 率と、給与の負担）。 */
+  agencySales: number;
   laborCost: number;
   /** 社員以外の人件費（社外支出の種類「派遣・業務委託・アルバイト・社長」）。 */
   staffLaborCost: number;
@@ -31,7 +35,7 @@ type Totals = { income: number; expense: number; profit: number };
 export type PlResult = PlLines & Totals;
 
 export function pl(lines: PlLines): PlResult {
-  const income = lines.budget + lines.internalSales;
+  const income = lines.budget + lines.internalSales + lines.agencySales;
   const expense = lines.laborCost + lines.staffLaborCost + lines.internalOrders + lines.externalSpend;
   return { ...lines, income, expense, profit: income - expense };
 }
@@ -39,24 +43,28 @@ export function pl(lines: PlLines): PlResult {
 /**
  * 計画（期初に確定した目標）の行。
  * staffLaborCost = null は社員以外の人件費を分けていない確定（version 1・2）。その分は externalSpend の目標に含まれている。
+ * agencySales = null は代行売上の行ができる前の確定（version 1〜3）。その目標は無い（そのころ代行は数えていない）。
  */
-export type PlPlanLines = Omit<PlLines, "staffLaborCost"> & { staffLaborCost: number | null };
+export type PlPlanLines = Omit<PlLines, "staffLaborCost" | "agencySales"> & { staffLaborCost: number | null; agencySales: number | null };
 export type PlPlanResult = PlPlanLines & Totals;
 
 /** 計画の行を PL に。staffLaborCost が null の確定は社外支出に含まれているので、支出・利益は保存した行の和のまま。 */
 export function planPl(lines: PlPlanLines): PlPlanResult {
-  const income = lines.budget + lines.internalSales;
+  const income = lines.budget + lines.internalSales + (lines.agencySales ?? 0);
   const expense = lines.laborCost + (lines.staffLaborCost ?? 0) + lines.internalOrders + lines.externalSpend;
   return { ...lines, income, expense, profit: income - expense };
 }
 
 /**
  * plan_snapshots.data の形（期初に確定した計画）。
- * version 3 は社員以外の人件費を行として持つ。version 2 は持たず（社外支出に含む。staffLaborCost = null）、
- * version 1 はさらに月別も持たない（byMonth = null）。version 2・3 の月別は期の 6 か月。
+ * version 4 は代行売上を行として持ち、目標に給与の負担（salary_share）が入っているか（agencySalaryShare）も持つ。
+ * version 1〜3 は代行売上を持たない（agencySales = null）。version 3 は社員以外の人件費を行として持つ。version 2 は持たず（社外支出に含む。staffLaborCost = null）、
+ * version 1 はさらに月別も持たない（byMonth = null）。version 2〜4 の月別は期の 6 か月。
  */
 export type PlPlanSnapshot = {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
+  /** 目標の代行売上に給与の負担が入っているか（version 4 だけ持つ。それより前は false）。円を伏せる判定に使う。 */
+  agencySalaryShare: boolean;
   lines: PlPlanLines;
   byCompany: { companyId: CompanyKey; lines: PlPlanLines }[];
   byMonth: { month: string; lines: PlPlanLines }[] | null;
@@ -79,6 +87,8 @@ export type ShokuseiPlInput = {
   wageOf: WageLookup;
   /** 予算の出し方（期の設定と、この職制の月ごとの給与の合計）。 */
   basis: BudgetBasisIn;
+  /** この職制の代行（期の月ごと。lib/pl/agency.ts の computeAgency）。省略は代行のプロジェクトが無い職制。 */
+  agency?: AgencyResult;
   /**
    * 期初に決めた会社 × 職制の比率（この職制・この期の分。company_shokusei_ratios）。
    * labor の期で渡されていれば予算 = 会社の売上予算（companies の salesBudget）× 比率 ＋ 固定額。null・省略は未確定。
@@ -186,6 +196,8 @@ export type ShokuseiPlResult = {
   expensedHours: number;
   /** 社外支出のうち職制インフラ（毎月）の分（lib/pl/shokusei-tools.ts）。 */
   recurringTool: { paid: number; committed: number };
+  /** 代行（実績の合計は actual.agencySales、目標の合計は plan）。代行のプロジェクトが無ければ null。 */
+  agency: (AgencyResult & { plan: number }) | null;
 };
 
 const keyOf = (companyId: number | null): CompanyKey => companyId ?? NO_COMPANY;
@@ -196,10 +208,13 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
   const { budget, basis } = selectBudget(input);
   const spend = externalSpend(input.expenses, id);
   const labor = laborCost(input.logs, id, wageOf);
+  const agency = input.agency && input.agency.contracts.length > 0 ? input.agency : null;
+  const agencyByCompany = agency ? agencyActualByCompany(agency) : new Map<number, number>();
 
   const actual = pl({
     budget: budget.total,
     internalSales: internalSales(input.tasks, id),
+    agencySales: agency ? agencyActualTotal(agency) : 0,
     laborCost: labor.cost,
     staffLaborCost: spend.staffPaid,
     internalOrders: internalOrders(input.tasks, id),
@@ -212,6 +227,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
   input.tasks.filter(isInternalOrder).forEach((t) => keys.add(keyOf(t.companyId)));
   input.logs.filter((l) => l.shokuseiId === id).forEach((l) => keys.add(keyOf(l.companyId)));
   input.expenses.filter((e) => e.shokuseiId === id && e.kind !== "media").forEach((e) => keys.add(keyOf(e.companyId)));
+  agencyByCompany.forEach((_, companyId) => keys.add(companyId));
 
   const byCompany: CompanyPl[] = [...keys]
     .map((key) => {
@@ -222,6 +238,7 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
       const result = pl({
         budget: key === NO_COMPANY ? 0 : (budget.byCompany.find((c) => c.companyId === key)?.budget ?? 0),
         internalSales: internalSales(tasks, id),
+        agencySales: key === NO_COMPANY ? 0 : (agencyByCompany.get(key) ?? 0),
         laborCost: laborCost(logs, id, wageOf).cost,
         staffLaborCost: companySpend.staffPaid,
         internalOrders: internalOrders(tasks, id),
@@ -261,5 +278,6 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
     missingWage: labor.missingWage || avg.missingWage,
     expensedHours: expensedHours(input.logs, id, wageOf),
     recurringTool: recurringToolSpend(input.expenses, id),
+    agency: agency ? { ...agency, plan: agencyPlanTotal(agency) } : null,
   };
 }

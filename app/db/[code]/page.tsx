@@ -153,6 +153,12 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
                 companies={masters.companies}
                 owners={ownerCandidates(masters.members, s.id)}
                 defaultOwnerId={defaultOwnerId(ownerCandidates(masters.members, s.id).leads, actor.id)}
+                agencyMembers={
+                  can(actor, "agency.manage", { shokuseiId: s.id })
+                    ? masters.members.filter((m) => m.shokuseiIds.includes(s.id)).map((m) => ({ id: m.id, name: m.name }))
+                    : null
+                }
+                today={today}
               />
             ) : null
           }

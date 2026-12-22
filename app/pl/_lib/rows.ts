@@ -20,7 +20,7 @@ export function budgetNote(basis: BudgetNoteBasis): string {
 
 /**
  * "hidden" = 見る人に出さない円（cost.viewTotal なし。人件費と、引き算で人件費が出る項目。visibility.ts）。
- * "none" = この行の目標が無い（社員以外の人件費を分けていない確定。lib/pl/plan.ts）。
+ * "none" = この行の目標が無い（社員以外の人件費・代行売上を分けていない確定。lib/pl/plan.ts）。
  */
 export type PlRowValue = number | "unset" | "hidden" | "none";
 export type PlRow =
@@ -55,18 +55,35 @@ function hideAmounts(r: PlRow): PlRow {
   return r.kind === "section" ? r : { ...r, plan: r.plan === null ? null : "hidden", actual: "hidden", diff: null };
 }
 
+/** 代行売上の行の「中身」。missingMonths は売上の実績が未入力の終わった月の表示（無ければ空）。 */
+export function agencyNote(input: { hasContracts: boolean; missingMonths: readonly string[]; legacyPlan: boolean; hidden: boolean }): string {
+  return [
+    "代行のプロジェクトの毎月の額（グループ会社の売上の実績 × 率、メビウス製薬・イルムスジャパンが負担する給与の率）",
+    input.hasContracts ? null : "この職制に代行のプロジェクトは無い",
+    input.missingMonths.length > 0 ? `売上の実績が未入力の月（0 円で数えている）：${input.missingMonths.join("・")}` : null,
+    input.legacyPlan ? "目標は代行売上の行ができる前に確定したため無い" : null,
+    input.hidden ? "給与の負担が入るため、円は職制長・上長が見られます" : null,
+  ]
+    .filter((x) => x !== null)
+    .join("。");
+}
+
 /**
  * labor：人件費の出し方。show = false（cost.viewTotal なし）なら、人件費と引き算で人件費が出る行（visibility.ts）の円を "hidden" にして、人件費の行には時間だけを書く。
+ * agencyLaborDerived = 代行売上に給与の負担が入る職制か（visibility.ts。true なら show = false の人に代行売上と収入の計も伏せる）。
  */
 export function plRows(
   actual: PlResult,
   snapshot: PlPlanSnapshot | null,
   unapproved: { hours: string; cost: string | null } | null,
   basis: BudgetNoteBasis,
-  labor: { show: boolean; hours: string; missingWage: boolean; expensedHours?: string | null },
+  labor: { show: boolean; hours: string; missingWage: boolean; expensedHours?: string | null; agencyLaborDerived: boolean },
   /** 社外支出のうち職制インフラ（毎月）の使った分（表示用の文字。無ければ null・省略）。 */
   recurringToolPaid?: string | null,
+  /** 代行の契約があるか・売上の実績が未入力の月（表示用）。省略は代行なし。 */
+  agency?: { hasContracts: boolean; missingMonths: readonly string[] },
 ): PlRow[] {
+  const view = { showLabor: labor.show, agencyLaborDerived: labor.agencyLaborDerived };
   const plan = snapshot ? planResult(snapshot) : null;
   // 社員以外の人件費を分ける前の確定（version 1・2）
   const legacyPlan = plan !== null && plan.staffLaborCost === null;
@@ -83,6 +100,19 @@ export function plRows(
     { kind: "section", label: "収入" },
     line("line", "budget", "予算", budgetNote(basis), actual, plan),
     line("line", "internalSales", "社内売上", "他の職制から受けたオーダー（検収済み）", actual, plan),
+    line(
+      "line",
+      "agencySales",
+      "代行売上",
+      agencyNote({
+        hasContracts: agency?.hasContracts ?? false,
+        missingMonths: agency?.missingMonths ?? [],
+        legacyPlan: plan !== null && plan.agencySales === null,
+        hidden: !plKeyVisible("agencySales", view),
+      }),
+      actual,
+      plan,
+    ),
     line("line", "externalSales", "外部売上", "グループ外の契約（まだ扱っていないので 0）", actual, plan),
     line("total", "income", "収入の計", "", actual, plan),
     { kind: "section", label: "支出" },
@@ -127,5 +157,5 @@ export function plRows(
     line("total", "expense", "支出の計", "共通費の配賦は含まない", actual, plan),
     line("profit", "profit", "職制の利益", "収入 − 支出", actual, plan),
   ];
-  return rows.map((r) => (r.kind === "section" || plKeyVisible(r.key, labor.show) ? r : hideAmounts(r)));
+  return rows.map((r) => (r.kind === "section" || plKeyVisible(r.key, view) ? r : hideAmounts(r)));
 }
