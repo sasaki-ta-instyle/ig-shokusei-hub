@@ -438,7 +438,7 @@ describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", (
   const inOwn = { memberId: 5, primaryShokuseiId: PR };
   const inOther = { memberId: 6, primaryShokuseiId: CR };
 
-  it("管理者と、主な職制が同じ職制長だけが見られる", () => {
+  it("管理者と、その人の主な職制に入っている職制長だけが見られる", () => {
     expect([admin, chief, lead, member].map((a) => can(a, "cost.viewPersonTotal", inOwn))).toEqual([true, true, false, false]);
     expect(can(admin, "cost.viewPersonTotal", inOther)).toBe(true);
   });
@@ -450,8 +450,10 @@ describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", (
 
   it("does not let a chief see another 職制's member totals", () => {
     expect(can(chief, "cost.viewPersonTotal", inOther)).toBe(false);
-    // 兼務で入っている職制の人も見ない（主な職制が同じときだけ）
-    expect(can(actor("chief", { shokuseiIds: new Set([PR, CR]) }), "cost.viewPersonTotal", inOther)).toBe(false);
+  });
+
+  it("lets a chief see members whose primary 職制 is one they belong to as 兼務", () => {
+    expect(can(actor("chief", { shokuseiIds: new Set([PR, CR]) }), "cost.viewPersonTotal", inOther)).toBe(true);
   });
 
   it("does not let anyone see their own total (admin included)", () => {

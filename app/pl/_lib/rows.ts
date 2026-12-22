@@ -14,7 +14,7 @@ export type BudgetNoteBasis = Pick<BudgetBasisResult, "kind" | "welfarePct" | "l
 export function budgetNote(basis: BudgetNoteBasis): string {
   if (basis.kind === "ratio") return "担当会社の売上予算 × 一般比率の合計";
   if (basis.companyRatio?.decided) return "会社の売上予算 × 比率（期初に今の人件費から決めた）＋ グループ本体の負担（固定額）";
-  if (basis.missingSalary) return "今の人件費から出す期だが、比率が未確定で、メンバーの報酬も未登録（0 で表示）";
+  if (basis.missingSalary) return "今の人件費から出す期だが、メンバーの報酬が未登録（0 で表示）";
   return `今の人件費（給与・個人インフラ、法定福利費 ${basis.welfarePct}% 込み）÷ 人件費の割合 ${basis.laborSharePct}%。会社はログの時間の比で分ける`;
 }
 

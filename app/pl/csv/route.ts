@@ -61,7 +61,7 @@ export async function GET(req: Request) {
       rows.push(["", l.ratioPct !== null ? `${name}：売上予算 ${l.salesBudget} 円 × ${l.ratioPct}%` : `${name}：グループ本体の負担（固定額）`, null, l.amount, null]);
     }
   } else if (cr) {
-    rows.push(["会社の売上予算 × 比率で出した予算", "比率が未確定（今の人件費から仮に出している）", null, null, null]);
+    rows.push(["会社の売上予算 × 比率で出した予算", "今の人件費から出している", null, null, null]);
   }
   const ratioShown = showGeneralRatio(result.basis.kind);
   if (ratioShown) {

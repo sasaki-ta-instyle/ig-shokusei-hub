@@ -346,11 +346,11 @@ export const RULES: { [A in Action]: Rule<A> } = {
     (r.ownerMemberId !== null && r.ownerMemberId === a.id),
   // 人ごとの円は給与が透けるので、管理者（管理者として見ているとき）と本人だけ。上長・職制長にも出さない
   "cost.viewByMember": (a, r) => a.role === "admin" || isOwner(a) || a.id === r.memberId,
-  // 一人にかかっている金額は管理者と、主な職制が同じ職制長だけ。本人（管理者でも）・兼務で入っている職制長・オーナーの見え方には出さない
+  // 一人にかかっている金額は管理者と、その人の主な職制に入っている職制長（兼務で入っている職制長も）だけ。本人（管理者でも）・オーナーの見え方には出さない
   "cost.viewPersonTotal": (a, r) =>
     a.id !== r.memberId &&
     !isOwner(a) &&
-    (a.role === "admin" || (a.role === "chief" && r.primaryShokuseiId !== null && a.primaryShokuseiId === r.primaryShokuseiId)),
+    (a.role === "admin" || (a.role === "chief" && r.primaryShokuseiId !== null && inOwnShokusei(a, r.primaryShokuseiId))),
 
   // 閲覧は自職制の全員（職制長・上長・メンバー）。計画の確定と社外支出の登録は職制長まで
   // 要約は全員（頼む側が値段と相手の余裕を見て選べるように。支える職制の仕事が売上として見えることも公平さにつながる）

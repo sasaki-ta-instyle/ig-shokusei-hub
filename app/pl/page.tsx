@@ -256,11 +256,6 @@ export default async function PlPage({
               : "この期は一般比率で予算を出しています。今の人件費から出した場合の額を比べて見られます"}
           </span>
         </div>
-        {basis.companyRatio && !basis.companyRatio.decided ? (
-          <p className="notice notice-error mb-3">
-            会社 × 職制の比率が未確定です。今の人件費から仮に出しています（管理 → 会社 × 職制の比率 で決めると、予算は会社の売上予算についてくるようになります）。
-          </p>
-        ) : null}
         {basis.missingSalary ? (
           <p className="notice notice-error mb-3">
             この期は予算を今の人件費から出す設定ですが、この職制のメンバー（主な職制がこの職制の人）に報酬が 1 件も登録されていません（予算は 0 で表示）。人のページか メンバー台帳の CSV で月収を入れてください。
@@ -296,7 +291,7 @@ export default async function PlPage({
               basis.kind === "labor"
                 ? basis.companyRatio?.decided
                   ? "今の人件費から（比べる数字）"
-                  : "今の人件費から（比率が未確定のため仮に使っている予算）"
+                  : "今の人件費から（使っている予算）"
                 : "今の人件費から（比べる数字）"
             }
             value={showLabor ? (basis.labor?.total ?? null) : null}
