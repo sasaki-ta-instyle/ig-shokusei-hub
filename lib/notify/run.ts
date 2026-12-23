@@ -10,6 +10,7 @@ import { isoDate } from "@/lib/onoff/dates";
 import { lookupSlackUserId, sendSlackDm } from "@/lib/slack";
 import { buildDigests, isNotifyDay, type DigestItem, type DigestProvider, type NotifyMember } from "./digest";
 import type { WorkRule } from "@/lib/pl/wage";
+import { inNotifyOnly, NOT_IN_NOTIFY_ONLY } from "./only";
 import { PROVIDERS } from "./registry";
 
 export type NotifyResult = {
@@ -29,6 +30,8 @@ export async function runNotify(opts: {
   rules: readonly WorkRule[];
   url: (path: string) => string;
   token: string | undefined;
+  /** 送る相手を絞るとき（lib/notify/only の parseNotifyOnly）。null なら全員。 */
+  only?: ReadonlySet<string> | null;
   providers?: readonly DigestProvider[];
 }): Promise<NotifyResult> {
   const M = schema.members;
@@ -54,10 +57,16 @@ export async function runNotify(opts: {
       result.errors.push({ provider: provider.key, error: err instanceof Error ? err.message : String(err) });
     }
   }
-  const { digests, skipped } = buildDigests(sections, members, opts.today, opts.url("/"));
-  result.skipped.push(...skipped.map((s) => ({ name: s.name, reason: s.reason })));
-  if (opts.dryRun) result.preview = digests.map((d) => ({ name: d.name, slack: !!d.slackUserId, text: d.text, sections: d.sections.map((s) => ({ title: s.title, lines: s.lines })) }));
+  const built = buildDigests(sections, members, opts.today, opts.url("/"));
+  result.skipped.push(...built.skipped.map((s) => ({ name: s.name, reason: s.reason })));
   const emailOf = new Map(rows.map((m) => [m.id, m.email]));
+  const only = opts.only ?? null;
+  const digests = built.digests.filter((d) => {
+    if (inNotifyOnly(only, emailOf.get(d.memberId) ?? null)) return true;
+    result.skipped.push({ name: d.name, reason: NOT_IN_NOTIFY_ONLY });
+    return false;
+  });
+  if (opts.dryRun) result.preview = digests.map((d) => ({ name: d.name, slack: !!d.slackUserId, text: d.text, sections: d.sections.map((s) => ({ title: s.title, lines: s.lines })) }));
   for (const d of digests) {
     let slackUserId = d.slackUserId;
     if (!slackUserId && !opts.dryRun && opts.token) {
