@@ -3,7 +3,8 @@
  * プロジェクトのタスク表。行追加・インライン編集（変更したら即保存）・並べ替え（@dnd-kit/sortable）。
  * 「他の職制に頼む」：受け手職制・担当（受け手職制のメンバー）・合意金額（見込み時間 × 受け手の単価を初期値に提案）
  * 「再依頼」：受けたオーダーの一部を受け手がさらに別の職制に頼む。親の行の下に字下げで並ぶ（並べ替えは 1 段目だけ）
- * 「検収」：依頼元職制の権限者（task.accept）。
+ * 「返事」：頼まれた職制の職制長・上長が「受ける」か「相談する」（ひとこと）で返す（task.respondOrder）。依頼元には「返事待ち」「相談中：ひとこと」が出る。
+ * 「検収」：依頼元職制の権限者（task.accept）。受けた依頼だけ検収できる。
  * 行ごとの権限（perms）はサーバで app/p/_lib/task-perms.ts から出したもの。保存はすべて API 側で同じ判定を通す。
  * 実績時間・コストはサーバで集計済みの値（承認済み／未承認を分けて表示）。
  */
@@ -15,6 +16,7 @@ import { ArrowElbowDownRight, CheckCircle, DotsSixVertical, Handshake, Plus, Tra
 import { Badge, Button, IconPicker, ItemIcon, Modal } from "@/components/ui";
 import { cost } from "@/lib/pl/cost";
 import { splitByHours, tierLabel } from "@/lib/pl/orders";
+import { orderResponseLabel, orderResponseTone, type OrderResponse } from "@/lib/order-response";
 import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
 import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
@@ -58,6 +60,12 @@ export type TaskRowData = {
   /** 受け手が何次受けか（元請け = 1 次。依頼でなければ null）。 */
   tier: number | null;
   perms: TaskPerms;
+  /** 受け手の返事（lib/order-response.ts）。依頼でなければ none。 */
+  response: OrderResponse;
+  /** 相談中のひとこと。 */
+  returnNote: string | null;
+  /** 受け手として返事ができる（task.respondOrder）。 */
+  canRespond: boolean;
 };
 
 export type TaskPerms = { own: boolean; work: boolean; accept: boolean; reorder: boolean; assign: boolean };
@@ -96,6 +104,7 @@ export function TaskTable({
   const [newIcon, setNewIcon] = useState<ItemIconKey | null>(null);
   const [ordering, setOrdering] = useState<TaskRowData | null>(null);
   const [reordering, setReordering] = useState<TaskRowData | null>(null);
+  const [returning, setReturning] = useState<TaskRowData | null>(null);
 
   // 再取得で新しいタスクが来たら並び順を合わせ直す
   const [prevTasks, setPrevTasks] = useState(tasks);
@@ -218,6 +227,9 @@ export function TaskTable({
                           ) : (
                             (members.find((m) => m.id === t.assigneeMemberId)?.name ?? "—")
                           )}
+                          {t.response === "received" ? (
+                            <div className="text-xs text-muted">{t.assigneeMemberId !== null ? "このオーダーの主" : "担当が未定"}</div>
+                          ) : null}
                         </td>
                         <td className={`hub-dates ${!isTaskClosed(t.status) && t.dueDate && t.dueDate < today ? "hub-overdue" : ""}`}>
                           <DateCell canEdit={t.perms.work} value={t.startDate} label="開始日" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { startDate: v })} />
@@ -315,6 +327,13 @@ export function TaskTable({
                             }}
                             onOrder={() => setOrdering(t)}
                             onReorder={() => setReordering(t)}
+                            onReceive={() => {
+                              if (window.confirm(`「${t.title}」を受けます（${shokuseiName(t.receiverShokuseiId)}の仕事になります）`)) void run("POST", `/api/tasks/${t.id}/respond`, { response: "receive" }, "受けました");
+                            }}
+                            onReturn={() => setReturning(t)}
+                            onResend={() => {
+                              if (window.confirm(`「${t.title}」をこのままもう一度頼みますか？（中身を変えるなら「変更」から）`)) void run("POST", `/api/tasks/${t.id}/resend`, undefined, "頼み直しました");
+                            }}
                           />
                         </td>
                         <td>
@@ -413,6 +432,19 @@ export function TaskTable({
             orderRates={orderRates}
             onDone={(text) => {
               setOrdering(null);
+              setStatus({ ok: true, text });
+            }}
+          />
+        ) : null}
+      </Modal>
+
+      <Modal open={returning !== null} onClose={() => setReturning(null)} title="依頼元に相談する">
+        {returning ? (
+          <ReturnForm
+            task={returning}
+            requesterName={shokuseiName(returning.requesterShokuseiId)}
+            onDone={(text) => {
+              setReturning(null);
               setStatus({ ok: true, text });
             }}
           />
@@ -533,7 +565,7 @@ function OrderForm({
       }}
     >
       <p className="text-sm">
-        「{task.title}」を他の職制に頼みます。依頼元は{requesterName}です。金額はこの仕事の予算で、受け手が別の職制と分担するときは、この額を見込み時間の比で分けます。検収すると合意金額が受け手の社内売上・{requesterName}の社内外注になります。
+        「{task.title}」を他の職制に頼みます。依頼元は{requesterName}です。頼むと、受け手の職制長・上長が「受ける」か「相談する」で返事をします。金額・受け手・締め切りを変えると返事待ちに戻ります。金額はこの仕事の予算で、受け手が別の職制と分担するときは、この額を見込み時間の比で分けます。受けてもらったあとに検収すると合意金額が受け手の社内売上・{requesterName}の社内外注になります。
       </p>
       <label>
         <span className="field-label">受け手の職制</span>
@@ -598,6 +630,9 @@ function OrderCell({
   onUnaccept,
   onOrder,
   onReorder,
+  onReceive,
+  onReturn,
+  onResend,
 }: {
   t: TaskRowData;
   shokuseiName: (id: number | null) => string;
@@ -606,6 +641,9 @@ function OrderCell({
   onUnaccept: () => void;
   onOrder: () => void;
   onReorder: () => void;
+  onReceive: () => void;
+  onReturn: () => void;
+  onResend: () => void;
 }) {
   if (t.receiverShokuseiId === null) {
     return t.perms.own ? (
@@ -625,6 +663,7 @@ function OrderCell({
         {t.tier !== null ? <Badge>{tierLabel(t.tier)}</Badge> : null}
       </span>
       <span className="num text-xs text-muted">{t.orderAmount !== null ? formatYen(t.orderAmount) : "金額未定"}</span>
+      <OrderResponseCell t={t} busy={busy} onReceive={onReceive} onReturn={onReturn} onResend={onResend} />
       <span className="flex flex-wrap items-center gap-1 text-xs">
         {t.acceptedAt ? (
           <>
@@ -640,7 +679,7 @@ function OrderCell({
         ) : (
           <>
             <Badge tone={t.status === "canceled" ? "default" : "warning"}>{t.status === "canceled" ? "中止" : "未検収"}</Badge>
-            {t.perms.accept && t.status !== "canceled" ? (
+            {t.perms.accept && t.status !== "canceled" && t.response === "received" ? (
               <button type="button" className="btn btn-primary btn-sm" disabled={busy || t.orderAmount === null} onClick={onAccept}>
                 検収
               </button>
@@ -652,13 +691,85 @@ function OrderCell({
             ) : null}
           </>
         )}
-        {t.perms.reorder ? (
+        {t.perms.reorder && t.response === "received" ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={onReorder} title="受けた仕事を自分の職制と別の職制で分ける">
             <Plus size={16} /> 分担する
           </button>
         ) : null}
       </span>
     </div>
+  );
+}
+
+/** 受け手の返事（返事待ち・受けた・相談中とひとこと）と、受け手の「受ける・相談する」、依頼元の「頼み直す」。 */
+function OrderResponseCell({
+  t,
+  busy,
+  onReceive,
+  onReturn,
+  onResend,
+}: {
+  t: TaskRowData;
+  busy: boolean;
+  onReceive: () => void;
+  onReturn: () => void;
+  onResend: () => void;
+}) {
+  if (t.response === "none" || t.status === "canceled") return null;
+  const label = orderResponseLabel(t.response);
+  return (
+    <span className="flex flex-col gap-1 text-xs">
+      <span className="flex flex-wrap items-center gap-1">
+        <Badge tone={orderResponseTone(t.response)}>{label}</Badge>
+        {t.canRespond && (t.response === "pending" || t.response === "returned") ? (
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={onReceive}>
+            受ける
+          </button>
+        ) : null}
+        {t.canRespond && t.response === "pending" ? (
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={onReturn}>
+            相談する
+          </button>
+        ) : null}
+        {t.perms.own && t.response === "returned" ? (
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={onResend}>
+            このまま頼み直す
+          </button>
+        ) : null}
+      </span>
+      {t.response === "returned" && t.returnNote ? <span className="text-muted">相談：{t.returnNote}</span> : null}
+    </span>
+  );
+}
+
+/** 相談する：受ける前に、依頼元に聞きたいこと・変えてほしいことをひとことで返す。 */
+function ReturnForm({ task, requesterName, onDone }: { task: TaskRowData; requesterName: string; onDone: (message: string) => void }) {
+  const { status, run, busy } = useSaver();
+  const [note, setNote] = useState("");
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run("POST", `/api/tasks/${task.id}/respond`, { response: "return", note }, "相談を送りました").then((r) => {
+          if (r.ok) onDone("相談を送りました");
+        });
+      }}
+    >
+      <p className="text-sm">
+        「{task.title}」を受ける前に、{requesterName}に聞きたいこと・変えてほしいこと（金額・締め切り・中身）を書きます。{requesterName}が中身を直して頼み直すと、もう一度返事をします。
+      </p>
+      <label>
+        <span className="field-label">相談したいこと</span>
+        <textarea className="input" rows={3} required maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：締め切りを 1 週間のばせますか" />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className="btn btn-primary" disabled={busy || !note.trim()}>
+          相談を送る
+        </button>
+        <SaverMessage status={status} />
+      </div>
+    </form>
   );
 }
 

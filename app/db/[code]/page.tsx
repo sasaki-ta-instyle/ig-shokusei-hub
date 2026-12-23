@@ -1,5 +1,6 @@
 /**
- * 職制 DB（spec §5 /db/[code]）。タブ：表／ボード／ガント／カレンダー／受けたオーダー／メンバー（?tab=）。
+ * 職制 DB（spec §5 /db/[code]）。タブ：表／ボード／ガント／カレンダー／受けたオーダー／提案／メンバー（?tab=）。
+ * 提案のタブは、提案できる人（proposal.create）・返事をする人（proposal.decide）・この職制に提案を出したことのある人だけに出す。
  * メンバーは所属（主な職制 → 兼務の順）。全員が見てよい基本情報だけ（/people と同じ範囲）。
  * 絞り込み：ステータス（既定はアーカイブ以外）・会社・メンバー（URL に保持）。
  * 一覧に出すのは can(actor, "project.view") が true のものだけ（非公開を漏らさない）。新規作成は project.create の人だけ。
@@ -37,10 +38,15 @@ import { Board } from "./_components/Board";
 import { NewProjectButton } from "./_components/NewProjectButton";
 import { defaultOwnerId, ownerCandidates } from "@/app/p/_lib/owners";
 import { ReceivedStatus } from "./_components/ReceivedStatus";
+import { OrderResponseControls } from "./_components/OrderResponseControls";
+import { ORDER_RESPONSES, orderResponseOf } from "@/lib/order-response";
 import { canViewPersonCost } from "@/lib/talent/access";
 import { loadPersonCosts } from "@/lib/pl/queries";
 import { sumPersonCosts } from "@/lib/pl";
 import { PersonCostTable } from "@/components/person-cost/PersonCost";
+import { countPendingProposals, loadProposals } from "@/app/db/_lib/proposals";
+import { DecideProposalActions, NewProposalButton, OwnProposalActions } from "./_components/ProposalForms";
+import { PROPOSAL_STATUS_LABEL, proposalTone } from "@/lib/proposals";
 
 const TABS = [
   { key: "table", label: "表" },
@@ -48,6 +54,7 @@ const TABS = [
   { key: "gantt", label: "ガント" },
   { key: "calendar", label: "カレンダー" },
   { key: "orders", label: "受けたオーダー" },
+  { key: "proposals", label: "提案" },
   { key: "members", label: "メンバー" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -81,7 +88,12 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
   if (!s) notFound();
   const sp = await searchParams;
   const tabRaw = param(sp, "tab");
-  const tab: TabKey = tabRaw && TAB_KEYS.has(tabRaw) ? (tabRaw as TabKey) : "table";
+  const tabAsked: TabKey = tabRaw && TAB_KEYS.has(tabRaw) ? (tabRaw as TabKey) : "table";
+  const canPropose = can(actor, "proposal.create", { shokuseiId: s.id });
+  const canDecide = can(actor, "proposal.decide", { shokuseiId: s.id });
+  const showProposals = canPropose || canDecide || (await hasOwnProposal(actor.id, s.id));
+  const tab: TabKey = tabAsked === "proposals" && !showProposals ? "table" : tabAsked;
+  const pendingProposals = await countPendingProposals(actor, s.id);
   const statusRaw = param(sp, "status");
   const statuses: readonly ProjectStatus[] | "all" | null =
     statusRaw === "all" ? "all" : parseProjectStatus(statusRaw) ? [parseProjectStatus(statusRaw)!] : null;
@@ -101,11 +113,12 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
   };
   const memberName = (id: number | null) => masters.members.find((m) => m.id === id)?.name ?? null;
   const projectSort = await getUserSort("dbProjects", actor.id);
-  const loaded = tab === "orders" || tab === "members" ? [] : await loadVisibleProjects(actor, filter);
+  const noProjects = tab === "orders" || tab === "members" || tab === "proposals";
+  const loaded = noProjects ? [] : await loadVisibleProjects(actor, filter);
   const hoursOf = tab === "table" ? await loadProjectHoursSummaries(loaded) : new Map<number, ProjectHoursSummary>();
   const sumOf = (id: number) => hoursOf.get(id) ?? null;
   const projects =
-    tab === "orders" || tab === "members"
+    noProjects
       ? []
       : sortRows(
           loaded,
@@ -162,8 +175,16 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
           }
         />
         <div className="flex flex-col gap-4">
-          <Tabs ariaLabel="表示の切り替え" active={tab} items={TABS.map((t) => ({ key: t.key, label: t.label, href: keep({ tab: t.key }) }))} />
-          {tab !== "orders" && tab !== "members" ? (
+          <Tabs
+            ariaLabel="表示の切り替え"
+            active={tab}
+            items={TABS.filter((t) => t.key !== "proposals" || showProposals).map((t) => ({
+              key: t.key,
+              label: t.key === "proposals" && pendingProposals > 0 ? `${t.label}（${pendingProposals}）` : t.label,
+              href: keep({ tab: t.key }),
+            }))}
+          />
+          {!noProjects ? (
             <Filters
               fields={[
                 {
@@ -278,6 +299,8 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
 
       {tab === "orders" ? <OrdersTab actor={actor} shokuseiId={s.id} masters={masters} /> : null}
 
+      {tab === "proposals" ? <ProposalsTab actor={actor} shokuseiId={s.id} masters={masters} canPropose={canPropose} /> : null}
+
       {tab === "members" ? <MembersTab actor={actor} shokuseiId={s.id} today={today} /> : null}
     </div>
   );
@@ -301,6 +324,102 @@ function HoursCells({ budget, s }: { budget: number | null; s: ProjectHoursSumma
         {s && s.kpi.judged > 0 ? <div className="text-xs text-muted">{s.kpi.judged} 件判定</div> : null}
       </Td>
     </>
+  );
+}
+
+async function hasOwnProposal(memberId: number, shokuseiId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.projectProposals.id })
+    .from(schema.projectProposals)
+    .where(and(eq(schema.projectProposals.shokuseiId, shokuseiId), eq(schema.projectProposals.proposedBy, memberId)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** 提案のタブ：提案するボタン（proposal.create）と、見てよい提案（返事待ち → 決まったもの）。 */
+async function ProposalsTab({
+  actor,
+  shokuseiId,
+  masters,
+  canPropose,
+}: {
+  actor: Actor;
+  shokuseiId: number;
+  masters: Awaited<ReturnType<typeof loadMasters>>;
+  canPropose: boolean;
+}) {
+  const proposals = await loadProposals(actor, shokuseiId);
+  const companies = masters.companies.map((c) => ({ id: c.id, name: c.name }));
+  const companyName = (id: number | null) => masters.companies.find((c) => c.id === id)?.name ?? null;
+  const brandName = (id: number | null) => masters.brands.find((b) => b.id === id)?.name ?? null;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">
+          {canPropose
+            ? "始めたい仕事を職制長・上長に提案できます。「始める」になると、その中身でプロジェクトができ、あなたが主になります。"
+            : "メンバーからの「始めたい仕事」。始めると、その中身でプロジェクトができ、提案した人が主になります。見送るときは理由を書きます。"}
+        </p>
+        {canPropose ? <NewProposalButton shokuseiId={shokuseiId} companies={companies} brands={masters.brands} /> : null}
+      </div>
+      {proposals.length === 0 ? (
+        <EmptyState title="提案はまだありません" description={canPropose ? "右の「プロジェクトを提案する」から出せます。" : "メンバーが提案するとここに並びます。"} />
+      ) : (
+        <div className="flex flex-col gap-3">
+          {proposals.map((p) => {
+            const draft = { id: p.id, name: p.name, icon: p.icon, companyId: p.companyId, brandId: p.brandId, kgi: p.kgi, budgetHours: p.budgetHours, reason: p.reason };
+            const company = companyName(p.companyId);
+            const brand = brandName(p.brandId);
+            return (
+              <article key={p.id} className="flex flex-col gap-2 rounded-[var(--r-md)] bg-surface p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={proposalTone(p.status)}>{PROPOSAL_STATUS_LABEL[p.status]}</Badge>
+                  <ItemIcon icon={p.icon} className="inline align-[-2px]" />
+                  <span className="font-medium">{p.name}</span>
+                  <span className="text-xs text-muted">
+                    提案：{p.proposerName}・{formatDate(todayIso(p.createdAt), { withYear: true })}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap text-sm">{p.reason}</p>
+                <dl className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
+                  <div>
+                    <dt className="inline">会社：</dt>
+                    <dd className="inline">{company ? (brand ? `${company} / ${brand}` : company) : "未設定"}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">KGI：</dt>
+                    <dd className="inline">{p.kgi ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline">予算時間：</dt>
+                    <dd className="inline">{p.budgetHours === null ? "—" : formatHours(Number(p.budgetHours))}</dd>
+                  </div>
+                </dl>
+                {p.status === "approved" ? (
+                  <p className="text-sm">
+                    {formatDate(p.decidedAt, { withYear: true })} に始めました（{p.deciderName ?? "—"}）。
+                    {p.projectId !== null ? (
+                      <Link href={`/p/${p.projectId}`} className="ml-1 underline underline-offset-4">
+                        プロジェクトを開く
+                      </Link>
+                    ) : (
+                      "（プロジェクトは削除されています）"
+                    )}
+                  </p>
+                ) : null}
+                {p.status === "declined" ? (
+                  <p className="text-sm">
+                    {formatDate(p.decidedAt, { withYear: true })} に見送りました（{p.deciderName ?? "—"}）。理由：{p.declineReason}
+                  </p>
+                ) : null}
+                {p.canEditOwn ? <OwnProposalActions draft={draft} companies={companies} brands={masters.brands} /> : null}
+                {p.canDecide ? <DecideProposalActions draft={draft} proposerName={p.proposerName} companies={companies} brands={masters.brands} /> : null}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -429,6 +548,7 @@ async function OrdersTab({
       company: (r) => rank(masters.companies, r.project.companyId),
       project: (r) => r.project.name,
       task: (r) => r.task.title,
+      response: (r) => ORDER_RESPONSES.indexOf(orderResponseOf(r.task)),
       assignee: (r) => masters.members.find((m) => m.id === r.task.assigneeMemberId)?.name ?? null,
       amount: (r) => r.task.orderAmount,
       dueDate: (r) => r.task.dueDate,
@@ -450,6 +570,7 @@ async function OrdersTab({
           <SortTh {...sth} column="company">会社</SortTh>
           <SortTh {...sth} column="project">プロジェクト</SortTh>
           <SortTh {...sth} column="task">タスク</SortTh>
+          <SortTh {...sth} column="response">返事</SortTh>
           <SortTh {...sth} column="assignee">担当</SortTh>
           <SortTh {...sth} column="amount" num>合意金額</SortTh>
           <SortTh {...sth} column="dueDate">締め切り</SortTh>
@@ -475,7 +596,28 @@ async function OrdersTab({
             <ItemIcon icon={t.icon} className="mr-1 inline align-[-2px]" />
             {t.title}
           </Td>
-          <Td>{name(masters.members, t.assigneeMemberId)}</Td>
+          <Td>
+            {(() => {
+              const r = orderResponseOf(t);
+              return r === "none" || t.status === "canceled" ? (
+                "—"
+              ) : (
+                <OrderResponseControls
+                  taskId={t.id}
+                  title={t.title}
+                  response={r}
+                  returnNote={t.returnNote}
+                  canRespond={t.receiverShokuseiId !== null && can(actor, "task.respondOrder", { receiverShokuseiId: t.receiverShokuseiId })}
+                />
+              );
+            })()}
+          </Td>
+          <Td>
+            {name(masters.members, t.assigneeMemberId)}
+            {orderResponseOf(t) === "received" ? (
+              <div className="text-xs text-muted">{t.assigneeMemberId !== null ? "このオーダーの主" : "担当が未定"}</div>
+            ) : null}
+          </Td>
           <Td num>{t.orderAmount !== null ? formatYen(t.orderAmount) : "未定"}</Td>
           <Td className="num text-left">{formatDate(t.dueDate, { withYear: true })}</Td>
           <Td>

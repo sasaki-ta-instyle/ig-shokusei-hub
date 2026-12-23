@@ -25,6 +25,7 @@ import { actualsByMember, actualsByShokusei, actualsByTask, projectHoursSummary,
 import { JUDGEMENT_LABEL } from "@/lib/status";
 import { ganttRowsFor } from "../_lib/gantt";
 import { taskPerms } from "../_lib/task-perms";
+import { orderResponseOf } from "@/lib/order-response";
 import { DeleteProjectButton } from "../_components/DeleteProjectButton";
 import { createMeetingAction } from "../_lib/actions";
 import { ProjectProps, ProjectTitle } from "../_components/ProjectProps";
@@ -342,6 +343,9 @@ export default async function ProjectPage({ params }: Props) {
             requesterShokuseiId: edgeOf.get(t.id)?.requesterShokuseiId ?? p.shokuseiId,
             tier: edgeOf.get(t.id)?.tier ?? null,
             perms: taskPerms(actor, ref, t, t.parentTaskId !== null ? (taskById.get(t.parentTaskId) ?? null) : null),
+            response: orderResponseOf(t),
+            returnNote: t.returnNote,
+            canRespond: t.receiverShokuseiId !== null && can(actor, "task.respondOrder", { receiverShokuseiId: t.receiverShokuseiId }),
           }))}
           totals={{
             estimatedHours: sumHours(tasks.map((t) => t.estimatedHours)),

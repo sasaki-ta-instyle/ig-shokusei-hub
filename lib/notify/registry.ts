@@ -6,7 +6,19 @@ import type { DigestProvider } from "./digest";
 import { goalsProvider } from "./providers/goals";
 import { logsProvider } from "./providers/logs";
 import { onoffProvider } from "./providers/onoff";
+import { ordersInProvider, ordersOutProvider } from "./providers/orders";
 import { projectsProvider } from "./providers/projects";
+import { proposalsInProvider, proposalsOutProvider } from "./providers/proposals";
 import { tasksProvider } from "./providers/tasks";
 
-export const PROVIDERS: readonly DigestProvider[] = [projectsProvider, tasksProvider, onoffProvider, logsProvider, goalsProvider];
+export const PROVIDERS: readonly DigestProvider[] = [
+  projectsProvider,
+  tasksProvider,
+  ordersInProvider,
+  ordersOutProvider,
+  proposalsInProvider,
+  proposalsOutProvider,
+  onoffProvider,
+  logsProvider,
+  goalsProvider,
+];

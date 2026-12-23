@@ -16,6 +16,15 @@ import { loadProject, refOf, type ProjectWithMembers } from "./data";
 import { taskPerms, taskRequester } from "./task-perms";
 import { isItemIcon } from "@/lib/item-icons";
 import { splitByHours } from "@/lib/pl/orders";
+import {
+  NO_ORDER_FIELDS,
+  acceptBlockReason,
+  orderResponseOf,
+  pendingFields,
+  receiveBlockReason,
+  resetsOrderResponse,
+  returnBlockReason,
+} from "@/lib/order-response";
 import { assertProjectBrand } from "@/lib/brand-rule";
 import { deleteArchived } from "@/lib/archive-delete";
 import { insertAgencyTemplate, isAgencyProject } from "./agency";
@@ -123,31 +132,72 @@ export async function createProject(
   const status = v.oneOf(input, "status", "ステータス", PROJECT_STATUSES.filter((s) => s !== "archived"));
   const icon = itemIcon({ icon: input.icon ?? null });
   return db.transaction(async (tx) => {
-    const [{ m }] = await tx
-      .select({ m: max(schema.projects.sortOrder) })
-      .from(schema.projects)
-      .where(eq(schema.projects.shokuseiId, input.shokuseiId));
-    const [row] = await tx
-      .insert(schema.projects)
-      .values({
-        shokuseiId: input.shokuseiId,
-        companyId: input.companyId,
-        name: input.name,
-        icon,
-        status,
-        kgi: input.kgi ?? null,
-        startDate: agency?.startDate ?? null,
-        endDate: agency?.endDate ?? null,
-        createdBy: actor.id,
-        ownerMemberId,
-        sortOrder: (m ?? 0) + 10,
-      })
-      .returning({ id: schema.projects.id });
-    if (agency) await insertAgencyTemplate(tx, { projectId: row.id, shokuseiId: input.shokuseiId, template: agency, actorId: actor.id });
-    // メンバーが作ったときは作った人もアサインする（主を上長にしても、自分の作ったプロジェクトを見て直せるように）
-    await joinProject(tx, row.id, actor.role === "member" && actor.id !== ownerMemberId ? [ownerMemberId, actor.id] : [ownerMemberId]);
-    return row.id;
+    const id = await insertProject(tx, {
+      shokuseiId: input.shokuseiId,
+      companyId: input.companyId,
+      brandId: null,
+      name: input.name,
+      icon,
+      status,
+      kgi: input.kgi ?? null,
+      budgetHours: null,
+      startDate: agency?.startDate ?? null,
+      endDate: agency?.endDate ?? null,
+      createdBy: actor.id,
+      ownerMemberId,
+      // メンバーが作ったときは作った人もアサインする（主を上長にしても、自分の作ったプロジェクトを見て直せるように）
+      memberIds: actor.role === "member" && actor.id !== ownerMemberId ? [ownerMemberId, actor.id] : [ownerMemberId],
+    });
+    if (agency) await insertAgencyTemplate(tx, { projectId: id, shokuseiId: input.shokuseiId, template: agency, actorId: actor.id });
+    return id;
   });
+}
+
+/**
+ * プロジェクトの行を作る（職制 DB の新規作成と、提案を「始める」の両方がここを通る）。権限・入力の確認は呼ぶ側で済ませる。
+ * 並び順は職制の最後。memberIds（主を含める）をプロジェクトのメンバーにする。
+ */
+export async function insertProject(
+  tx: Tx,
+  row: {
+    shokuseiId: number;
+    companyId: number | null;
+    brandId: number | null;
+    name: string;
+    icon: string | null;
+    status: (typeof PROJECT_STATUSES)[number];
+    kgi: string | null;
+    budgetHours: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    createdBy: number;
+    ownerMemberId: number;
+    memberIds: readonly number[];
+  },
+): Promise<number> {
+  const [{ m }] = await tx
+    .select({ m: max(schema.projects.sortOrder) })
+    .from(schema.projects)
+    .where(eq(schema.projects.shokuseiId, row.shokuseiId));
+  const { memberIds, ...values } = row;
+  const [inserted] = await tx
+    .insert(schema.projects)
+    .values({ ...values, sortOrder: (m ?? 0) + 10 })
+    .returning({ id: schema.projects.id });
+  await joinProject(tx, inserted.id, [row.ownerMemberId, ...memberIds]);
+  return inserted.id;
+}
+
+/** 新しいプロジェクト・提案の入力の確認（職制・会社・ブランドがアーカイブされていない、ブランドが会社のもの）。 */
+export async function assertNewProjectTargets(input: { shokuseiId: number; companyId: number | null; brandId: number | null }) {
+  await assertActiveShokusei(input.shokuseiId);
+  if (input.companyId !== null) await assertActiveCompany(input.companyId);
+  await assertBrandFits(input.companyId, input.brandId, null);
+}
+
+/** アイコン：null（なし）か lib/item-icons.ts の一覧のキー。 */
+export function parseItemIcon(raw: unknown): string | null {
+  return itemIcon({ icon: raw });
 }
 
 const PROJECT_KEYS = new Set([
@@ -480,6 +530,14 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   }
   if (has("judgementReason")) set.judgementReason = v.optionalText(src, "judgementReason", "判定の理由", { max: 1000 });
   if (Object.keys(set).length === 0) return { ok: true };
+  // 依頼元が依頼の締め切りを変えたら、合意の中身が変わったので返事待ちに戻す（受け手が進行として変えたときは戻さない）
+  if (
+    perms.own &&
+    set.dueDate !== undefined &&
+    resetsOrderResponse(task, { receiverShokuseiId: task.receiverShokuseiId, orderAmount: task.orderAmount, dueDate: set.dueDate })
+  ) {
+    Object.assign(set, pendingFields(todayIso()));
+  }
   await db.transaction(async (tx) => {
     await tx.update(schema.tasks).set({ ...set, updatedAt: new Date() }).where(eq(schema.tasks.id, taskId));
     // 自職制のタスク（依頼でも再依頼でもない）の担当はプロジェクトのメンバーになる。依頼の担当は受け手の職制なので足さない
@@ -530,11 +588,82 @@ export async function setTaskOrder(actor: Actor, taskId: number, src: Record<str
   // 頼む側は職制に頼む。担当は受け手の職制長が決める（同じ受け手のままなら今の担当を残し、受け手を変えたら外す）
   const assigneeMemberId = receiverShokuseiId === task.receiverShokuseiId ? task.assigneeMemberId : null;
   const orderAmount = v.int(src, "orderAmount", "合意金額", { min: 0, max: 2_000_000_000 });
+  // 初めて頼んだとき・受け手か金額が変わったときは、受け手の返事を取り消して返事待ちにする（同じ中身の保存なら返事はそのまま）
+  const reset = resetsOrderResponse(task, { receiverShokuseiId, orderAmount, dueDate: task.dueDate });
   await db
     .update(schema.tasks)
-    .set({ receiverShokuseiId, assigneeMemberId, orderAmount, updatedAt: new Date() })
+    .set({ receiverShokuseiId, assigneeMemberId, orderAmount, ...(reset ? pendingFields(todayIso()) : {}), updatedAt: new Date() })
     .where(eq(schema.tasks.id, taskId));
   return { ok: true };
+}
+
+/**
+ * 頼まれた依頼に返事をする（受け手の職制の職制長・上長、task.respondOrder）。
+ * { response: "receive", assigneeMemberId? }：受ける。担当（個人）も一緒に決められる（task.assignReceived の人だけ）。
+ * { response: "return", note }：相談する。ひとことは必須。返事待ちのものだけ。
+ */
+export async function respondOrder(actor: Actor, taskId: number, src: Record<string, unknown>) {
+  const { task, project } = await taskOr404(taskId);
+  if (task.receiverShokuseiId === null) throw new v.ValidationError("他の職制から頼まれたタスクだけ返事できます");
+  assertCan(actor, "task.respondOrder", { receiverShokuseiId: task.receiverShokuseiId });
+  assertCan(actor, "project.view", refOf(project));
+  assertKnownKeys(src, new Set(["response", "note", "assigneeMemberId"]));
+  const response = v.oneOf(src, "response", "返事", ["receive", "return"] as const);
+  const today = todayIso();
+  if (response === "receive") {
+    const blocked = receiveBlockReason(task);
+    if (blocked) throw new v.ValidationError(blocked);
+    const set: Partial<typeof schema.tasks.$inferInsert> = { receivedAt: today, returnedAt: null, returnNote: null };
+    if (Object.hasOwn(src, "assigneeMemberId") && src.assigneeMemberId !== null && src.assigneeMemberId !== "") {
+      assertCan(actor, "task.assignReceived", { receiverShokuseiId: task.receiverShokuseiId });
+      const a = v.id(src, "assigneeMemberId", "担当");
+      await assertActiveMembers([a]);
+      await assertMemberInShokusei(a, task.receiverShokuseiId);
+      set.assigneeMemberId = a;
+    }
+    await updateOrderIfUnchanged(task, set);
+    return { ok: true };
+  }
+  const blocked = returnBlockReason(task);
+  if (blocked) throw new v.ValidationError(blocked);
+  const note = v.text(src, "note", "相談したいこと", { max: 1000 });
+  await updateOrderIfUnchanged(task, { returnedAt: today, returnNote: note, receivedAt: null });
+  return { ok: true };
+}
+
+/**
+ * 相談中の依頼を、中身を変えずにもう一度頼む（依頼元。話がついて中身はそのままのとき）。返事待ちに戻る。
+ * 中身を変えるなら、金額・受け手・締め切りを変えれば返事待ちに戻る。
+ */
+export async function resendOrder(actor: Actor, taskId: number) {
+  const { task, project, parent } = await taskOr404(taskId);
+  if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
+  if (orderResponseOf(task) !== "returned") throw new v.ValidationError("相談中の依頼だけ頼み直せます");
+  if (task.status === "canceled") throw new v.ValidationError("中止した依頼は頼み直せません");
+  await updateOrderIfUnchanged(task, pendingFields(todayIso()));
+  return { ok: true };
+}
+
+/** 読んだときから返事・中身が変わっていなければ書く（同時に返事・変更があったら止めて読み直してもらう）。 */
+async function updateOrderIfUnchanged(task: typeof schema.tasks.$inferSelect, set: Partial<typeof schema.tasks.$inferInsert>) {
+  const same = (col: Parameters<typeof eq>[0], val: string | number | null) => (val === null ? isNull(col) : eq(col, val));
+  const rows = await db
+    .update(schema.tasks)
+    .set({ ...set, updatedAt: new Date() })
+    .where(
+      and(
+        eq(schema.tasks.id, task.id),
+        same(schema.tasks.receiverShokuseiId, task.receiverShokuseiId),
+        same(schema.tasks.orderAmount, task.orderAmount),
+        same(schema.tasks.dueDate, task.dueDate),
+        same(schema.tasks.receivedAt, task.receivedAt),
+        same(schema.tasks.returnedAt, task.returnedAt),
+        same(schema.tasks.acceptedAt, task.acceptedAt),
+        ne(schema.tasks.status, "canceled"),
+      ),
+    )
+    .returning({ id: schema.tasks.id });
+  if (rows.length === 0) throw new v.ValidationError("この依頼はほかの人が変えました。読み直してください");
 }
 
 /** 依頼を取り消す（自職制内のタスクに戻す）。担当は依頼元のメンバーでなくなるので外す。 */
@@ -546,7 +675,7 @@ export async function cancelTaskOrder(actor: Actor, taskId: number) {
   if (await hasReorders(taskId)) throw new v.ValidationError("受け手が別の職制に再依頼しています。先に再依頼を消してもらってください");
   await db
     .update(schema.tasks)
-    .set({ receiverShokuseiId: null, orderAmount: null, assigneeMemberId: null, updatedAt: new Date() })
+    .set({ receiverShokuseiId: null, orderAmount: null, assigneeMemberId: null, ...NO_ORDER_FIELDS, updatedAt: new Date() })
     .where(eq(schema.tasks.id, taskId));
   return { ok: true };
 }
@@ -559,6 +688,9 @@ export async function acceptTask(actor: Actor, taskId: number, accepted: boolean
   if (task.receiverShokuseiId === null) throw new v.ValidationError("他の職制に頼んだタスクだけ検収できます");
   if (accepted && task.orderAmount === null) throw new v.ValidationError("合意金額を入れてから検収してください");
   if (accepted && task.status === "canceled") throw new v.ValidationError("中止したタスクは検収できません");
+  // 受け手が受けていないもの（返事待ち・相談中）は検収できない（だれの仕事か決まっていないため）
+  const notReceived = accepted ? acceptBlockReason(task) : null;
+  if (notReceived) throw new v.ValidationError(notReceived);
   await db
     .update(schema.tasks)
     .set({ acceptedAt: accepted ? todayIso() : null, updatedAt: new Date() })
@@ -591,6 +723,8 @@ export async function splitOrder(actor: Actor, parentTaskId: number, src: Record
   if (parent.receiverShokuseiId === null) throw new v.ValidationError("他の職制から受けたタスクだけ分担できます");
   if (parent.orderAmount === null) throw new v.ValidationError("受けた額が決まっていないため分担できません（依頼元に金額を入れてもらってください）");
   if (parent.acceptedAt) throw new v.ValidationError("検収済みのオーダーは分担し直せません");
+  // 分担（再依頼）は受けた仕事を分けること。まだ受けていないものは先に「受ける」
+  if (orderResponseOf(parent) !== "received") throw new v.ValidationError("頼まれた依頼を受けてから分担してください");
   assertKnownKeys(src, new Set(["selfHours", "rows"]));
   const selfHours = splitHours(src, "selfHours", "自分の職制の見込み時間");
   if (!Array.isArray(src.rows) || src.rows.length > 30) throw new v.ValidationError("分担の行が正しくありません");
@@ -628,13 +762,20 @@ export async function splitOrder(actor: Actor, parentTaskId: number, src: Record
   if (open.some((c) => !listed.has(c.id))) throw new v.ValidationError("今の再依頼が全部そろっていません。再読込してください");
 
   const amounts = splitByHours(pool, [selfHours, ...rows.map((r) => r.hours)]);
+  const today = todayIso();
   const ids = await db.transaction(async (tx) => {
     await tx.update(schema.tasks).set({ estimatedHours: String(selfHours), updatedAt: new Date() }).where(eq(schema.tasks.id, parent.id));
     const out: number[] = [];
     for (const [i, r] of rows.entries()) {
       const orderAmount = amounts[i + 1];
       if (r.id !== null) {
-        await tx.update(schema.tasks).set({ estimatedHours: String(r.hours), orderAmount, updatedAt: new Date() }).where(eq(schema.tasks.id, r.id));
+        // 再依頼の金額が変わったら、頼んだ先の返事を取り消して返事待ちにする（依頼元＝この職制が中身を変えたため）
+        const before = open.find((c) => c.id === r.id)!;
+        const reset = resetsOrderResponse(before, { receiverShokuseiId: before.receiverShokuseiId, orderAmount, dueDate: before.dueDate });
+        await tx
+          .update(schema.tasks)
+          .set({ estimatedHours: String(r.hours), orderAmount, ...(reset ? pendingFields(today) : {}), updatedAt: new Date() })
+          .where(eq(schema.tasks.id, r.id));
         out.push(r.id);
       } else {
         const [row] = await tx
@@ -648,6 +789,7 @@ export async function splitOrder(actor: Actor, parentTaskId: number, src: Record
             kpi: r.kpi,
             dueDate: r.dueDate ?? parent.dueDate,
             orderAmount,
+            ...pendingFields(today),
             sortOrder: parent.sortOrder,
           })
           .returning({ id: schema.tasks.id });

@@ -15,7 +15,11 @@ import { addDays, daysUntil } from "@/lib/onoff/dates";
 /** 送る日か（土日・祝日・年末年始休暇でない日。lib/notify/digest.ts の isNotifyDay に勤務ルールを付けたもの）。 */
 export type NotifyDayFn = (d: Date) => boolean;
 
-export type DueStage = { kind: "overdue"; days: number } | { kind: "today" } | { kind: "before"; days: 3 | 7 };
+/**
+ * 段。open は期日の無い「動かしてほしいもの」（返事待ちの依頼・提案、返ってきた相談、決まった提案など）。
+ * 期限切れの下・今日までの上に見出しなしで並ぶ。期日のある種類（プロジェクト・タスク・入退社・ログ・目標シート）は使わない。
+ */
+export type DueStage = { kind: "overdue"; days: number } | { kind: "open" } | { kind: "today" } | { kind: "before"; days: 3 | 7 };
 
 /** 何日前に知らせるか（近い順）。0 = 当日。 */
 export const REMIND_BEFORE_DAYS = [0, 3, 7] as const;

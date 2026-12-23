@@ -136,6 +136,22 @@ export type Resources = {
   "task.workReceived": { receiverShokuseiId: number; assigneeMemberId: number | null };
   /** 受けたオーダーに、受け手の職制のメンバー（個人）を割り振る。受け手の職制長と管理者だけ（頼む側は職制に頼み、人は選ばない）。 */
   "task.assignReceived": { receiverShokuseiId: number };
+  /**
+   * 頼まれたオーダーに返事をする（「受ける」・「相談する」。lib/order-response.ts）。受け手の職制の職制長・上長と管理者。
+   * 受けると、その職制が仕事の持ち主になる。担当（個人）を決めるのは task.assignReceived のまま。
+   */
+  "task.respondOrder": { receiverShokuseiId: number };
+  /**
+   * プロジェクトを職制に提案する（project_proposals）。その職制にいて（主な職制・兼務）、プロジェクトを作れない人だけ
+   * （作れる人は自分で作る）。管理者として見ている管理者・オーナーは出さない。
+   */
+  "proposal.create": { shokuseiId: number };
+  /** 提案に返事をする（「始める」＝プロジェクトを作る／「見送る」）。その職制の職制長・上長と管理者。 */
+  "proposal.decide": { shokuseiId: number };
+  /** 提案を見る。出した本人と、返事をする人（proposal.decide）だけ（決まる前の案なので職制の全員には出さない）。 */
+  "proposal.view": { shokuseiId: number; proposedBy: number };
+  /** 返事待ちの提案を直す・取り下げる。出した本人だけ（返事待ちかは保存処理で確かめる）。 */
+  "proposal.editOwn": { proposedBy: number };
   /** タレントの基本情報（名前・職制・入社日・MBTI）。対象メンバー。 */
   "talent.viewBasic": MemberRef;
   /** その人の現グレードを見る。本人と、メンバーでない人（上長・職制長・管理者）。メンバーは他の人のグレードを見ない。 */
@@ -368,6 +384,15 @@ export const RULES: { [A in Action]: Rule<A> } = {
     (r.assigneeMemberId === a.id && inOwnShokusei(a, r.receiverShokuseiId)),
 
   "task.assignReceived": (a, r) => a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.receiverShokuseiId)),
+  "task.respondOrder": (a, r) =>
+    a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.receiverShokuseiId)),
+
+  // 提案は、プロジェクトを作れない人が上の人に「始めたい」を出すためのもの。作れる人（管理者・職制長・上長・印のあるメンバー）は自分で作る
+  "proposal.create": (a, r) => !isOwner(a) && inOwnShokusei(a, r.shokuseiId) && !can(a, "project.create", r),
+  "proposal.decide": (a, r) =>
+    !isOwner(a) && (a.role === "admin" || ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.shokuseiId))),
+  "proposal.view": (a, r) => a.id === r.proposedBy || can(a, "proposal.decide", { shokuseiId: r.shokuseiId }),
+  "proposal.editOwn": (a, r) => !isOwner(a) && a.id === r.proposedBy,
   "task.accept": (a, r) =>
     a.role === "admin" ||
     ((a.role === "chief" || a.role === "lead") && inOwnShokusei(a, r.requesterShokuseiId)),

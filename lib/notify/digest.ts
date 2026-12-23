@@ -96,11 +96,23 @@ const MAX_LINES = 30;
 /** Slack の section の text は 3000 字まで。見出しの分を残す。 */
 const MAX_CHARS = 2800;
 
-/** 段の並び（0 = 期限切れ）と見出し（期限切れは行ごとに赤丸と日数を付けるので見出しなし）。 */
+/**
+ * 段の並び（0 = 期限切れ）と見出し。期限切れは行ごとに赤丸と日数を付けるので見出しなし。
+ * open（期日の無いもの）は期限切れのすぐ後に見出しなしで並べる（期日の段の見出しの下に紛れないように）。
+ */
 function stageOrder(s: DueStage): number {
-  return s.kind === "overdue" ? 0 : s.kind === "today" ? 1 : s.days === 3 ? 2 : 3;
+  switch (s.kind) {
+    case "overdue":
+      return 0;
+    case "open":
+      return 1;
+    case "today":
+      return 2;
+    case "before":
+      return s.days === 3 ? 3 : 4;
+  }
 }
-const STAGE_HEADING = ["", "今日まで", "3日後", "7日後"] as const;
+const STAGE_HEADING = ["", "", "今日まで", "3日後", "7日後"] as const;
 
 /** 見出し行か（行の数に入れない）。 */
 const isHeading = (l: string) => l.startsWith("_");

@@ -19,6 +19,7 @@ import { db, schema } from "@/db/client";
 import { Badge, ButtonLink, Card, EmptyState, ItemIcon, Table, Td, Th } from "@/components/ui";
 import { WalletBar } from "@/components/stage3/WalletBar";
 import { TASK_STATUS } from "@/lib/status";
+import { orderResponseLabel, orderResponseOf, orderResponseTone } from "@/lib/order-response";
 import { can } from "@/lib/authz";
 import { weekCapacity } from "@/lib/capacity";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
@@ -408,6 +409,7 @@ function ReceivedOrders({ orders, today, shokuseiName }: { orders: MyReceivedOrd
             <Th>仕事</Th>
             <Th>締め切り</Th>
             <Th num>合意金額</Th>
+            <Th>返事</Th>
           </tr>
         }
       >
@@ -426,6 +428,12 @@ function ReceivedOrders({ orders, today, shokuseiName }: { orders: MyReceivedOrd
             </Td>
             <Td className={`tabular-nums whitespace-nowrap ${t.dueDate !== null && t.dueDate < today ? "font-semibold text-error" : ""}`}>{formatDate(t.dueDate, { withYear: true })}</Td>
             <Td num title={t.orderAmount !== null ? formatYen(t.orderAmount) : undefined}>{t.orderAmount !== null ? man(t.orderAmount) : "未定"}</Td>
+            <Td className="whitespace-nowrap">
+              {(() => {
+                const r = orderResponseOf(t);
+                return r === "none" ? "—" : <Badge tone={orderResponseTone(r)}>{orderResponseLabel(r)}</Badge>;
+              })()}
+            </Td>
           </tr>
         ))}
       </Table>

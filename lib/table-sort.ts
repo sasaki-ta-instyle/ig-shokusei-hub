@@ -106,7 +106,7 @@ export const USER_SORT_COLUMNS = {
   dbProjects: ["company", "name", "status", "members", "startDate", "endDate", "progress", "kgi", "url", "budget", "used", "consumption", "overtime", "kpi", "sortOrder"],
   // 全体ガント（/gantt）のプロジェクトの並び。職制の中で並べる
   ganttProjects: ["sortOrder", "startDate", "endDate", "company", "name", "status"],
-  dbOrders: ["requester", "company", "project", "task", "assignee", "amount", "dueDate", "status", "accepted"],
+  dbOrders: ["requester", "company", "project", "task", "response", "assignee", "amount", "dueDate", "status", "accepted"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type UserSortTable = keyof typeof USER_SORT_COLUMNS;

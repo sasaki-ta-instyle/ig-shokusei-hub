@@ -36,7 +36,8 @@ describe("authz", () => {
     const actions: Action[] = [
       "master.view", "master.edit", "project.create", "project.editProps", "project.editKgi", "project.archive", "project.delete", "archive.delete",
       "project.editContent", "project.view", "log.write", "log.approve", "log.selfApprove", "ledger.view", "cost.viewTotal", "cost.viewByMember", "cost.viewPersonTotal",
-      "pl.viewSummary", "pl.view", "pl.confirmPlan", "agency.manage", "expense.create", "task.accept", "task.workReceived", "task.assignReceived",
+      "pl.viewSummary", "pl.view", "pl.confirmPlan", "agency.manage", "expense.create", "task.accept", "task.workReceived", "task.assignReceived", "task.respondOrder",
+      "proposal.create", "proposal.decide", "proposal.view", "proposal.editOwn",
       "talent.viewBasic", "talent.viewGrade", "talent.viewDetail", "talent.viewCompensation", "talent.viewLeadNotes", "talent.writeLeadNote", "talent.editLeadNote", "talent.edit", "talent.editInfra",
       "r360.answer", "r360.viewResult", "r360.admin",
       "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt", "goal.closePeriod", "goal.exportCsv",

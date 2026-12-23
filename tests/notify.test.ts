@@ -12,6 +12,8 @@ import { LOG_LOOKBACK_WEEKS, logBlockReason, logItems, logsProvider, logWeeks } 
 import { onoffBlockReason, onoffItems, onoffProvider, type OnoffStep } from "@/lib/notify/providers/onoff";
 import { projectItems, projectsProvider, type DueProject } from "@/lib/notify/providers/projects";
 import { taskItems, tasksProvider, type DueTask } from "@/lib/notify/providers/tasks";
+import { ordersInProvider, ordersOutProvider } from "@/lib/notify/providers/orders";
+import { proposalsInProvider, proposalsOutProvider } from "@/lib/notify/providers/proposals";
 import { directLead, LOG_ESCALATE_BUSINESS_DAYS } from "@/lib/notify/recipients";
 import { lastNotifyDayOfWeek, nextNotifyDay, notifyDaysBetween, reminderHorizon, reminderStage, type DueStage } from "@/lib/notify/reminder";
 import { PROVIDERS } from "@/lib/notify/registry";
@@ -62,9 +64,19 @@ describe("送る日", () => {
 });
 
 describe("registry", () => {
-  it("種類の key は重ならない。節はプロジェクト → タスク → 入退社 → ログ → 目標シートの順", () => {
-    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "onoff", "logs", "goals"]);
-    expect(PROVIDERS).toEqual([projectsProvider, tasksProvider, onoffProvider, logsProvider, goalsProvider]);
+  it("種類の key は重ならない。節はプロジェクト → タスク → 頼まれた依頼 → 頼んだ依頼 → 返事待ちの提案 → 提案の返事 → 入退社 → ログ → 目標シートの順", () => {
+    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "orders_in", "orders_out", "proposals_in", "proposals_out", "onoff", "logs", "goals"]);
+    expect(PROVIDERS).toEqual([
+      projectsProvider,
+      tasksProvider,
+      ordersInProvider,
+      ordersOutProvider,
+      proposalsInProvider,
+      proposalsOutProvider,
+      onoffProvider,
+      logsProvider,
+      goalsProvider,
+    ]);
   });
 });
 

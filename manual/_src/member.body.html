@@ -55,6 +55,7 @@
           <li><a href="#task">タスクを進める</a></li>
           <li><a href="#slack">毎朝の Slack</a></li>
           <li><a href="#received">他の職制から頼まれた仕事</a></li>
+          <li><a href="#proposal">やりたい仕事を提案する</a></li>
           <li><a href="#meeting">議事録を書く</a></li>
         </ul>
       </div>
@@ -307,6 +308,8 @@
         <tr><td>自分が主のプロジェクトの終了日</td><td>あなた</td><td>あなたと、その職制の職制長・上長</td></tr>
         <tr><td>やったことログ（その週に 1 行も無い）</td><td>週の最後の平日（ふつうは金曜）に「今日まで」</td><td>あなた。3 営業日たっても無ければ上長にも</td></tr>
         <tr><td>目標シート（入力期限のある期で、まだ 1 度も保存していない。目標シートを使っている人だけ）</td><td>あなた</td><td>あなたと上長</td></tr>
+        <tr><td>自分が出したプロジェクトの提案に返事が来た（始まった・見送り）</td><td colspan="2">あなた。返事が出た次の平日の朝に 1 回</td></tr>
+        <tr><td>自分が主のプロジェクトで、他の職制に頼んだ仕事に相談が返ってきた・まだ受けてもらっていない</td><td colspan="2">あなた（<a href="#received">他の職制から頼まれた仕事</a>）</td></tr>
       </table></div>
       <ul>
         <li>過ぎたものは赤い印と「期限切れ ◯日」で、いちばん上に並びます。その下に「今日まで」「3日後」「7日後」</li>
@@ -321,12 +324,46 @@
     <section id="received">
       <div class="section-eyebrow">仕事を進める</div>
       <h2 class="section-title">他の職制から頼まれた仕事</h2>
-      <p class="section-lead">ほかの職制から頼まれた仕事（オーダー）は、自分の職制の職制長が担当を決めます。あなたが担当になると、ホームの「自分のタスク」に出ます。</p>
+      <p class="section-lead">ほかの職制から頼まれた仕事（オーダー）は、まず自分の職制の職制長・上長が「受ける」か「相談する」で返事をし、受けたら担当を決めます。あなたが担当になると、ホームの「自分のタスク」に出ます。担当になったあなたが、このオーダーの<strong>主</strong>です。</p>
       <figure class="shot"><a href="img/db-orders.png" target="_blank"><img src="img/db-orders.png" alt="受けたオーダーのタブ" loading="lazy"></a><figcaption>職制 DB の「受けたオーダー」タブ。自分の職制が頼まれている仕事の一覧</figcaption></figure>
       <ul>
+        <li>「返事」の列が <span class="ui">返事待ち</span> のものは、まだ受けていない依頼です。中身（金額・締め切り）に気になることがあれば、職制長・上長に伝えてください</li>
         <li>担当になったら、そのタスクの<strong>期間・状態・見込み</strong>を自分で動かせます</li>
         <li>ログは、頼んだ側のプロジェクト（例：クリエイティブの「SIMIUS パッケージ撮影」）とタスクを選んで書きます</li>
         <li>終わったら状態を <span class="ui">完了</span> に。頼んだ側が「検収」すると、お金が動きます</li>
+      </ul>
+      <h3 id="order-reply">自分が主のプロジェクトで、他の職制に頼んだとき</h3>
+      <p>頼んだ仕事は、相手の職制長・上長が返事をするまで <span class="ui">返事待ち</span> です。タスク表の「他職制への依頼」に返事が出ます。</p>
+      <ul>
+        <li><span class="ui">受けた</span>：相手が引き受けました。担当が決まると、その人がこのオーダーの主です。検収は受けたあとにできます</li>
+        <li><span class="ui">相談中</span>：相手からひとことが届いています。中身（金額・締め切り）を直して頼み直すか、そのままでよければ <span class="ui">このまま頼み直す</span> を押します</li>
+        <li>金額・受け手・締め切りを変えると、もう一度 <span class="ui">返事待ち</span> になります。タイトルや本文だけの変更では変わりません</li>
+        <li>3 営業日たっても返事が無いときは、毎朝の Slack に届きます</li>
+      </ul>
+    </section>
+
+    <section id="proposal">
+      <div class="section-eyebrow">仕事を進める</div>
+      <h2 class="section-title">やりたい仕事を提案する</h2>
+      <p class="section-lead">「この仕事を始めたい」と思ったら、職制 DB の <span class="ui">提案</span> タブから職制長・上長に提案できます。始まると、そのプロジェクトの主はあなたです。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3>職制 DB の <span class="ui">提案</span> タブを開く</h3>
+        <p>左のメニューの職制 DB から自分の職制を開き、<span class="ui">提案</span> タブへ。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3><span class="ui">プロジェクトを提案する</span> を押す</h3>
+        <p>名前と「なぜやるか」を書きます。KGI・会社・予算時間は分かる範囲で。</p>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>返事を待つ</h3>
+        <p>返事が出るまでは、自分で <span class="ui">直す</span>・<span class="ui">取り下げる</span> ができます。</p>
+      </div></div>
+      <ul>
+        <li><span class="ui">始めた</span>：同じ中身でプロジェクトができ、あなたが主・メンバーになります。中身は職制長・上長が整えることがあります。提案から、できたプロジェクトを開けます</li>
+        <li><span class="ui">見送り</span>：理由が書かれています。理由を読んで、時期や中身を変えてまた出せます</li>
+        <li>返事が出たら、次の平日の朝に Slack で届きます</li>
+        <li>あなたの提案が見えるのは、あなたと職制長・上長だけです</li>
+        <li>自分でプロジェクトを作れる人には、提案のボタンは出ません。そのまま <span class="ui">新規プロジェクト</span> で作ってください</li>
       </ul>
     </section>
 

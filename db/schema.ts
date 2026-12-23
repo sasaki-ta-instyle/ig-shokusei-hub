@@ -61,6 +61,8 @@ export const expenseKindEnum = pgEnum("expense_kind", [
   "staff",
 ]);
 export const expenseStatusEnum = pgEnum("expense_status", ["planned", "committed", "paid"]);
+/** プロジェクトの提案の状態（lib/proposals.ts）。pending = 返事待ち、approved = 始めた（project_id あり）、declined = 見送り（理由あり）、withdrawn = 取り下げ。 */
+export const proposalStatusEnum = pgEnum("proposal_status", ["pending", "approved", "declined", "withdrawn"]);
 /** 職制の予算の出し方。ratio = 売上予算 × 一般比率、labor = 今の人件費（法定福利費込み）÷ 人件費の割合（design.md §4-8 の仮説）。 */
 export const budgetBasisEnum = pgEnum("budget_basis", ["ratio", "labor"]);
 /**
@@ -80,6 +82,7 @@ export type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export type Judgement = (typeof judgementEnum.enumValues)[number];
 export type ExpenseKind = (typeof expenseKindEnum.enumValues)[number];
 export type ExpenseStatus = (typeof expenseStatusEnum.enumValues)[number];
+export type ProposalStatus = (typeof proposalStatusEnum.enumValues)[number];
 export type AgencyBasis = (typeof agencyBasisEnum.enumValues)[number];
 export type TalentUnit = (typeof talentUnitEnum.enumValues)[number];
 export type TalentGranularity = (typeof talentGranularityEnum.enumValues)[number];
@@ -510,8 +513,18 @@ export const tasks = pgTable(
     receiverShokuseiId: integer("receiver_shokusei_id").references(() => shokusei.id),
     /** 合意金額（円）。 */
     orderAmount: integer("order_amount"),
-    /** 検収日。検収済みで支払い確定。 */
+    /** 検収日。検収済みで支払い確定。受けた（received_at あり）オーダーだけ検収できる。 */
     acceptedAt: date("accepted_at"),
+    /**
+     * 返事（lib/order-response.ts の orderResponseOf）：受け手の職制が「受ける」と受けた日。
+     * 依頼元が金額・受け手・締め切りを変えると空に戻る（返事待ち）。
+     */
+    receivedAt: date("received_at"),
+    /** 受け手が「相談する」で返した日とひとこと。受けるか、依頼元が頼み直すと空に戻る。 */
+    returnedAt: date("returned_at"),
+    returnNote: text("return_note"),
+    /** 返事待ちになった日（頼んだ日・頼み直した日）。返事の期限（3 営業日）はここから数える。依頼でなければ null。 */
+    orderSentAt: date("order_sent_at"),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -522,6 +535,53 @@ export const tasks = pgTable(
     index("tasks_assignee_idx").on(t.assigneeMemberId),
     check("tasks_order_amount_nonneg", sql`${t.orderAmount} is null or ${t.orderAmount} >= 0`),
     check("tasks_estimated_nonneg", sql`${t.estimatedHours} is null or ${t.estimatedHours} >= 0`),
+    check("tasks_return_note", sql`${t.returnedAt} is null or (${t.returnNote} is not null and length(trim(${t.returnNote})) > 0)`),
+    check("tasks_received_or_returned", sql`${t.receivedAt} is null or ${t.returnedAt} is null`),
+    check("tasks_accepted_received", sql`${t.acceptedAt} is null or ${t.receivedAt} is not null`),
+    check("tasks_order_sent", sql`(${t.receiverShokuseiId} is null) = (${t.orderSentAt} is null)`),
+  ],
+);
+
+/**
+ * プロジェクトの提案（docs/spec.md §2・§3）。プロジェクトを作れないメンバーが、自分の職制に「こういう仕事を始めたい」と出す。
+ * 職制長・上長が「始める」と、同じ中身でプロジェクトを作り（主と作った人は提案した人）、project_id を入れる。
+ * 「見送る」は理由が要る。返事待ちのあいだは提案した人が直す・取り下げる。提案はプロジェクトではないので、一覧・PL・ガント・ログには出ない。
+ */
+export const projectProposals = pgTable(
+  "project_proposals",
+  {
+    id: serial("id").primaryKey(),
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id),
+    companyId: integer("company_id").references(() => companies.id),
+    brandId: integer("brand_id").references(() => brands.id),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    kgi: text("kgi"),
+    budgetHours: numeric("budget_hours", { precision: 7, scale: 1 }),
+    /** なぜやるか。 */
+    reason: text("reason").notNull(),
+    proposedBy: integer("proposed_by")
+      .notNull()
+      .references(() => members.id),
+    status: proposalStatusEnum("status").notNull().default("pending"),
+    decidedBy: integer("decided_by").references(() => members.id),
+    decidedAt: date("decided_at"),
+    declineReason: text("decline_reason"),
+    /** 始めたときに作ったプロジェクト。プロジェクトを消すと空になる（提案の記録は残す）。 */
+    projectId: integer("project_id").references(() => projects.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("project_proposals_shokusei_idx").on(t.shokuseiId),
+    check("project_proposals_budget_hours_nonneg", sql`${t.budgetHours} is null or ${t.budgetHours} >= 0`),
+    check(
+      "project_proposals_declined_reason",
+      sql`${t.status} <> 'declined' or (${t.declineReason} is not null and length(trim(${t.declineReason})) > 0)`,
+    ),
+    check("project_proposals_decided", sql`${t.status} in ('pending', 'withdrawn') or (${t.decidedBy} is not null and ${t.decidedAt} is not null)`),
   ],
 );
 

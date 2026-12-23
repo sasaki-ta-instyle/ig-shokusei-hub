@@ -10,6 +10,10 @@
  * | 入退社の手順 | 担当者（未定なら担当区分の全員） | 同じ（足さない。入退社は「労務・総務」の印のある人の外へ出さないため） |
  * | ログの未入力 | 本人 | 本人。期限切れが 3 営業日以上続いたら直属の上長にも |
  * | 目標シートの未入力 | 本人 | 本人 ＋ 直属の上長 |
+ * | 頼まれた依頼（返事待ち・担当が未定） | 受け手の職制の職制長・上長 | 同じ |
+ * | 頼んだ依頼（相談が返ってきた・まだ受けてもらっていない） | 依頼元の持ち主（1 段目はプロジェクトの主、再依頼は親のオーダーの担当。いなければ依頼元の職制の職制長） | 同じ |
+ * | 返事待ちの提案 | 提案先の職制の職制長・上長 | 同じ |
+ * | 提案の返事（始めた・見送り） | 提案した人 | — |
  *
  * 直属の上長は members.lead_member_id。いない・アーカイブ済み・本人と同じなら足さない。
  * プロジェクトを見られるか（非公開）は宛先ごとに DigestItem.visibleTo で落とす（ここでは足すだけ）。
@@ -59,4 +63,31 @@ export function logRecipients(memberId: number, overdueBusinessDays: number, mem
 export function goalRecipients(stage: DueStage, memberId: number, members: readonly NotifyMember[]): number[] {
   if (stage.kind !== "overdue") return [memberId];
   return uniq([memberId, directLead(members, memberId)]);
+}
+
+/** 職制長（その職制にいる chief。主か兼務）。 */
+export function shokuseiChiefs(members: readonly NotifyMember[], shokuseiId: number): number[] {
+  return members.filter((m) => m.role === "chief" && m.shokuseiIds.includes(shokuseiId)).map((m) => m.id);
+}
+
+/** 頼まれた依頼は、受け手の職制の職制長・上長（返事をする人）へ。段にかかわらず同じ。 */
+export function orderReceiverRecipients(receiverShokuseiId: number, members: readonly NotifyMember[]): number[] {
+  return shokuseiLeaders(members, receiverShokuseiId);
+}
+
+/**
+ * 頼んだ依頼は、依頼元でその依頼を持っている人へ：1 段目はプロジェクトの主、再依頼は親のオーダーの担当。
+ * その人がいない・アーカイブ済みなら、依頼元の職制の職制長。
+ */
+export function orderRequesterRecipients(
+  o: { requesterOwnerId: number | null; requesterShokuseiId: number },
+  members: readonly NotifyMember[],
+): number[] {
+  const owner = o.requesterOwnerId === null ? undefined : members.find((m) => m.id === o.requesterOwnerId && !m.archived);
+  return owner ? [owner.id] : uniq(shokuseiChiefs(members, o.requesterShokuseiId));
+}
+
+/** 返事待ちの提案は、提案先の職制の職制長・上長へ。 */
+export function proposalDeciderRecipients(shokuseiId: number, members: readonly NotifyMember[]): number[] {
+  return shokuseiLeaders(members, shokuseiId);
 }

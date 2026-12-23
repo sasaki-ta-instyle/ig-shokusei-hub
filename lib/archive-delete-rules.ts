@@ -26,6 +26,7 @@ const REFERENCE_LABEL: Readonly<Record<string, string>> = {
   projects: "プロジェクト",
   project_members: "プロジェクトのメンバー",
   project_agency: "代行",
+  project_proposals: "プロジェクトの提案",
   project_agency_rates: "代行の率（給与の負担）",
   tasks: "タスク",
   meetings: "議事録",

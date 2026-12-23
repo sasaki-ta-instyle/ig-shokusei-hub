@@ -41,13 +41,14 @@
           <li><a href="#tasks">タスク・KPI・判定</a></li>
           <li><a href="#slack">毎朝の Slack</a></li>
           <li><a href="#meeting">議事録からタスクを作る</a></li>
+          <li><a href="#proposal">メンバーからの提案に返事をする</a></li>
         </ul>
       </div>
       <div class="toc-section">
         <div class="toc-title">職制をまたぐ仕事</div>
         <ul class="toc-list">
           <li><a href="#order">他の職制に頼む</a></li>
-          <li><a href="#received">頼まれた仕事の担当を決める</a></li>
+          <li><a href="#received">頼まれた仕事を受ける・担当を決める</a></li>
           <li><a href="#split">受けた仕事を分担する</a></li>
           <li><a href="#accept">検収する・中止する</a></li>
         </ul>
@@ -133,7 +134,8 @@
       <h3>週の始め（月曜）</h3>
       <ul class="checklist">
         <li><span class="ui">ログ</span> の「承認待ち」を見て、先週分を承認する（<a href="#approve">やり方</a>）</li>
-        <li>ホームの<strong>受けたオーダー（担当未定）</strong>を見て、担当を決める（職制長）</li>
+        <li>職制 DB の <span class="ui">受けたオーダー</span> で <span class="ui">返事待ち</span> の依頼に返事をし、受けたものの担当を決める（担当は職制長）</li>
+        <li>職制 DB の <span class="ui">提案</span> タブで、メンバーからの提案に返事をする（<a href="#proposal">やり方</a>）</li>
         <li>ホームの<strong>自分のタスク・遅れ</strong>と、職制 DB の消化率・要注意を見る</li>
       </ul>
       <h3>月に 1 回</h3>
@@ -162,7 +164,8 @@
         <tr><td><span class="ui">表</span></td><td>全体の確認。見出しを押すと並べ替え（自分の並びは覚えます）</td></tr>
         <tr><td><span class="ui">ボード</span></td><td>ステータスごとに並べる。定例で「要注意・要対策」を探すときに</td></tr>
         <tr><td><span class="ui">ガント</span> <span class="ui">カレンダー</span></td><td>日程の重なりを見る</td></tr>
-        <tr><td><span class="ui">受けたオーダー</span></td><td>ほかの職制から頼まれた仕事の一覧（<a href="#received">担当を決める</a>）</td></tr>
+        <tr><td><span class="ui">受けたオーダー</span></td><td>ほかの職制から頼まれた仕事の一覧（<a href="#received">受ける・担当を決める</a>）</td></tr>
+        <tr><td><span class="ui">提案</span></td><td>メンバーからの「始めたい仕事」。返事待ちがあると数が付きます（<a href="#proposal">返事をする</a>）</td></tr>
         <tr><td><span class="ui">メンバー</span></td><td>この職制のメンバー</td></tr>
       </table></div>
       <figure class="shot"><a href="img/db-board.png" target="_blank"><img src="img/db-board.png" alt="ボード" loading="lazy"></a><figcaption>ボード。上のステータス・会社・メンバーで絞り込めます</figcaption></figure>
@@ -268,8 +271,12 @@
         <tr><td>タスクの締め切り（完了・中止でないもの）</td><td>タスクの担当</td><td>担当、プロジェクトの主、担当の上長</td></tr>
         <tr><td>やったことログ（その週に 1 行も無い）</td><td>本人（週の最後の平日）</td><td>本人。3 営業日たっても無ければ上長にも</td></tr>
         <tr><td>目標シート（入力期限のある期で、まだ 1 度も保存していない。目標シートを使っている人だけ）</td><td>本人</td><td>本人と上長</td></tr>
+        <tr><td>頼まれた依頼（返事待ち・受けたが担当が未定）</td><td>受け手の職制の職制長・上長</td><td>返事待ちは 3 営業日を過ぎると「期限切れ」</td></tr>
+        <tr><td>頼んだ依頼（相談が返ってきた・3 営業日たっても受けてもらっていない）</td><td colspan="2">そのプロジェクトの主（分担で頼んだものは、受けたオーダーの担当）。いなければ依頼元の職制長</td></tr>
+        <tr><td>返事待ちの提案</td><td>その職制の職制長・上長</td><td>5 営業日を過ぎると「期限切れ」</td></tr>
       </table></div>
       <ul>
+        <li>返事待ちの依頼・提案や返ってきた相談は、期日の見出しを付けずに「期限切れ」のすぐ下に並びます</li>
         <li>上長として届くのは、<span class="ui">管理</span> → <span class="ui">メンバー</span> で上長に入っている部下の分です</li>
         <li>過ぎたものは赤い印と「期限切れ ◯日」で、いちばん上に並びます。その下に「今日まで」「3日後」「7日後」</li>
         <li>1 人に 1 通にまとめて届きます。何も無い日は届きません</li>
@@ -291,6 +298,18 @@
       <figure class="shot"><a href="img/meeting-modal.png" target="_blank"><img src="img/meeting-modal.png" alt="決定事項をタスクにする" loading="lazy"></a><figcaption>チェックの付いていないチェックリストが候補になります</figcaption></figure>
     </section>
 
+    <section id="proposal">
+      <div class="section-eyebrow">プロジェクト</div>
+      <h2 class="section-title">メンバーからの提案に返事をする</h2>
+      <p class="section-lead">プロジェクトを作れないメンバーは、職制 DB の <span class="ui">提案</span> タブから「始めたい仕事」を出せます。返事をするのは、その職制の職制長・上長です。始めると、提案した人が主のプロジェクトになります。</p>
+      <ul>
+        <li><span class="ui">始める</span>：名前・会社・KGI・予算時間などをその場で整えて、プロジェクトを作ります（ステータスは未着手）。主と作った人は提案した人で、その人はメンバーに入ります。作ったあと、そのプロジェクトのページが開きます</li>
+        <li><span class="ui">見送る</span>：理由を書きます（必須）。理由は提案した人に届くので、次にどうすればよいかも添えます</li>
+        <li>返事待ちの提案があると、タブに数が付きます。5 営業日たっても返事が無いと、毎朝の Slack で「期限切れ」として届きます</li>
+        <li>提案が見えるのは、提案した人とその職制の職制長・上長だけです。返事待ちの提案は、プロジェクトの一覧・PL には出ません</li>
+      </ul>
+    </section>
+
     <section id="order">
       <div class="section-eyebrow">職制をまたぐ仕事</div>
       <h2 class="section-title">他の職制に頼む</h2>
@@ -298,7 +317,7 @@
       <div class="flow">
         <div class="flow-item"><b>1. 頼む</b><span>頼む側がタスクに受け手の職制と金額を付ける</span></div>
         <div class="flow-arrow">→</div>
-        <div class="flow-item"><b>2. 担当を決める</b><span>受け手の職制長が担当（個人）を決める</span></div>
+        <div class="flow-item"><b>2. 受ける</b><span>受け手の職制長・上長が「受ける」か「相談する」で返事をし、職制長が担当（個人）を決める</span></div>
         <div class="flow-arrow">→</div>
         <div class="flow-item"><b>3. 進める</b><span>担当がログを付けて完了にする</span></div>
         <div class="flow-arrow">→</div>
@@ -317,13 +336,30 @@
           <li>担当（個人）は選べません。<strong>受け手の職制長が決めます</strong></li>
         </ul>
       </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3 id="order-reply">返事を見る</h3>
+        <p>頼んだ行には返事が出ます。<span class="ui">返事待ち</span> → <span class="ui">受けた</span> になったら、相手が引き受けた印です。</p>
+        <ul>
+          <li><span class="ui">相談中</span>：相手からのひとことが行に出ます。金額・締め切りを直して頼み直すか、そのままでよければ <span class="ui">このまま頼み直す</span></li>
+          <li>金額・受け手・締め切りを変えると、もう一度 <span class="ui">返事待ち</span> になります（タイトル・本文・KPI だけなら変わりません）</li>
+          <li>検収は受けてもらったあとにできます。返事待ち・相談中でも、中止するまでは財布の「約束済み」に入っています</li>
+        </ul>
+      </div></div>
       <figure class="shot"><a href="img/p-flow.png" target="_blank"><img src="img/p-flow.png" alt="お金の流れ" loading="lazy"></a><figcaption>プロジェクトのページの「お金の流れ」。誰にいくらで頼んだか、検収したかが並びます</figcaption></figure>
     </section>
 
     <section id="received">
       <div class="section-eyebrow">職制をまたぐ仕事</div>
-      <h2 class="section-title">頼まれた仕事の担当を決める</h2>
-      <p class="section-lead">ほかの職制から頼まれると、職制長のホームと職制 DB の「受けたオーダー」に出ます。<strong>担当を決めるのは職制長だけ</strong>です。</p>
+      <h2 class="section-title">頼まれた仕事を受ける・担当を決める</h2>
+      <p class="section-lead">ほかの職制から頼まれると、職制 DB の「受けたオーダー」に <span class="ui">返事待ち</span> で出ます。まず職制長・上長が <span class="ui">受ける</span> か <span class="ui">相談する</span> で返事をします。受けたら担当を決めます。<strong>担当を決めるのは職制長だけ</strong>で、担当になった人がこのオーダーの<strong>主</strong>です。</p>
+      <h3 id="respond">返事をする</h3>
+      <ul>
+        <li><span class="ui">受ける</span>：この金額・締め切りで引き受けます。分担と、頼んだ側の検収は受けたあとにできます</li>
+        <li><span class="ui">相談する</span>：金額・締め切り・中身に相談したいことがあるとき。ひとことを書いて返します。頼んだ側が直して頼み直すと、また <span class="ui">返事待ち</span> になります</li>
+        <li>受けたあとに相談に戻すことはできません。そのときは頼んだ側と話して、中身を変えてもらってください</li>
+        <li>3 営業日たっても返事が無いと、毎朝の Slack で「期限切れ」として届きます</li>
+      </ul>
+      <h3>担当を決める</h3>
       <figure class="shot"><a href="img/c-home-orders.png" target="_blank"><img src="img/c-home-orders.png" alt="ホームの受けたオーダー" loading="lazy"></a><figcaption>ホームの「受けたオーダー（担当未定）」</figcaption></figure>
       <ol>
         <li>職制 DB の <span class="ui">受けたオーダー</span> タブ、またはホームから、頼んだ側のプロジェクトのページを開く</li>
@@ -340,7 +376,7 @@
       <h2 class="section-title">受けた仕事を分担する</h2>
       <p class="section-lead">頼まれた仕事の一部を、さらに別の職制に頼めます（例：PR が受けた告知の一部を EC に頼む）。</p>
       <ol>
-        <li>頼まれたタスクの行の <span class="ui">＋分担する</span> を押す</li>
+        <li>受けたタスクの行の <span class="ui">＋分担する</span> を押す（受けるまでは出ません）</li>
         <li><span class="ui">別の職制に頼む行を足す</span> で、中身・職制・KPI・見込み時間を入れる</li>
         <li>金額は<strong>見込み時間の割合で自動で分かれます</strong>（端数は自分の職制）。<span class="ui">分担を保存する</span></li>
       </ol>
@@ -351,7 +387,7 @@
       <div class="section-eyebrow">職制をまたぐ仕事</div>
       <h2 class="section-title">検収する・中止する</h2>
       <h3>検収</h3>
-      <p>頼んだ仕事が終わったら、<strong>頼んだ側の職制長・上長</strong>がタスクの行の <span class="ui">未検収</span> を押して検収します。確認の画面で OK を押すと、金額が「使った」（頼んだ側）と「社内売上」（受けた側）に入ります。検収したタスクは消せません。</p>
+      <p>頼んだ仕事が終わったら、<strong>頼んだ側の職制長・上長</strong>がタスクの行の <span class="ui">未検収</span> を押して検収します（相手が受けた依頼だけ）。確認の画面で OK を押すと、金額が「使った」（頼んだ側）と「社内売上」（受けた側）に入ります。検収したタスクは消せません。</p>
       <h3>中止</h3>
       <p>途中でやめるときは、頼んだ側が状態を <span class="ui">中止</span> にします。中止にした仕事は約束済みの額から外れます。それまでに付いたログの時間は残ります。</p>
     </section>
@@ -482,10 +518,13 @@
       <div class="table-wrap"><table>
         <tr><th>操作</th><th>メンバー</th><th>上長</th><th>職制長</th></tr>
         <tr><td>プロジェクトを作る</td><td class="c">✕（許可された人は◯）</td><td class="c">◯</td><td class="c">◯</td></tr>
+        <tr><td>プロジェクトを提案する</td><td class="c">◯（作れる人は作る）</td><td class="c">—</td><td class="c">—</td></tr>
+        <tr><td>提案に返事をする（始める・見送る）</td><td class="c">✕</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>プロパティを直す</td><td class="c">✕</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>タスクを足す・進める</td><td class="c">メンバーに入ったもの</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>ほかの職制に頼む</td><td class="c">メンバーに入ったもの</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>検収する</td><td class="c">✕</td><td class="c">◯</td><td class="c">◯</td></tr>
+        <tr><td>頼まれた依頼に返事をする（受ける・相談する）</td><td class="c">✕</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>受けたオーダーの担当を決める</td><td class="c">✕</td><td class="c">✕</td><td class="c">◯</td></tr>
         <tr><td>受けたオーダーを分担する</td><td class="c">担当なら◯</td><td class="c">◯</td><td class="c">◯</td></tr>
         <tr><td>ログを承認する</td><td class="c">✕</td><td class="c">部下</td><td class="c">上長・上長なし</td></tr>

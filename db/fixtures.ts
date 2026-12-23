@@ -233,12 +233,14 @@ async function main() {
         {
           projectId: lp.id, title: "LP のアートディレクション", assigneeMemberId: mid("E"), receiverShokuseiId: sid("cr"),
           startDate: "2026-10-12", dueDate: "2026-12-05", completedAt: "2026-12-04", status: "done",
-          kpi: "トンマナ指示書 1 式", estimatedHours: "240", orderAmount: 1_200_000, acceptedAt: "2026-12-07", sortOrder: 30,
+          kpi: "トンマナ指示書 1 式", estimatedHours: "240", orderAmount: 1_200_000, acceptedAt: "2026-12-07",
+          receivedAt: "2026-10-12", orderSentAt: "2026-10-12", sortOrder: 30,
         },
         {
           projectId: lp.id, title: "LP の実装", assigneeMemberId: mid("F"), receiverShokuseiId: sid("ec"),
           startDate: "2026-12-07", dueDate: "2027-01-20", completedAt: "2027-01-19", status: "done",
-          kpi: "本番公開", estimatedHours: "400", orderAmount: 2_000_000, acceptedAt: "2027-01-22", sortOrder: 40,
+          kpi: "本番公開", estimatedHours: "400", orderAmount: 2_000_000, acceptedAt: "2027-01-22",
+          receivedAt: "2026-12-07", orderSentAt: "2026-12-07", sortOrder: 40,
         },
         {
           projectId: uptis.id, title: "プレスリリース作成（1 本）", assigneeMemberId: mid("B"),
