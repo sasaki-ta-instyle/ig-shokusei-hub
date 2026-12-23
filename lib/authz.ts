@@ -109,7 +109,7 @@ export type Resources = {
   "cost.viewByMember": { memberId: number };
   /**
    * 一人にかかっている金額の合計（月収・手当・法定福利費・個人のツール・確定拠出と共通のツール・PL に入らないアカウント）。
-   * 管理者と、その人の主な職制が自分の主な職制の職制長だけ（兼務の職制長・上長・メンバー・本人には出さない）。
+   * 管理者と、その人の主な職制に入っている職制長（兼務を含む）だけ。この権限がある人は自分の分も見る。上長・メンバー・オーナーの見え方には出さない。
    * 「人ごとの円は本人と管理者だけ」の例外で、職制長が職制の人にかかるお金を見て判断するため。
    */
   "cost.viewPersonTotal": { memberId: number; primaryShokuseiId: number | null };
@@ -346,9 +346,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
     (r.ownerMemberId !== null && r.ownerMemberId === a.id),
   // 人ごとの円は給与が透けるので、管理者（管理者として見ているとき）と本人だけ。上長・職制長にも出さない
   "cost.viewByMember": (a, r) => a.role === "admin" || isOwner(a) || a.id === r.memberId,
-  // 一人にかかっている金額は管理者と、その人の主な職制に入っている職制長（兼務で入っている職制長も）だけ。本人（管理者でも）・オーナーの見え方には出さない
+  // 一人にかかっている金額は管理者と、その人の主な職制に入っている職制長（兼務で入っている職制長も）だけ。自分の分も同じ条件で見る。オーナーの見え方には出さない
   "cost.viewPersonTotal": (a, r) =>
-    a.id !== r.memberId &&
     !isOwner(a) &&
     (a.role === "admin" || (a.role === "chief" && r.primaryShokuseiId !== null && inOwnShokusei(a, r.primaryShokuseiId))),
 

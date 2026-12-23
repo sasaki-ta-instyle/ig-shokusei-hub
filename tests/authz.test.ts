@@ -456,8 +456,12 @@ describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", (
     expect(can(actor("chief", { shokuseiIds: new Set([PR, CR]) }), "cost.viewPersonTotal", inOther)).toBe(true);
   });
 
-  it("does not let anyone see their own total (admin included)", () => {
-    expect([admin, chief, lead, member].map((a) => can(a, "cost.viewPersonTotal", { memberId: a.id, primaryShokuseiId: PR }))).toEqual([false, false, false, false]);
+  it("lets admins and chiefs see their own total, but not leads or members", () => {
+    expect([admin, chief, lead, member].map((a) => can(a, "cost.viewPersonTotal", { memberId: a.id, primaryShokuseiId: PR }))).toEqual([true, true, false, false]);
+  });
+
+  it("does not let a chief see their own total when their primary 職制 is not one they belong to", () => {
+    expect(can(actor("chief", { shokuseiIds: new Set([PR]) }), "cost.viewPersonTotal", { memberId: 10, primaryShokuseiId: CR })).toBe(false);
   });
 
   it("does not let an owner view see person totals", () => {

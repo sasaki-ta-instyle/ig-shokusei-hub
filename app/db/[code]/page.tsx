@@ -357,7 +357,6 @@ async function MembersTab({ actor, shokuseiId, today }: { actor: Actor; shokusei
         <section className="mt-6 flex flex-col gap-3" aria-label="かかっている金額">
           <h3>かかっている金額</h3>
           <PersonCostTable rows={costRows} total={sumPersonCosts(costRows.map((r) => r.cost))} />
-          {members.some((m) => m.kind === "primary" && m.id === actor.id) ? <p className="text-xs text-muted">自分の分は表にも合計にも入っていません。</p> : null}
         </section>
       ) : null}
     </div>
