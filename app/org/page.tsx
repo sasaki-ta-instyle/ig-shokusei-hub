@@ -103,9 +103,8 @@ function OrgChartView({
   chart: NonNullable<NonNullable<Awaited<ReturnType<typeof loadOrgChart>>>["chart"]>;
   toView: (p: OrgPerson) => OrgPersonView;
 }) {
-  const hasExtras = chart.divisions.some((d) => d.clients.length > 0 || d.units.some((u) => u.services.length > 0));
   return (
-    <OrgTreeFrame hasExtras={hasExtras}>
+    <OrgTreeFrame>
       {/* いちばん上 → 部門 → 職制 を ul/li の入れ子で組み、つなぐ線は org.css の疑似要素で描く */}
       <ul className="org-lv org-lv-root">
         <li className="org-node">

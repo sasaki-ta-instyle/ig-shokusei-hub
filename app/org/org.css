@@ -152,9 +152,8 @@
   box-shadow: 0 1px 0 var(--color-surface-2);
 }
 
-/* ─── クライアント・サービス（「クライアント・サービスも出す」のときだけ） ─── */
-.org-extras { display: none; }
-.is-extras .org-extras {
+/* ─── クライアント・サービス（いつも出す） ─── */
+.org-extras {
   display: flex;
   flex-direction: column;
   gap: 4px;
