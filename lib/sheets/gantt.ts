@@ -21,6 +21,8 @@ export type CompanyGanttProject = {
   sortOrder: number;
   /** 名前の横に出す文字（責任者など）。 */
   sublabel?: string;
+  /** 職制の色（職制ハブの shokusei.color。名前の前に色の点を出す）。 */
+  color?: string | null;
 };
 
 export type CompanyGanttTask = {
@@ -105,7 +107,16 @@ export function buildCompanyGanttRows(input: {
   }
 
   type Block = { project: GanttRow; tasks: GanttRow[] };
-  const block = (key: string, entityId: number, label: string, pjId: string | null, status: string | null, sublabel: string | undefined, ts: CompanyGanttTask[]): Block => {
+  const block = (
+    key: string,
+    entityId: number,
+    label: string,
+    pjId: string | null,
+    status: string | null,
+    sublabel: string | undefined,
+    ts: CompanyGanttTask[],
+    color?: string | null,
+  ): Block => {
     const href = input.projectHref?.(pjId);
     const taskRows: GanttRow[] = ts.map((t) => {
       const r = sheetTaskSpan(t);
@@ -143,6 +154,7 @@ export function buildCompanyGanttRows(input: {
         editable: false,
         overdue: !done && taskRows.some((r) => r.overdue),
         done,
+        ...(color ? { color } : {}),
       },
       tasks: taskRows,
     };
@@ -154,7 +166,7 @@ export function buildCompanyGanttRows(input: {
   for (const p of input.projects) {
     const ts = tasksBy.get(p.pjId);
     if (!ts || ts.length === 0) continue;
-    const b = block(`p:${p.id}`, p.id, p.name, p.pjId, p.status, p.sublabel, ts);
+    const b = block(`p:${p.id}`, p.id, p.name, p.pjId, p.status, p.sublabel, ts, p.color);
     if (b.project.start === null) {
       undated.push(b);
       continue;

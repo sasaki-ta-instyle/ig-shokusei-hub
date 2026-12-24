@@ -13,7 +13,7 @@ export function Field({ label, error, hint, htmlFor, children }: FieldProps & { 
         </label>
       ) : null}
       {children}
-      {hint ? <div className="mt-1 text-xs text-muted">{hint}</div> : null}
+      {hint ? <div className="field-hint">{hint}</div> : null}
       {error ? <div className="field-error">{error}</div> : null}
     </div>
   );

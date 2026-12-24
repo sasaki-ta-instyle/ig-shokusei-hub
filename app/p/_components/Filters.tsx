@@ -11,7 +11,7 @@ export function Filters({ fields }: { fields: FilterField[] }) {
   const sp = useSearchParams();
   const [pending, startTransition] = useTransition();
   return (
-    <div className="hub-filters" aria-busy={pending}>
+    <div className="hub-filters form-row" aria-busy={pending}>
       {fields.map((f) => (
         <label key={f.name}>
           <span className="field-label">{f.label}</span>
@@ -34,7 +34,7 @@ export function Filters({ fields }: { fields: FilterField[] }) {
           </select>
         </label>
       ))}
-      {pending ? <span className="pb-2 text-xs text-muted">読み込み中…</span> : null}
+      {pending ? <span role="status" className="text-xs text-muted">読み込み中…</span> : null}
     </div>
   );
 }

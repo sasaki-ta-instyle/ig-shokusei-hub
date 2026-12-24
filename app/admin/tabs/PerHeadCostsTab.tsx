@@ -74,7 +74,7 @@ export async function PerHeadCostsTab({ readOnly }: { readOnly: boolean }) {
       {readOnly ? null : (
         <section className="card">
           <h4 className="mb-4">1 人あたりの費用を追加</h4>
-          <ActionForm action={savePerHeadCost} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={savePerHeadCost} submitLabel="追加" className="flex-wrap">
             <Input label="名前" name="name" required maxLength={40} placeholder="Google Workspace" className="w-48" />
             <Input label="適用開始日" name="effectiveOn" type="date" defaultValue={today} required />
             <Input label="月額（円/人）" name="monthlyAmount" type="number" min={0} step={1} required className="w-32 text-right" />

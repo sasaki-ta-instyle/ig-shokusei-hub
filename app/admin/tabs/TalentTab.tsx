@@ -73,13 +73,13 @@ export async function TalentTab({ canDelete }: { canDelete: boolean }) {
 
         <div className="card mt-6">
           <h4 className="mb-4">指標を追加</h4>
-          <ActionForm action={saveTalentMetric} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={saveTalentMetric} submitLabel="追加" className="flex-wrap">
             <Input label="キー（英小文字・数字・_）" name="key" placeholder="late_count" required className="w-48" />
             <Input label="表示名" name="label" required className="w-56" />
             <Select label="単位" name="unit" options={talentUnitEnum.enumValues.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} />
             <Select label="区切り" name="granularity" options={talentGranularityEnum.enumValues.map((g) => ({ value: g, label: GRANULARITY_LABEL[g] }))} />
             <Select label="見られる範囲" name="visibility" defaultValue="line" options={VISIBILITY_OPTIONS} />
-            <label className="flex items-center gap-2 pb-2 text-sm">
+            <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="comparePrevious" />
               前期と比べる
             </label>

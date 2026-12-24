@@ -58,7 +58,7 @@ export async function AssignmentsTab({ periodId, readOnly }: { periodId: number;
       {readOnly ? null : (
         <section className="card">
           <h4 className="mb-4">担当を追加</h4>
-          <ActionForm action={saveAssignment} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={saveAssignment} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="periodId" value={periodId} />
             <Select label="職制" name="shokuseiId" options={shokuseiOptions} required className="w-40" />
             <Select label="会社" name="companyId" options={companyOptions} required className="w-40" />

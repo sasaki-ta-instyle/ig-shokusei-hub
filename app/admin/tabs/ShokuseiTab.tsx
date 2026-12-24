@@ -98,7 +98,7 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
       {readOnly ? null : (
         <section className="card">
           <h4 className="mb-4">職制を追加</h4>
-          <ActionForm action={saveShokusei} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={saveShokusei} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="periodId" value={periodId} />
             <Input label="コード" name="code" placeholder="pr" required className="w-24" />
             <Input label="名前" name="name" required className="w-40" />

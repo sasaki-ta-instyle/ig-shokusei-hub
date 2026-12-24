@@ -412,7 +412,7 @@ export default async function ProjectPage({ params }: Props) {
         )}
         {canEditContent ? (
           <Card tone="default">
-            <ActionForm action={createMeetingAction} submitLabel="議事録を作る" className="flex-wrap items-end">
+            <ActionForm action={createMeetingAction} submitLabel="議事録を作る" className="flex-wrap">
               <input type="hidden" name="projectId" value={p.id} />
               <Input label="タイトル" name="title" required placeholder="定例 #1" className="w-64" />
               <Input label="日時" name="heldAt" type="datetime-local" required defaultValue={nowJstLocal()} className="w-56" />

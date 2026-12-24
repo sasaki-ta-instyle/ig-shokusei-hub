@@ -20,13 +20,12 @@ export async function OrgChartTab() {
     <div className="flex max-w-3xl flex-col gap-8">
       <section className="card flex flex-col gap-4">
         <h4>読み込み元</h4>
-        <ActionForm action={saveOrgSource} className="flex-wrap items-end">
+        <ActionForm action={saveOrgSource} className="[&>div]:min-w-0 [&>div]:flex-1">
           <Input
             label="組織図のスプレッドシートの URL"
             name="sourceUrl"
             defaultValue={source ? orgSheetUrl(source) : ""}
             placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…"
-            className="w-[480px] max-w-full"
             hint="読みたいタブを開いた状態の URL を貼ると、そのタブ（#gid=…）を読みます。タブの指定が無ければ、表示中のタブの先頭を読みます。"
           />
         </ActionForm>

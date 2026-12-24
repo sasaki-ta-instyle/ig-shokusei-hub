@@ -79,7 +79,7 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
       {readOnly ? null : (
         <section className="card">
           <h4 className="mb-4">会社を追加</h4>
-          <ActionForm action={saveCompany} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={saveCompany} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="periodId" value={periodId} />
             <Input label="会社" name="name" required className="w-40" />
             <Select label="業態" name="businessType" options={BUSINESS_TYPE_OPTIONS} defaultValue="other" className="w-44" />
@@ -163,7 +163,7 @@ function BrandsSection({
       {readOnly ? null : (
         <section className="card">
           <h4 className="mb-4">ブランド・プロジェクトを追加</h4>
-          <ActionForm action={saveBrand} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={saveBrand} submitLabel="追加" className="flex-wrap">
             <Select label="会社" name="companyId" options={activeCompanies.map((c) => ({ value: c.id, label: c.name }))} placeholder="選んでください" required className="w-56" />
             <Input label="ブランド・プロジェクト" name="name" required className="w-56" />
             <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={10} required className="w-20" />

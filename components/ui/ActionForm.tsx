@@ -1,6 +1,8 @@
 "use client";
 /**
  * Server Action を呼ぶフォーム。結果（ok / error）をボタンの横に出す。
+ * 横並びのそろえ方は .form-row の決まり（app/globals.css）に従う：ラベル付きの欄があれば上そろえ、
+ * ボタン・結果の文字は入力欄と同じ高さ・同じ上端。呼び出し側で items-end などを足さない。
  * 送信後にフォームを空に戻さない（エラー時に入力が消えないように）。
  * 表の 1 行を 1 フォームにしたいときは id を渡し、行の入力欄に form={id} を付ける。
  *
@@ -18,6 +20,7 @@ export function ActionForm({
   children,
   submitLabel = "保存",
   submitVariant = "primary",
+  submitSize = "sm",
   confirmMessage,
   className,
   disabled,
@@ -28,6 +31,8 @@ export function ActionForm({
   children?: ReactNode;
   submitLabel?: string;
   submitVariant?: "primary" | "secondary" | "danger" | "accent";
+  /** ボタンの大きさ。既定は小（フォームの中）。ページの見出しの横に並べるときは md（ほかの見出しのボタンと同じ大きさ）。 */
+  submitSize?: "sm" | "md";
   /** 送信前に確認する文（削除など）。 */
   confirmMessage?: string;
   className?: string;
@@ -46,7 +51,7 @@ export function ActionForm({
   return (
     <form
       id={id}
-      className={["flex items-center gap-3", className ?? ""].join(" ")}
+      className={["form-row flex items-center gap-3", className ?? ""].join(" ")}
       onSubmit={(e) => {
         e.preventDefault();
         if (confirmMessage && !window.confirm(confirmMessage)) return;
@@ -55,7 +60,7 @@ export function ActionForm({
       }}
     >
       {children}
-      <button type="submit" className={`btn btn-sm btn-${submitVariant}`} disabled={pending || disabled}>
+      <button type="submit" className={`btn ${submitSize === "sm" ? "btn-sm " : ""}btn-${submitVariant}`} disabled={pending || disabled}>
         {pending ? "保存中…" : submitLabel}
       </button>
       {state ? (

@@ -672,7 +672,7 @@ export default async function PlPage({
         ) : null}
         {canAddExpense ? (
           <Card title="社外支出を登録" className="mt-4">
-            <ActionForm action={createExpense} submitLabel="登録" className="flex-wrap items-end">
+            <ActionForm action={createExpense} submitLabel="登録" className="flex-wrap">
               <input type="hidden" name="shokuseiId" value={shokusei.id} />
               <input type="hidden" name="periodId" value={period.id} />
               <Labeled label="日付">
@@ -797,7 +797,7 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
       )}
       {editable ? (
         <Card title="職制インフラを追加" className="mt-4">
-          <ActionForm action={addShokuseiTool} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={addShokuseiTool} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="shokuseiId" value={shokuseiId} />
             <ToolNameAmountFields idPrefix="shokusei-tool" namePlaceholder="Figma チームプラン" />
             <Labeled label="適用日">

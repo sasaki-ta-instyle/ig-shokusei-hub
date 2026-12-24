@@ -6,6 +6,14 @@
  * - 区切りは背景の段差（bg → surface → surface-2 → surface-3 → text）。構造の区切りに border を使わない
  */
 :root {
+  /* フォームの高さ（ルートの文字が 14px なので、半端な値にならないよう行の高さを px で決める）
+     入力欄 = 文字の行 20px + 上下 padding 8px×2 = 36px。ラベル = 行 18px + 下の余白 4px */
+  --control-line: 20px;
+  --control-height: calc(var(--control-line) + 16px);
+  --field-label-line: 18px;
+  --field-label-gap: 4px;
+  --field-label-block: calc(var(--field-label-line) + var(--field-label-gap));
+
   /* Backgrounds */
   --color-bg: #ffffff;
   --color-surface: #f3f1ee;
@@ -361,6 +369,7 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
   border: none;
   border-radius: var(--r-sm);
   font-size: 0.875rem;
+  line-height: var(--control-line);
   color: var(--color-text);
   transition: background var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -406,13 +415,51 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
   display: block;
   font-size: 0.75rem;
   font-weight: 500;
+  line-height: var(--field-label-line);
   color: var(--color-text-muted);
-  margin-bottom: 4px;
+  margin-bottom: var(--field-label-gap);
 }
 .field-error {
   font-size: 0.75rem;
   color: var(--color-error);
   margin-top: 4px;
+}
+.field-hint {
+  font-size: 0.75rem;
+  line-height: calc(1 / 0.75); /* Tailwind の text-xs と同じ */
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+
+/* ─── 横並びのフォーム（.form-row。ActionForm は既定で付く） ───
+   決まり：ラベルの上端と入力欄の上端をそろえ、ヒント・エラーは入力欄の下にぶら下げる。
+   下そろえ（items-end）だと、ヒントのある欄だけ入力欄が上に浮き、ボタンも入力欄より低くなる。
+   - 入力欄のある行では、ボタン・結果の文字（role=status）・補足の文字（.form-note）を入力欄と同じ高さ（--control-height）にし、文字は縦の真ん中に置く
+   - ラベル付きの欄がある行は上そろえにし、ラベルの無い子（ボタン・結果の文字・チェックボックス・
+     ラベル無しの入力欄）はラベルの高さ（--field-label-block）だけ下げて、入力欄と上端をそろえる
+   - 縦並び（flex-col）は対象外。ここは layer の外なので、呼び出し側の Tailwind（items-end 等）より優先される */
+.form-row:not(.flex-col):has(.input, .select) > .btn,
+.form-row:not(.flex-col):has(.input, .select) > [role="status"],
+.form-row:not(.flex-col):has(.input, .select) > .form-note,
+.form-row:not(.flex-col):has(.input, .select) > label:not(:has(> .field-label)) {
+  min-height: var(--control-height);
+}
+.form-row:not(.flex-col):has(.input, .select) > [role="status"],
+.form-row:not(.flex-col):has(.input, .select) > .form-note {
+  display: inline-flex;
+  align-items: center;
+}
+.form-row:not(.flex-col):has(> * > .field-label) {
+  align-items: flex-start;
+}
+.form-row:not(.flex-col):has(> * > .field-label) > :not(:has(> .field-label)) {
+  margin-top: var(--field-label-block);
+}
+/* 横並びでは、ヒント・エラーの長い文で欄の幅が広がらないようにする（欄の幅は入力欄で決まり、文はその幅で折り返す）。
+   広がると、ボタンだけ次の行に落ちる */
+.form-row:not(.flex-col) > * > :is(.field-hint, .field-error) {
+  width: 0;
+  min-width: 100%;
 }
 
 .card {

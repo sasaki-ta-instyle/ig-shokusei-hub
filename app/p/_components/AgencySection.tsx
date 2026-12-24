@@ -120,7 +120,7 @@ export function AgencySection({
               </tr>
             ))}
           </Table>
-          <ActionForm action={saveAgencyRateAction} submitLabel="率を足す" className="flex-wrap items-end">
+          <ActionForm action={saveAgencyRateAction} submitLabel="率を足す" className="flex-wrap">
             <input type="hidden" name="projectId" value={projectId} />
             {isShare ? (
               <Select label="負担するメンバー" name="memberId" required placeholder="選ぶ" options={members.map((m) => ({ value: m.id, label: m.name }))} className="w-44" />

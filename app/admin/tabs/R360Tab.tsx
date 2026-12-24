@@ -38,7 +38,7 @@ export async function R360Tab({ cycleParam }: { cycleParam: number | null }) {
 
       <div className="grid grid-cols-[1fr_2fr] gap-6">
         <Card title="期を作る">
-          <ActionForm action={createR360Cycle} submitLabel="下書きで作る" className="flex-wrap items-end">
+          <ActionForm action={createR360Cycle} submitLabel="下書きで作る" className="flex-wrap">
             <Input id="r360-name" label="名前" name="name" required maxLength={100} placeholder="2027年 上期 360度評価" />
             <Input
               id="r360-period"

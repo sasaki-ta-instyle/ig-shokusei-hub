@@ -28,13 +28,15 @@ type ProjectRow = { pjId: string; name: string; ownerMemberId: number | null; ow
 export function companyProjectSortGetters<P extends ProjectRow>(
   counts: ReadonlyMap<string, ProjectCounts>,
   personLabel: PersonLabel,
+  /** 職制の並べ方。渡さなければシートの文字で並べる（会社DB の画面は職制ハブの職制の並び順を渡す）。 */
+  shokuseiValue?: (p: P) => SortValue,
 ): Record<"pjId" | "name" | "owner" | "shokusei" | "open" | "overdue" | "noDue" | "status" | "sortOrder", (p: P) => SortValue> {
   const c = (p: P) => counts.get(p.pjId) ?? { open: 0, overdue: 0, noDue: 0 };
   return {
     pjId: (p) => p.pjId,
     name: (p) => p.name,
     owner: (p) => personLabel(p.ownerMemberId, p.ownerName),
-    shokusei: (p) => p.shokuseiLabel,
+    shokusei: shokuseiValue ?? ((p) => p.shokuseiLabel),
     open: (p) => c(p).open,
     overdue: (p) => c(p).overdue,
     noDue: (p) => c(p).noDue,

@@ -211,6 +211,31 @@ describe("会社DB のガントの行", () => {
   });
 });
 
+describe("会社DB の職制（職制ハブの職制に当てたもの）", () => {
+  it("職制の並べ方を渡すと、その順（職制ハブの並び順）で並ぶ。渡さなければシートの文字", () => {
+    const ps = [
+      { pjId: "A", name: "a", ownerMemberId: null, ownerName: null, shokuseiLabel: "新規/モール", status: null, rank: 2 },
+      { pjId: "B", name: "b", ownerMemberId: null, ownerName: null, shokuseiLabel: "CS", status: null, rank: 3 },
+      { pjId: "C", name: "c", ownerMemberId: null, ownerName: null, shokuseiLabel: "クリエイティブ", status: null, rank: 1 },
+    ];
+    const byHub = companyProjectSortGetters<(typeof ps)[number]>(new Map(), label, (p) => p.rank);
+    expect(sortRows(ps, byHub, { column: "shokusei", dir: "asc" }).map((p) => p.pjId)).toEqual(["C", "A", "B"]);
+    const bySheet = companyProjectSortGetters<(typeof ps)[number]>(new Map(), label);
+    expect(sortRows(ps, bySheet, { column: "shokusei", dir: "asc" }).map((p) => p.pjId)[0]).toBe("B");
+  });
+
+  it("ガントのプロジェクトの行に職制の色を渡す（無ければ付けない）", () => {
+    const rows = buildCompanyGanttRows({
+      projects: [{ ...gp(1, "PJ001", "全体", 0), color: "marketing" }, gp(2, "PJ002", "全体", 1)],
+      tasks: [gt(10, "PJ001", null, "2026-12-20"), gt(11, "PJ002", null, "2026-12-21")],
+      today: TODAY,
+    });
+    expect(rows.find((r) => r.key === "p:1")?.color).toBe("marketing");
+    expect(rows.find((r) => r.key === "p:2")?.color).toBeUndefined();
+    expect(rows.find((r) => r.key === "t:10")?.color).toBeUndefined();
+  });
+});
+
 describe("人のページの「会社のプロジェクト」", () => {
   const companies = [
     { id: 2, name: "メビウス製薬" },

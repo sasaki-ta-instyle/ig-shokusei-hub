@@ -52,12 +52,12 @@ export function GradeChangeForm({ memberId, today, currentGrade }: { memberId: n
   const ref = guideSalary(grade, effectiveOn);
   const options = gradeOptions(/^\d{4}-\d{2}-\d{2}$/.test(effectiveOn) ? effectiveOn : today);
   return (
-    <ActionForm action={addGradeChange} submitLabel="グレードを記録" className="flex-wrap items-end">
+    <ActionForm action={addGradeChange} submitLabel="グレードを記録" className="flex-wrap">
       <input type="hidden" name="memberId" value={memberId} />
       <Select id="grade-grade" label="グレード" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)} options={options} placeholder="選んでください" required />
       <Input id="grade-effectiveOn" label="適用日" name="effectiveOn" type="date" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} required />
       <Input id="grade-note" label="メモ（任意）" name="note" className="w-56" />
-      <span className="pb-2 text-xs text-muted">{!grade ? "" : ref ? `目安の月収 ${guideLabel(ref)}（[] 内は年収）` : "目安の月収なし"}</span>
+      <span className="form-note text-xs text-muted">{!grade ? "" : ref ? `目安の月収 ${guideLabel(ref)}（[] 内は年収）` : "目安の月収なし"}</span>
     </ActionForm>
   );
 }
@@ -79,7 +79,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
   const [monthlyTouched, setMonthlyTouched] = useState(false);
   const [annualTouched, setAnnualTouched] = useState(false);
   return (
-    <ActionForm action={addCompensation} submitLabel="報酬を記録" className="flex-wrap items-end">
+    <ActionForm action={addCompensation} submitLabel="報酬を記録" className="flex-wrap">
       <input type="hidden" name="memberId" value={memberId} />
       <Input
         id="comp-monthlySalary"
@@ -131,7 +131,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         required
       />
       <Input id="comp-note" label="メモ（任意）" name="note" className="w-48" />
-      <span className="pb-2 text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は月収 ${guideLabel(ref)}（[] 内は年収。グレード表）` : "現グレードの目安がありません"}</span>
+      <span className="form-note text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は月収 ${guideLabel(ref)}（[] 内は年収。グレード表）` : "現グレードの目安がありません"}</span>
     </ActionForm>
   );
 }
@@ -183,7 +183,7 @@ function CompensationHistoryRow({ memberId, row, editable }: { memberId: number;
       {editing && !row.hidden ? (
         <tr>
           <Td colSpan={5}>
-            <ActionForm id={f} action={updateCompensation} submitLabel="この行を直す" className="flex-wrap items-end" onSuccess={() => setEditing(false)}>
+            <ActionForm id={f} action={updateCompensation} submitLabel="この行を直す" className="flex-wrap" onSuccess={() => setEditing(false)}>
               <input type="hidden" name="memberId" value={memberId} />
               <input type="hidden" name="id" value={row.id} />
               <Input id={`${f}-effectiveOn`} label="適用日" name="effectiveOn" type="date" defaultValue={row.effectiveOn} required />
@@ -202,7 +202,7 @@ function CompensationHistoryRow({ memberId, row, editable }: { memberId: number;
 /** 手当（確定拠出・家賃補助・交通費の月額）を適用日ごとに足す。0 の手当は 0 のまま入れる（やめるときも 0 の行）。 */
 export function AllowanceForm({ memberId, today }: { memberId: number; today: string }) {
   return (
-    <ActionForm action={addAllowance} submitLabel="手当を記録" className="flex-wrap items-end">
+    <ActionForm action={addAllowance} submitLabel="手当を記録" className="flex-wrap">
       <input type="hidden" name="memberId" value={memberId} />
       <Input id="allowance-dcMonthly" label="確定拠出（会社負担・円/月）" name="dcMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
       <Input id="allowance-housingMonthly" label="家賃補助（円/月）" name="housingMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
@@ -243,7 +243,7 @@ export function AllowanceHistory({ memberId, rows, editable }: { memberId: numbe
 /** 人ごとのツールを足す（名前・月額・適用日）。 */
 export function MemberToolForm({ memberId, today }: { memberId: number; today: string }) {
   return (
-    <ActionForm action={addMemberTool} submitLabel="ツールを記録" className="flex-wrap items-end">
+    <ActionForm action={addMemberTool} submitLabel="ツールを記録" className="flex-wrap">
       <input type="hidden" name="memberId" value={memberId} />
       <ToolNameAmountFields idPrefix="tool" namePlaceholder="ConoHa" />
       <Input id="tool-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
@@ -331,7 +331,7 @@ export function MetricValueItem({
       </div>
       {editable && editing ? (
         <div className="flex flex-col gap-2 rounded-[var(--r-sm)] bg-surface-2 p-3">
-          <ActionForm id={f} action={saveMetricValue} submitLabel="直す" className="flex-wrap items-end" onSuccess={() => setEditing(false)}>
+          <ActionForm id={f} action={saveMetricValue} submitLabel="直す" className="flex-wrap" onSuccess={() => setEditing(false)}>
             <input type="hidden" name="memberId" value={memberId} />
             <input type="hidden" name="metricId" value={metric.id} />
             <input type="hidden" name="periodKey" value={value.periodKey} />
@@ -367,7 +367,7 @@ export function MetricValueForm({ memberId, metrics }: { memberId: number; metri
   const m = metrics.find((x) => x.id === metricId) ?? metrics[0];
   if (!m) return <p className="text-sm text-muted">入れられる指標がありません（管理 → タレントで足せます）</p>;
   return (
-    <ActionForm action={saveMetricValue} submitLabel="値を保存" className="flex-wrap items-end">
+    <ActionForm action={saveMetricValue} submitLabel="値を保存" className="flex-wrap">
       <input type="hidden" name="memberId" value={memberId} />
       <Select
         id="metric-metricId"

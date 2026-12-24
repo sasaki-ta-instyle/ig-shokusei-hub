@@ -86,7 +86,7 @@
 .table tbody tr.hub-total-row td { background: var(--color-surface-2); font-weight: 600; }
 
 /* 絞り込み */
-.hub-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.hub-filters { display: flex; flex-wrap: wrap; gap: 12px; } /* そろえ方は .form-row（globals.css） */
 .hub-filters .select { min-width: 140px; }
 
 /* ボード */

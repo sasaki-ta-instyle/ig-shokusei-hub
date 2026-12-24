@@ -277,7 +277,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
               <summary className="cursor-pointer font-semibold">入力・訂正する（管理者）</summary>
               <div className="mt-4 flex flex-col gap-6">
                 <EditBlock title="プロフィール" how="今の値を書き換えます。空にした項目は消えます">
-                  <ActionForm action={saveProfile} submitLabel="プロフィールを保存" className="flex-wrap items-end">
+                  <ActionForm action={saveProfile} submitLabel="プロフィールを保存" className="flex-wrap">
                     <input type="hidden" name="memberId" value={memberId} />
                     <Input id="profile-birthDate" label="生年月日" name="birthDate" type="date" defaultValue={personal?.birthDate ?? ""} />
                     <Input id="profile-mbti" label="MBTI" name="mbti" placeholder={MBTI_EXAMPLE} maxLength={6} defaultValue={basic.mbti ?? ""} />

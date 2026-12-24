@@ -64,7 +64,7 @@ export function EmploymentEditor({
           ))}
         </Table>
       ) : null}
-      <ActionForm action={addEmploymentChange} submitLabel="雇用区分を記録" submitVariant="secondary" className="flex-wrap items-end">
+      <ActionForm action={addEmploymentChange} submitLabel="雇用区分を記録" submitVariant="secondary" className="flex-wrap">
         <input type="hidden" name="memberId" value={memberId} />
         <Select label="雇用区分" id={`employment-category-${memberId}`} name="category" required defaultValue={current === "employee" ? "non_employee" : "employee"} options={OPTIONS} />
         <Input label="適用日" id={`employment-effectiveOn-${memberId}`} name="effectiveOn" type="date" required defaultValue={today} />

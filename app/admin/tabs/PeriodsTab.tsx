@@ -88,7 +88,7 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
       {readOnly ? null : (
         <section className="card">
           <h4 className="mb-4">期を追加</h4>
-          <ActionForm action={savePeriod} submitLabel="追加" className="flex-wrap items-end">
+          <ActionForm action={savePeriod} submitLabel="追加" className="flex-wrap">
             <Input label="コード" name="code" placeholder="2027H1" required className="w-28" />
             <Input label="表示名" name="label" placeholder="2027 上期" required className="w-36" />
             <Input label="開始日" name="startDate" type="date" required />

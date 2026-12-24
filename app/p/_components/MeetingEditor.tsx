@@ -132,7 +132,7 @@ export function MeetingEditor({
 
       {canEdit ? (
         <form
-          className="card flex flex-wrap items-end gap-3"
+          className="card form-row flex flex-wrap gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (!quick.trim()) return;

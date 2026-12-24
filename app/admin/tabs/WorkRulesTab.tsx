@@ -70,7 +70,7 @@ export async function WorkRulesTab() {
 
       <section className="card">
         <h4 className="mb-4">勤務ルールを追加</h4>
-        <ActionForm action={saveWorkRule} submitLabel="追加" className="flex-wrap items-end">
+        <ActionForm action={saveWorkRule} submitLabel="追加" className="flex-wrap">
           <Input label="適用開始日" name="effectiveOn" type="date" required />
           <Input label="始業" name="startTime" type="time" defaultValue="10:00" required className="w-28" />
           <Input label="終業" name="endTime" type="time" defaultValue="18:00" required className="w-28" />

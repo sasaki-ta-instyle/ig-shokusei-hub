@@ -9,6 +9,7 @@
  * メンバーに一致した人は人のページへのリンクで出し、一致しない名前はシートの文字のまま出す。
  */
 import "@/app/p/_components/hub.css";
+import "./company.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,6 +34,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { loadPageHandles } from "@/lib/talent/queries";
 import { loadCompanyDb } from "@/lib/sheets/queries";
 import { spreadsheetUrl } from "@/lib/sheets/sheet-id";
+import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 import { makeNameMatcher, splitPeople } from "@/lib/sheets/names";
 import { companyProjectSortGetters, companyTaskSortGetters, groupedInOrder, type PersonLabel } from "@/lib/sheets/sort";
 import { COMPANY_GANTT_SORT_OPTIONS, buildCompanyGanttRows, companyGanttSortGetters, sheetProjectRanges } from "@/lib/sheets/gantt";
@@ -111,7 +113,11 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
   const tab: TabKey = tabRaw && TAB_KEYS.has(tabRaw) ? (tabRaw as TabKey) : "projects";
   const today = todayIso();
 
-  const [memberRows, handles] = await Promise.all([
+  const [shokuseiRows, memberRows, handles] = await Promise.all([
+    db
+      .select({ id: schema.shokusei.id, name: schema.shokusei.name, color: schema.shokusei.color, sortOrder: schema.shokusei.sortOrder })
+      .from(schema.shokusei)
+      .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
     db
       .select({ id: schema.members.id, name: schema.members.name })
       .from(schema.members)
@@ -120,6 +126,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
     loadPageHandles(),
   ]);
   const people = new Map<number, Person>(memberRows.map((m) => [m.id, { ...m, handle: handles.get(m.id) ?? null }]));
+  const shokuseiById = new Map<number, ShokuseiInfo>(shokuseiRows.map((s, i) => [s.id, { name: s.name, color: s.color, rank: i }]));
   const personLabel: PersonLabel = (memberId, raw) => (memberId === null ? null : people.get(memberId)?.name) ?? raw;
   const canSeeDetail = can(actor, "master.view", null);
   const canResync = can(actor, "master.edit", null);
@@ -145,7 +152,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
           actions={
             <div className="flex flex-wrap items-center justify-end gap-3">
               {canResync ? (
-                <ActionForm action={resyncCompanySheet} submitLabel="今すぐ読み込む" submitVariant="secondary">
+                <ActionForm action={resyncCompanySheet} submitLabel="今すぐ読み込む" submitVariant="secondary" submitSize="md">
                   <input type="hidden" name="companyId" value={company.id} />
                 </ActionForm>
               ) : null}
@@ -166,6 +173,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
       {tab === "projects" ? (
         <ProjectsTab
           projects={projects}
+          shokuseiById={shokuseiById}
           tasks={tasks}
           people={people}
           personLabel={personLabel}
@@ -177,6 +185,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
       {tab === "tasks" ? (
         <TasksTab
           projects={projects}
+          shokuseiById={shokuseiById}
           tasks={tasks}
           people={people}
           personLabel={personLabel}
@@ -189,6 +198,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
       {tab === "gantt" ? (
         <GanttTab
           projects={projects}
+          shokuseiById={shokuseiById}
           tasks={tasks}
           personLabel={personLabel}
           today={today}
@@ -283,6 +293,7 @@ function SyncStatus({
 
 function ProjectsTab({
   projects,
+  shokuseiById,
   tasks,
   people,
   personLabel,
@@ -291,6 +302,7 @@ function ProjectsTab({
   sort,
 }: {
   projects: SheetProject[];
+  shokuseiById: ReadonlyMap<number, ShokuseiInfo>;
   tasks: SheetTask[];
   people: Map<number, Person>;
   personLabel: PersonLabel;
@@ -300,7 +312,11 @@ function ProjectsTab({
 }) {
   if (projects.length === 0) return <EmptyState title="プロジェクトがありません" description="スプレッドシートを読み込むとここに並びます。" />;
   const counts = countByProject(tasks, today);
-  const getters = companyProjectSortGetters<SheetProject>(counts, personLabel);
+  // 職制は職制ハブの並び順で並べる（一致しない文字は後ろに、文字で）
+  const getters = companyProjectSortGetters<SheetProject>(counts, personLabel, (p) => {
+    const s = p.shokuseiId === null ? undefined : shokuseiById.get(p.shokuseiId);
+    return s ? s.rank : p.shokuseiLabel === null ? null : 10_000 + p.shokuseiLabel.charCodeAt(0);
+  });
   // 大分類のまとまりの中で並べる（大分類の順はスプレッドシートの順）
   const groups = groupedInOrder(projects, (p) => p.division, (rows) => sortRows(rows, getters, sort));
   const sth = { action: setUserSort, table: "companyProjects", sort } as const;
@@ -343,7 +359,9 @@ function ProjectsTab({
                   <Td className="whitespace-nowrap">
                     <PersonName memberId={p.ownerMemberId} raw={p.ownerName} people={people} />
                   </Td>
-                  <Td className="whitespace-nowrap text-xs">{p.shokuseiLabel ?? "—"}</Td>
+                  <Td className="whitespace-nowrap">
+                    <ShokuseiTag info={p.shokuseiId === null ? undefined : shokuseiById.get(p.shokuseiId)} raw={p.shokuseiLabel} />
+                  </Td>
                   <Td num>{c.open}</Td>
                   {/* 色は中の span に付ける（.table td の文字色に上書きされないように） */}
                   <Td num>{c.overdue > 0 ? <span className="font-semibold text-error">{c.overdue}</span> : c.overdue}</Td>
@@ -361,6 +379,7 @@ function ProjectsTab({
 
 function TasksTab({
   projects,
+  shokuseiById,
   tasks,
   people,
   personLabel,
@@ -370,6 +389,7 @@ function TasksTab({
   sort,
 }: {
   projects: SheetProject[];
+  shokuseiById: ReadonlyMap<number, ShokuseiInfo>;
   tasks: SheetTask[];
   people: Map<number, Person>;
   personLabel: PersonLabel;
@@ -438,6 +458,11 @@ function TasksTab({
                     <>
                       <span className="tabular-nums">{t.pjId}</span>
                       {p ? <div className="text-muted">{p.name}</div> : null}
+                      {p && p.shokuseiId !== null && shokuseiById.has(p.shokuseiId) ? (
+                        <div className="mt-1">
+                          <ShokuseiTag info={shokuseiById.get(p.shokuseiId)} raw={p.shokuseiLabel} />
+                        </div>
+                      ) : null}
                     </>
                   )}
                 </Td>
@@ -483,6 +508,7 @@ function TasksTab({
 /** ガント：大分類 → プロジェクト → タスク。部品は全体ガント・職制 DB と同じ。読み取り専用なので動かせない。 */
 function GanttTab({
   projects,
+  shokuseiById,
   tasks,
   personLabel,
   today,
@@ -493,6 +519,7 @@ function GanttTab({
   sort,
 }: {
   projects: SheetProject[];
+  shokuseiById: ReadonlyMap<number, ShokuseiInfo>;
   tasks: SheetTask[];
   personLabel: PersonLabel;
   today: string;
@@ -513,7 +540,9 @@ function GanttTab({
       division: p.division,
       status: p.status,
       sortOrder: p.sortOrder,
+      // 職制は名前の前の色の点で出す（横の文字は短く保つ）
       sublabel: [p.pjId, personLabel(p.ownerMemberId, p.ownerName)].filter(Boolean).join("・"),
+      color: p.shokuseiId === null ? null : (shokuseiById.get(p.shokuseiId)?.color ?? null),
     })),
     tasks: shown.map((t) => ({
       id: t.id,
@@ -542,5 +571,20 @@ function GanttTab({
         toolbarExtra={<GanttSort action={setUserSort} table="companyGantt" sort={sort} options={COMPANY_GANTT_SORT_OPTIONS} />}
       />
     </div>
+  );
+}
+
+/** 職制ハブの職制（会社DB の「職制」の文字を職制ハブの職制に当てたもの）。rank は職制ハブの並び順。 */
+type ShokuseiInfo = { name: string; color: string; rank: number };
+
+/** 職制：職制ハブの名前と色の点。職制ハブの職制に当たらない文字はそのまま薄く出す。 */
+function ShokuseiTag({ info, raw }: { info: ShokuseiInfo | undefined; raw: string | null }) {
+  if (!info) return raw ? <span className="text-xs text-muted">{raw}</span> : <span className="text-muted">—</span>;
+  const key = shokuseiColorKey(info.color);
+  return (
+    <span className={`shokusei-tag ${key ? orgColorClass(key) : ""}`}>
+      {key ? <span className="org-dot" aria-hidden /> : null}
+      {info.name}
+    </span>
   );
 }

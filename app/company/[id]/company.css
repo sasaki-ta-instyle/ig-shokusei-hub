@@ -1,0 +1,17 @@
+/* 会社DB の職制の札：職制ハブの名前と色の点。色は org-c-<key>（app/globals.css）の --org を薄く敷く。色なしの職制は段差の色 */
+.shokusei-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--color-text);
+  background: var(--color-surface-2);
+}
+.shokusei-tag[class*="org-c-"] {
+  background: color-mix(in srgb, var(--org) 16%, var(--color-bg));
+}
