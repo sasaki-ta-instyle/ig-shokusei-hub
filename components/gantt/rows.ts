@@ -18,6 +18,8 @@ export type GanttRow = {
   /** 職制のまとまりの色（shokusei.color。"default"・無しは色なし。lib/org/colors.ts）。 */
   color?: string | null;
   sublabel?: string;
+  /** sublabel の人が外部の人（members.is_external）。名前の横に「外部」の印を出す。外部でなければ付けない。 */
+  external?: boolean;
   href?: string;
   start: string | null;
   end: string | null;
@@ -52,6 +54,8 @@ export type GanttTaskIn = {
   dueDate: string | null;
   status: TaskStatus;
   sublabel?: string;
+  /** 担当（sublabel の人）が外部の人。 */
+  external?: boolean;
 };
 
 function span(a: string | null, b: string | null): { start: string; end: string } | null {
@@ -89,6 +93,7 @@ export function buildGanttRows(input: {
         label: t.title,
         icon: t.icon ?? null,
         sublabel: t.sublabel,
+        ...(t.external ? { external: true } : {}),
         href: `/p/${p.id}`,
         start: r?.start ?? null,
         end: r?.end ?? null,

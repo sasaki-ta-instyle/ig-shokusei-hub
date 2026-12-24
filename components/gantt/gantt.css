@@ -96,6 +96,9 @@
 .gantt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 a.gantt-name:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 .gantt-sub { flex: none; margin-left: auto; font-size: 0.6875rem; color: var(--color-text-muted); white-space: nowrap; }
+/* 外部の人の印（sublabel の後ろ）。sublabel が無いときも右に寄せる */
+.gantt-external { flex: none; display: inline-flex; }
+.gantt-name + .gantt-external { margin-left: auto; }
 .gantt-caret,
 .gantt-caret-space {
   flex: none;

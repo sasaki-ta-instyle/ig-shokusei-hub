@@ -54,6 +54,7 @@ import { PROPOSAL_STATUS_LABEL, proposalTone } from "@/lib/proposals";
 import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 import { loadSheetDrafts } from "@/lib/sheets/queries";
 import { ReceiveForm } from "@/app/company/_components/ReceiveForm";
+import { nameWithExternal } from "@/lib/master-labels";
 
 const TABS = [
   { key: "table", label: "表" },
@@ -213,7 +214,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
                   ],
                 },
                 { name: "company", label: "会社", placeholder: "すべて", options: masters.companies.map((c) => ({ value: String(c.id), label: c.name })) },
-                { name: "member", label: "メンバー", placeholder: "すべて", options: masters.members.map((m) => ({ value: String(m.id), label: m.name })) },
+                { name: "member", label: "メンバー", placeholder: "すべて", options: masters.members.map((m) => ({ value: String(m.id), label: nameWithExternal(m.name, m.isExternal) })) },
               ]}
             />
           ) : null}
@@ -305,7 +306,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
       ) : null}
 
       {tab === "gantt" ? (
-        <GanttTab actor={actor} projects={projects} memberName={memberName} companyName={companyName} today={today} zoomRaw={param(sp, "zoom")} sort={projectSort} />
+        <GanttTab actor={actor} projects={projects} members={masters.members} companyName={companyName} today={today} zoomRaw={param(sp, "zoom")} sort={projectSort} />
       ) : null}
 
       {tab === "calendar" ? (
@@ -553,7 +554,7 @@ async function MembersTab({ actor, shokuseiId, today }: { actor: Actor; shokusei
 async function GanttTab({
   actor,
   projects,
-  memberName,
+  members,
   companyName,
   today,
   zoomRaw,
@@ -561,14 +562,14 @@ async function GanttTab({
 }: {
   actor: Awaited<ReturnType<typeof requireActorPage>>;
   projects: Awaited<ReturnType<typeof loadVisibleProjects>>;
-  memberName: (id: number | null) => string | null;
+  members: readonly { id: number; name: string; isExternal: boolean }[];
   companyName: (id: number | null) => string | null;
   today: string;
   zoomRaw: string | null;
   sort: SortSpec;
 }) {
   const tasks = await loadTasks(projects.map((p) => p.id));
-  const rows = ganttRowsFor(actor, { groups: null, projects, tasks, memberName, companyName, today });
+  const rows = ganttRowsFor(actor, { groups: null, projects, tasks, members, companyName, today });
   // 並びは表タブと同じ（人ごとに覚える）。表の見出しでも、ここの「並び」でも変えられる
   return (
     <Gantt

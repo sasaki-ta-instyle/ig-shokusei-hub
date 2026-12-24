@@ -19,6 +19,7 @@ import { googleConfig, GoogleCalendarError, listPrimaryEvents } from "@/lib/goog
 import { openSecret } from "@/lib/secret-box";
 import { sortCalendarEvents, type CalendarEvent } from "@/app/p/_lib/calendar";
 import { CalendarSync } from "./CalendarSync";
+import { nameWithExternal } from "@/lib/master-labels";
 
 export const metadata: Metadata = { title: "カレンダー | 職制ハブ", openGraph: { title: "カレンダー | 職制ハブ" } };
 
@@ -81,7 +82,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <Filters
           fields={[
             { name: "shokusei", label: "職制", placeholder: "すべて", options: masters.shokusei.map((s) => ({ value: String(s.id), label: s.name })) },
-            { name: "member", label: "メンバー", placeholder: "すべて", options: masters.members.map((m) => ({ value: String(m.id), label: m.name })) },
+            { name: "member", label: "メンバー", placeholder: "すべて", options: masters.members.map((m) => ({ value: String(m.id), label: nameWithExternal(m.name, m.isExternal) })) },
           ]}
         />
       </div>

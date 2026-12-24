@@ -40,6 +40,7 @@ import { ReceiveForm } from "../_components/ReceiveForm";
 import { spreadsheetUrl } from "@/lib/sheets/sheet-id";
 import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 import { makeNameMatcher, splitPeople } from "@/lib/sheets/names";
+import { nameWithExternal } from "@/lib/master-labels";
 import { companyProjectSortGetters, companyTaskSortGetters, groupedInOrder, type PersonLabel } from "@/lib/sheets/sort";
 import { COMPANY_GANTT_SORT_OPTIONS, buildCompanyGanttRows, companyGanttSortGetters, sheetProjectRanges } from "@/lib/sheets/gantt";
 import {
@@ -83,7 +84,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title, openGraph: { title } };
 }
 
-type Person = { id: number; name: string; handle: string | null };
+/** isExternal は members.is_external（外部の印はこれだけで決める。メンバーに一致しない名前は外部扱いにしない）。 */
+type Person = { id: number; name: string; isExternal: boolean; handle: string | null };
 
 /** ハブのメンバーに一致した人は人のページへのリンク（ページが無ければ名前だけ）、一致しない名前はシートの文字。 */
 function PersonName({ memberId, raw, people }: { memberId: number | null; raw: string | null; people: Map<number, Person> }) {
@@ -123,7 +125,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
       .from(schema.shokusei)
       .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
     db
-      .select({ id: schema.members.id, name: schema.members.name })
+      .select({ id: schema.members.id, name: schema.members.name, isExternal: schema.members.isExternal })
       .from(schema.members)
       .where(isNull(schema.members.archivedAt))
       .orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
@@ -216,6 +218,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
           projects={projects}
           shokuseiById={shokuseiById}
           tasks={tasks}
+          people={people}
           personLabel={personLabel}
           today={today}
           actorId={actor.id}
@@ -251,7 +254,7 @@ function TaskFilters({ projects, tasks, people }: { projects: SheetProject[]; ta
           placeholder: "すべて",
           options: [
             { value: ASSIGNEE_ME, label: "自分" },
-            ...assigneeMembers.map((m) => ({ value: String(m.id), label: m.name })),
+            ...assigneeMembers.map((m) => ({ value: String(m.id), label: nameWithExternal(m.name, m.isExternal) })),
             ...otherNames.map((n) => ({ value: `${ASSIGNEE_NAME_PREFIX}${n}`, label: `${n}（メンバー外）` })),
           ],
         },
@@ -544,6 +547,7 @@ function GanttTab({
   projects,
   shokuseiById,
   tasks,
+  people,
   personLabel,
   today,
   actorId,
@@ -555,6 +559,7 @@ function GanttTab({
   projects: SheetProject[];
   shokuseiById: ReadonlyMap<number, ShokuseiInfo>;
   tasks: SheetTask[];
+  people: Map<number, Person>;
   personLabel: PersonLabel;
   today: string;
   actorId: number;
@@ -565,6 +570,7 @@ function GanttTab({
 }) {
   const shown = filterTasks(tasks, filter, actorId);
   const ranges = sheetProjectRanges(shown);
+  const isExternal = (memberId: number | null) => memberId !== null && people.get(memberId)?.isExternal === true;
   const sorted = sortRows(projects, companyGanttSortGetters<SheetProject>(ranges), sort);
   const rows = buildCompanyGanttRows({
     projects: sorted.map((p) => ({
@@ -576,6 +582,7 @@ function GanttTab({
       sortOrder: p.sortOrder,
       // 職制は名前の前の色の点で出す（横の文字は短く保つ）
       sublabel: [p.pjId, personLabel(p.ownerMemberId, p.ownerName)].filter(Boolean).join("・"),
+      external: isExternal(p.ownerMemberId),
       color: p.shokuseiId === null ? null : (shokuseiById.get(p.shokuseiId)?.color ?? null),
     })),
     tasks: shown.map((t) => ({
@@ -587,6 +594,7 @@ function GanttTab({
       status: t.status,
       inArchiveTab: t.inArchiveTab,
       sublabel: personLabel(t.assigneeMemberId, t.assigneeName) ?? undefined,
+      external: isExternal(t.assigneeMemberId),
     })),
     today,
     projectHref: (pjId) => keep({ tab: "tasks", pj: pjId ?? PJ_NONE }),

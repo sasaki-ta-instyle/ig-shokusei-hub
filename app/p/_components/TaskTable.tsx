@@ -21,7 +21,7 @@ import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/l
 import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
 import type { ItemIconKey } from "@/lib/item-icons";
-import { EXTERNAL_LABEL } from "@/lib/master-labels";
+import { EXTERNAL_LABEL, nameWithExternal } from "@/lib/master-labels";
 import { SaverMessage, useSaver } from "./useSaver";
 import { SavedSelect } from "./SavedSelect";
 import { SavedDateInput } from "./SavedDateInput";
@@ -229,7 +229,7 @@ export function TaskTable({
                                 .filter((m) => t.receiverShokuseiId === null || m.shokuseiIds.includes(t.receiverShokuseiId))
                                 .map((m) => (
                                   <option key={m.id} value={m.id}>
-                                    {m.external ? `${m.name}（${EXTERNAL_LABEL}）` : m.name}
+                                    {nameWithExternal(m.name, m.external)}
                                   </option>
                                 ))}
                             </SavedSelect>

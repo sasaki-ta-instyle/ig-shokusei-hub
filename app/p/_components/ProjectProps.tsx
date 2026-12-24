@@ -8,7 +8,7 @@ import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
 import { Badge, IconPicker, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
 import { formatDate } from "@/lib/format";
-import { EXTERNAL_LABEL } from "@/lib/master-labels";
+import { nameWithExternal } from "@/lib/master-labels";
 import { SaverMessage, useSaver } from "./useSaver";
 import { SavedSelect } from "./SavedSelect";
 import { SavedDateInput } from "./SavedDateInput";
@@ -365,7 +365,7 @@ function MemberList({ value, members }: { value: number[]; members: Opt[] }) {
         ) : (
           chosen.map((m) => (
             <Badge key={m.id} tone={m.external ? "warning" : undefined}>
-              {m.external ? `${m.name}（${EXTERNAL_LABEL}）` : m.name}
+              {nameWithExternal(m.name, m.external)}
             </Badge>
           ))
         )}

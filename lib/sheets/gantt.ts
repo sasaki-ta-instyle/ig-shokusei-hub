@@ -21,6 +21,8 @@ export type CompanyGanttProject = {
   sortOrder: number;
   /** 名前の横に出す文字（責任者など）。 */
   sublabel?: string;
+  /** 責任者が外部の人（members.is_external）。 */
+  external?: boolean;
   /** 職制の色（職制ハブの shokusei.color。名前の前に色の点を出す）。 */
   color?: string | null;
 };
@@ -34,6 +36,8 @@ export type CompanyGanttTask = {
   status: string | null;
   inArchiveTab: boolean;
   sublabel?: string;
+  /** 担当が外部の人（members.is_external）。 */
+  external?: boolean;
 };
 
 export type DateRange = { start: string; end: string };
@@ -116,6 +120,7 @@ export function buildCompanyGanttRows(input: {
     sublabel: string | undefined,
     ts: CompanyGanttTask[],
     color?: string | null,
+    external?: boolean,
   ): Block => {
     const href = input.projectHref?.(pjId);
     const taskRows: GanttRow[] = ts.map((t) => {
@@ -128,6 +133,7 @@ export function buildCompanyGanttRows(input: {
         depth: 0, // 後で直す
         label: t.title || "（名前なし）",
         sublabel: t.sublabel,
+        ...(t.external ? { external: true } : {}),
         href: input.projectHref?.(t.pjId), // PJなしのまとまりでも、タスクは自分の PJ ID で開く
         start: r?.start ?? null,
         end: r?.end ?? null,
@@ -148,6 +154,7 @@ export function buildCompanyGanttRows(input: {
         depth: 0,
         label: label || "（名前なし）",
         sublabel,
+        ...(external ? { external: true } : {}),
         href,
         start: starts[0] ?? null,
         end: ends.at(-1) ?? null,
@@ -166,7 +173,7 @@ export function buildCompanyGanttRows(input: {
   for (const p of input.projects) {
     const ts = tasksBy.get(p.pjId);
     if (!ts || ts.length === 0) continue;
-    const b = block(`p:${p.id}`, p.id, p.name, p.pjId, p.status, p.sublabel, ts, p.color);
+    const b = block(`p:${p.id}`, p.id, p.name, p.pjId, p.status, p.sublabel, ts, p.color, p.external);
     if (b.project.start === null) {
       undated.push(b);
       continue;

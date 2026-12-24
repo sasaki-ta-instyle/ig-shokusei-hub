@@ -40,6 +40,10 @@ export const ADMIN_LABEL = "管理者";
 export const OWNER_LABEL = "オーナー";
 /** 外部の人（members.is_external：外部コンサル・派遣・業務委託）の印。管理画面とプロジェクトのメンバー・担当の横に出す。 */
 export const EXTERNAL_LABEL = "外部";
+/** 部品を入れられない所（select の option など）で使う、外部の人の名前の文字（「名前（外部）」）。外部でなければ名前のまま。 */
+export function nameWithExternal(name: string, external: boolean | undefined): string {
+  return external ? `${name}（${EXTERNAL_LABEL}）` : name;
+}
 
 /** 一覧などの表示：「職制長・管理者」のように役割と管理者を並べる。 */
 export function memberRoleLabel(role: MemberRole, isAdmin: boolean): string {

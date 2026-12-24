@@ -16,6 +16,7 @@ import { sortRows } from "@/lib/table-sort";
 import { getUserSort } from "@/lib/user-sort";
 import { setUserSort } from "@/lib/actions/user-sort";
 import { Filters } from "@/app/p/_components/Filters";
+import { nameWithExternal } from "@/lib/master-labels";
 
 export const metadata: Metadata = { title: "ガント | 職制ハブ", openGraph: { title: "ガント | 職制ハブ" } };
 const ZOOMS: ReadonlySet<string> = new Set(["day", "week", "month"]);
@@ -41,7 +42,7 @@ export default async function GanttPage({ searchParams }: { searchParams: Promis
     groups: masters.shokusei,
     projects,
     tasks,
-    memberName: (id) => masters.members.find((m) => m.id === id)?.name ?? null,
+    members: masters.members,
     companyName: (id) => masters.companies.find((c) => c.id === id)?.name ?? null,
     today,
   });
@@ -59,7 +60,7 @@ export default async function GanttPage({ searchParams }: { searchParams: Promis
           fields={[
             { name: "shokusei", label: "職制", placeholder: "すべて", options: masters.shokusei.map((s) => ({ value: String(s.id), label: s.name })) },
             { name: "company", label: "会社", placeholder: "すべて", options: masters.companies.map((c) => ({ value: String(c.id), label: c.name })) },
-            { name: "member", label: "メンバー", placeholder: "すべて", options: masters.members.map((m) => ({ value: String(m.id), label: m.name })) },
+            { name: "member", label: "メンバー", placeholder: "すべて", options: masters.members.map((m) => ({ value: String(m.id), label: nameWithExternal(m.name, m.isExternal) })) },
             {
               name: "status",
               label: "ステータス",

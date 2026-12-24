@@ -167,7 +167,7 @@ export default async function ProjectPage({ params }: Props) {
 
   const sheetTasks = p.sheetPjId !== null && p.companyId !== null ? await loadSheetTasksOfProject(p.companyId, p.sheetPjId) : [];
   const sheetLinked = p.sheetPjId !== null && p.sheetUnlinkedAt === null && p.archivedAt === null;
-  const ganttRows = ganttRowsFor(actor, { groups: null, projects: [p], tasks, memberName, companyName, today });
+  const ganttRows = ganttRowsFor(actor, { groups: null, projects: [p], tasks, members: masters.members, companyName, today });
 
   return (
     <div className="hub-page">

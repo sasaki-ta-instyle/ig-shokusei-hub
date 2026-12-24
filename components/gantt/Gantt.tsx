@@ -17,6 +17,8 @@ import { JP_HOLIDAYS } from "@/lib/holidays-data";
 import { withBasePath } from "@/lib/base-path";
 import type { GanttRow } from "./rows";
 import { ItemIcon } from "@/components/ui/ItemIcon";
+import { Badge } from "@/components/ui/Badge";
+import { EXTERNAL_LABEL } from "@/lib/master-labels";
 import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 
 export type GanttZoom = "day" | "week" | "month";
@@ -374,6 +376,7 @@ export function Gantt({
                         </span>
                       )}
                       {r.sublabel ? <span className="gantt-sub">{r.sublabel}</span> : null}
+                      {r.external ? <span className="gantt-external"><Badge tone="warning">{EXTERNAL_LABEL}</Badge></span> : null}
                     </div>
                     <div className="gantt-lane" style={{ width }}>
                       {range ? (
