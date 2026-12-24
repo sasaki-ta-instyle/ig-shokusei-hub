@@ -1530,7 +1530,7 @@ export type HrIntakeLink = typeof hrIntakeLinks.$inferSelect;
 export type HrIntakeSubmission = typeof hrIntakeSubmissions.$inferSelect;
 
 // ─── 会社DB（会社のタスク表スプレッドシートの写し。読み取り専用。spec「会社DB」・lib/sheets/） ──────────
-// 職制のプロジェクト・タスク・PL・通知とはつながない別の表。毎朝の読み込みで会社ごとに全件入れ替える（手で直さない）。
+// 職制のプロジェクト・タスク・PL とはつながない別の表（毎朝の通知には担当の分だけ別の節で載せる。lib/notify/providers/company-tasks.ts）。毎朝の読み込みで会社ごとに全件入れ替える（手で直さない）。
 
 /** 会社ごとの最後の読み込み（1 社 1 行）。失敗したときは写しを残したまま ok = false と error を書く。 */
 export const companySheetSyncs = pgTable("company_sheet_syncs", {

@@ -12,6 +12,7 @@ import { LOG_LOOKBACK_WEEKS, logBlockReason, logItems, logsProvider, logWeeks } 
 import { onoffBlockReason, onoffItems, onoffProvider, type OnoffStep } from "@/lib/notify/providers/onoff";
 import { projectItems, projectsProvider, type DueProject } from "@/lib/notify/providers/projects";
 import { taskItems, tasksProvider, type DueTask } from "@/lib/notify/providers/tasks";
+import { companyTaskItems, companyTasksPath, companyTasksProvider, type DueCompanyTask } from "@/lib/notify/providers/company-tasks";
 import { ordersInProvider, ordersOutProvider } from "@/lib/notify/providers/orders";
 import { proposalsInProvider, proposalsOutProvider } from "@/lib/notify/providers/proposals";
 import { directLead, LOG_ESCALATE_BUSINESS_DAYS } from "@/lib/notify/recipients";
@@ -64,11 +65,12 @@ describe("送る日", () => {
 });
 
 describe("registry", () => {
-  it("種類の key は重ならない。節はプロジェクト → タスク → 頼まれた依頼 → 頼んだ依頼 → 返事待ちの提案 → 提案の返事 → 入退社 → ログ → 目標シートの順", () => {
-    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "orders_in", "orders_out", "proposals_in", "proposals_out", "onoff", "logs", "goals"]);
+  it("種類の key は重ならない。節はプロジェクト → タスク → 会社DB の担当 → 頼まれた依頼 → 頼んだ依頼 → 返事待ちの提案 → 提案の返事 → 入退社 → ログ → 目標シートの順", () => {
+    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "company_tasks", "orders_in", "orders_out", "proposals_in", "proposals_out", "onoff", "logs", "goals"]);
     expect(PROVIDERS).toEqual([
       projectsProvider,
       tasksProvider,
+      companyTasksProvider,
       ordersInProvider,
       ordersOutProvider,
       proposalsInProvider,
@@ -339,6 +341,85 @@ describe("タスクの期日", () => {
     const { digests, skipped } = run([task({ ref: ref({ isPrivate: true, memberIds: [], taskAssigneeIds: [5] }) })]);
     expect(digests.map((d) => d.memberId)).toEqual([5]);
     expect(skipped.map((s) => [s.memberId, s.reason])).toEqual([[3, "タスクの期日：見られないもの 1件は送らない"]]);
+  });
+});
+
+describe("会社DB の担当", () => {
+  const members = [mem(1, { role: "chief", shokuseiIds: [1] }), mem(3), mem(5, { shokuseiIds: [2], leadMemberId: 1 })];
+  const ctask = (over: Partial<DueCompanyTask> = {}): DueCompanyTask => ({
+    id: 21,
+    companyId: 2,
+    companyName: "メビウス製薬",
+    syncOk: true,
+    taskNo: "T001",
+    title: "LP の原稿",
+    status: "進行中",
+    inArchiveTab: false,
+    dueDate: D("2026-12-18"),
+    assigneeMemberId: 5,
+    pjId: "PJ001",
+    projectName: "ブランドサイト",
+    ...over,
+  });
+  const curl = (id: number) => `https://x${companyTasksPath(id)}`;
+  const run = (ts: DueCompanyTask[], ms: NotifyMember[] = members) => buildDigests([sec(companyTasksProvider, companyTaskItems(ts, today, isDay, curl))], ms, today, "u");
+
+  it("期限切れは担当だけに送る（直属の上長・職制長には足さない）。行はタスク名・会社名・プロジェクト名・期日で、会社DB のタスクタブを担当＝自分で開く", () => {
+    const { digests } = run([ctask()]);
+    expect(digests.map((d) => d.memberId)).toEqual([5]);
+    expect(digests[0].sections[0].title).toBe("会社DB の担当");
+    expect(digests[0].sections[0].lines).toEqual([":red_circle: *期限切れ 3日*　<https://x/company/2?tab=tasks&amp;assignee=me|12/18（金）　LP の原稿（メビウス製薬・ブランドサイト）>"]);
+  });
+
+  it("期日の前は 当日・3 日前・7 日前に担当へ（タスクの期日と同じ段）。段に当たらない日・来週以降・期日なしは載せない", () => {
+    const { digests } = run([
+      ctask({ id: 1, dueDate: D("2026-12-21") }),
+      ctask({ id: 2, dueDate: D("2026-12-24") }),
+      ctask({ id: 3, dueDate: D("2026-12-28") }),
+      ctask({ id: 4, dueDate: D("2026-12-22") }),
+      ctask({ id: 5, dueDate: D("2027-01-05") }),
+      ctask({ id: 6, dueDate: null }),
+    ]);
+    expect(digests.map((d) => d.memberId)).toEqual([5]);
+    const lines = digests[0].sections[0].lines;
+    expect(lines.filter((l) => l.startsWith("_"))).toEqual(["_今日まで_", "_3日後_", "_7日後_"]);
+    expect(digests[0].sections[0].count).toBe(3);
+    expect(lines.join("\n")).not.toMatch(/12\/22|1\/5/);
+  });
+
+  it("プロジェクト一覧に無ければ PJ ID、PJ も無ければ会社名だけを添える", () => {
+    const lineOf = (over: Partial<DueCompanyTask>) => run([ctask(over)]).digests[0].sections[0].lines[0];
+    expect(lineOf({ projectName: null })).toContain("LP の原稿（メビウス製薬・PJ001）");
+    expect(lineOf({ projectName: null, pjId: null })).toContain("LP の原稿（メビウス製薬）");
+  });
+
+  it("does not notify closed tasks: 完了・停止 statuses and rows on the 完了・停止 tab", () => {
+    expect(run([ctask({ status: "完了" }), ctask({ id: 22, status: "停止" }), ctask({ id: 23, status: "進行中", inArchiveTab: true })]).digests).toEqual([]);
+  });
+
+  it("does not notify collaborators or the project owner: only a matched assignee receives it", () => {
+    expect(run([ctask({ assigneeMemberId: null })]).digests).toEqual([]);
+  });
+
+  it("does not remind from a stale copy when the company's last sheet sync failed", () => {
+    expect(run([ctask({ syncOk: false }), ctask({ id: 22, companyId: 3, companyName: "別会社" })]).digests[0].sections[0].lines.map((l) => l.includes("別会社"))).toEqual([true]);
+    expect(run([ctask({ syncOk: false })]).digests).toEqual([]);
+  });
+
+  it("在籍していない（アーカイブ済み）担当には送らない", () => {
+    const { digests, skipped } = run([ctask()], [mem(1), mem(3), mem(5, { archived: true })]);
+    expect(digests).toEqual([]);
+    expect(skipped).toEqual([{ memberId: 5, name: "M5", reason: "アーカイブ済み" }]);
+  });
+
+  it("担当のいない人・タスクの無い人には節が出ない（ほかの種類の行だけの人に空の節を足さない）", () => {
+    const other = { key: "tasks", title: "タスクの期日" };
+    const items: DigestItem[] = [{ recipientMemberId: 3, key: "task:1", line: "x", stage: OVER(1), sortKey: "a" }];
+    const { digests } = buildDigests([sec(other, items), sec(companyTasksProvider, companyTaskItems([ctask()], today, isDay, curl))], members, today, "u");
+    expect(digests.map((d) => [d.memberId, d.sections.map((s) => s.key)])).toEqual([
+      [3, ["tasks"]],
+      [5, ["company_tasks"]],
+    ]);
   });
 });
 
