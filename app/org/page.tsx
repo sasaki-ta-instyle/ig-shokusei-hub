@@ -7,7 +7,7 @@
 import "./org.css";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowSquareOut, CaretDown } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { assertCan, can, type Actor } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
@@ -15,7 +15,6 @@ import { formatDateTime } from "@/lib/format";
 import { loadPageHandles } from "@/lib/talent/queries";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { loadOrgChart } from "@/lib/org/sync";
-import { orgSheetUrl } from "@/lib/org/source";
 import { orgColorClass } from "@/lib/org/colors";
 import type { OrgPerson } from "@/lib/org/chart";
 import { OrgPersonName, type OrgPersonView } from "./_components/OrgPersonName";
@@ -40,7 +39,6 @@ export default async function OrgPage() {
   const isManager = can(actor, "master.edit", null);
   const org = await loadOrgChart();
   const chart = org?.chart ?? null;
-  const source = org?.spreadsheetId ? { spreadsheetId: org.spreadsheetId, gid: org.sheetGid } : null;
 
   return (
     <div className="org-page">
@@ -48,14 +46,6 @@ export default async function OrgPage() {
         eyebrow="ORGANIZATION"
         title="組織図"
         description="グループの部門と職制、そこにいる人です。名前にマウスを乗せると（キーボードでは選ぶと）担当が出ます。"
-        actions={
-          source ? (
-            <a href={orgSheetUrl(source)} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-              スプレッドシートで開く
-              <ArrowSquareOut size={16} />
-            </a>
-          ) : null
-        }
       />
 
       {org ? <SyncStatus org={org} isManager={isManager} /> : null}
