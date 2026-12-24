@@ -42,6 +42,7 @@ describe("authz", () => {
       "r360.answer", "r360.viewResult", "r360.admin",
       "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt", "goal.closePeriod", "goal.exportCsv",
       "onoff.use", "onoff.admin", "onoff.registerMember",
+      "company.view",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -475,5 +476,15 @@ describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", (
     expect(can(actor("chief", { primaryShokuseiId: null }), "cost.viewPersonTotal", { memberId: 5, primaryShokuseiId: null })).toBe(false);
     expect(can(admin, "cost.viewPersonTotal", { memberId: 5, primaryShokuseiId: null })).toBe(true);
     expect(can(null, "cost.viewPersonTotal", inOwn)).toBe(false);
+  });
+});
+
+describe("会社DB（company.view）", () => {
+  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・オーナー）", () => {
+    const owner = actor("member", { isOwner: true });
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", null))).toEqual([true, true, true, true, true]);
+  });
+  it("未ログインは見られない", () => {
+    expect(can(null, "company.view", null)).toBe(false);
   });
 });

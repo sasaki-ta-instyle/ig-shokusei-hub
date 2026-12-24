@@ -181,6 +181,8 @@ export const companies = pgTable("companies", {
   name: text("name").notNull().unique(),
   businessType: businessTypeEnum("business_type").notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** 会社DB に毎朝写すタスク表（Google スプレッドシート）の ID。null = 会社DB を出さない（spec「会社DB」・lib/sheets/）。 */
+  taskSheetId: text("task_sheet_id"),
   archivedAt: archivedAt(),
 });
 
@@ -1526,3 +1528,88 @@ export type HrTaskTemplate = typeof hrTaskTemplates.$inferSelect;
 export type HrCaseTask = typeof hrCaseTasks.$inferSelect;
 export type HrIntakeLink = typeof hrIntakeLinks.$inferSelect;
 export type HrIntakeSubmission = typeof hrIntakeSubmissions.$inferSelect;
+
+// ─── 会社DB（会社のタスク表スプレッドシートの写し。読み取り専用。spec「会社DB」・lib/sheets/） ──────────
+// 職制のプロジェクト・タスク・PL・通知とはつながない別の表。毎朝の読み込みで会社ごとに全件入れ替える（手で直さない）。
+
+/** 会社ごとの最後の読み込み（1 社 1 行）。失敗したときは写しを残したまま ok = false と error を書く。 */
+export const companySheetSyncs = pgTable("company_sheet_syncs", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id")
+    .notNull()
+    .unique()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  /** 最後に読みにいった日時（成功・失敗とも）。 */
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
+  ok: boolean("ok").notNull(),
+  error: text("error"),
+  /** 最後に写しを入れ替えられた日時。今の写しはこの時点のスプレッドシート。 */
+  lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
+  /** 件数・名前の未一致・警告（lib/sheets/sync.ts の SyncCounts）。 */
+  counts: jsonb("counts").notNull().default(sql`'{}'::jsonb`),
+});
+
+/** スプレッドシート「プロジェクト一覧」の行。 */
+export const sheetProjects = pgTable(
+  "sheet_projects",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    pjId: text("pj_id").notNull(),
+    /** 大分類（部署）。 */
+    division: text("division"),
+    name: text("name").notNull(),
+    goal: text("goal"),
+    /** 責任者（シートの文字そのまま）と、一致したメンバー。 */
+    ownerName: text("owner_name"),
+    ownerMemberId: integer("owner_member_id").references(() => members.id, { onDelete: "set null" }),
+    /** 職制（シートの文字そのまま）と、一致した職制。 */
+    shokuseiLabel: text("shokusei_label"),
+    shokuseiId: integer("shokusei_id").references(() => shokusei.id, { onDelete: "set null" }),
+    status: text("status"),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (t) => [unique("sheet_projects_company_pj_uq").on(t.companyId, t.pjId)],
+);
+
+/** スプレッドシート「タスク一覧」と「完了・停止」の行。 */
+export const sheetTasks = pgTable(
+  "sheet_tasks",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    /** No.（T001 / D001）。 */
+    taskNo: text("task_no").notNull(),
+    pjId: text("pj_id"),
+    sheetProjectId: integer("sheet_project_id").references(() => sheetProjects.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    doneCriteria: text("done_criteria"),
+    assigneeName: text("assignee_name"),
+    assigneeMemberId: integer("assignee_member_id").references(() => members.id, { onDelete: "set null" }),
+    /** 作業に関わる人（シートの文字そのまま）と、一致したメンバー。 */
+    collaboratorsText: text("collaborators_text"),
+    collaboratorMemberIds: integer("collaborator_member_ids").array().notNull().default(sql`'{}'::integer[]`),
+    priority: text("priority"),
+    startDate: date("start_date"),
+    dueDate: date("due_date"),
+    status: text("status"),
+    delayText: text("delay_text"),
+    note: text("note"),
+    /** 基準の期日（計画）。 */
+    baselineDue: date("baseline_due"),
+    /** 期日の記入者（タスク一覧だけ）。 */
+    dueEnteredBy: text("due_entered_by"),
+    /** 「完了・停止」タブの行か。 */
+    inArchiveTab: boolean("in_archive_tab").notNull(),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (t) => [index("sheet_tasks_company_idx").on(t.companyId, t.sortOrder)],
+);
+
+export type CompanySheetSync = typeof companySheetSyncs.$inferSelect;
+export type SheetProject = typeof sheetProjects.$inferSelect;
+export type SheetTask = typeof sheetTasks.$inferSelect;

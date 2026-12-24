@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import {
   ArrowsCounterClockwise,
   BookOpenText,
+  Buildings,
   CalendarBlank,
   ChartBarHorizontal,
   Database,
@@ -30,6 +31,7 @@ const ICONS = {
   goals: Target,
   onoff: DoorOpen,
   db: Database,
+  company: Buildings,
   admin: GearSix,
   manual: BookOpenText,
 } satisfies Record<string, Icon>;

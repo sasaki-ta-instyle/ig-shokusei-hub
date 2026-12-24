@@ -22,6 +22,7 @@ import { parseWorkRule } from "./_lib/work-rule-input";
 import { parseGoalDueDate } from "./_lib/period-input";
 import { decideCompanyRatios, laborBudget, periodMonths, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
 import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
+import { parseSpreadsheetId } from "@/lib/sheets/sheet-id";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -261,6 +262,8 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
       archivedAt: v.bool(fd, "archived") ? new Date() : null,
     };
     const salesBudget = v.int(fd, "salesBudget", "売上予算", { min: 0, max: 2_000_000_000 });
+    // 会社DB のタスク表。欄の無いフォームからの保存では変えない。空 = 会社DB を出さない。URL を貼られても ID だけを持つ
+    const taskSheet = fd.has("taskSheetId") ? { taskSheetId: parseTaskSheetId(fd.get("taskSheetId")) } : {};
 
     await db.transaction(async (tx) => {
       let cid: number;
@@ -268,10 +271,10 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
         const [cur] = await tx.select().from(schema.companies).where(eq(schema.companies.id, companyId));
         if (!cur) throw new v.ValidationError("会社が見つかりません");
         const archivedAt = values.archivedAt ? (cur.archivedAt ?? values.archivedAt) : null;
-        await tx.update(schema.companies).set({ ...values, archivedAt }).where(eq(schema.companies.id, companyId));
+        await tx.update(schema.companies).set({ ...values, ...taskSheet, archivedAt }).where(eq(schema.companies.id, companyId));
         cid = companyId;
       } else {
-        const [row] = await tx.insert(schema.companies).values(values).returning({ id: schema.companies.id });
+        const [row] = await tx.insert(schema.companies).values({ ...values, ...taskSheet }).returning({ id: schema.companies.id });
         cid = row.id;
       }
       await tx
@@ -285,6 +288,16 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
     await applyGlobalOrder("companies", periodId);
     return companyId ? "会社を保存しました" : "会社を追加しました";
   });
+}
+
+/** タスク表のスプレッドシート ID の欄：空 → null、ID か URL → ID、それ以外は入力エラー。 */
+function parseTaskSheetId(raw: FormDataEntryValue | null): string | null {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (s === "") return null;
+  if (s.length > 500) throw new v.ValidationError("タスク表のスプレッドシート ID が長すぎます");
+  const id = parseSpreadsheetId(s);
+  if (id === null) throw new v.ValidationError("タスク表のスプレッドシート ID の形が正しくありません（スプレッドシートの URL か ID を貼ってください）");
+  return id;
 }
 
 /**

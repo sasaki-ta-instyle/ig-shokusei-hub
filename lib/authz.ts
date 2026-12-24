@@ -189,6 +189,11 @@ export type Resources = {
   /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者とオーナー。円の列は行ごとに talent.viewCompensation で出し分ける。 */
   "goal.exportCsv": null;
   /**
+   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。ログインしている人は全員（オーナーも）。
+   * 読み取り専用で、書く操作は無い（直すのはスプレッドシート）。
+   */
+  "company.view": null;
+  /**
    * 入退社（/onoff）の画面を見る・社員／アカウント／貸与物／案件の追加と変更・手順のチェック・CSV。
    * 管理者（管理者として見ている管理者）と「労務・総務」の印のあるメンバー。オーナーは印があっても使えない（見るだけの人なので）。
    */
@@ -425,6 +430,9 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "goal.editMgmt": (a) => a.role === "admin" && !isOwner(a),
   "goal.closePeriod": (a) => a.role === "admin" && !isOwner(a),
   "goal.exportCsv": (a) => a.role === "admin" || isOwner(a),
+
+  // 会社DB は会社で共有しているスプレッドシートの写しなので、ログインしている人は全員見られる（未ログインは can が先に拒否）
+  "company.view": () => true,
 
   // 入退社（docs/onoff.md）。オーナーの見え方（isOwner）は管理者でも外す
   "onoff.use": (a) => !isOwner(a) && (a.role === "admin" || a.isBackoffice === true),

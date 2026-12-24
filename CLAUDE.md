@@ -51,7 +51,8 @@
 | `R360_AUDIENCE` | 360度評価を出す範囲。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）と `R360_TESTERS` の人だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**（勝手に全員へ開かない）。判定は `lib/r360/audience.ts` | 任意 |
 | `R360_TESTERS` | `R360_AUDIENCE=admin` の間に 360 を出すメンバーの id（`members.id`）のカンマ区切り（例 `23,25,27,38`）。数字でないものは読まない | 任意 |
 | `GOAL_AUDIENCE` | 目標シートを出す範囲。`admin` = 管理者（`is_admin`）・オーナー（`is_owner`）だけ（運用テスト中）/ `all` = 全員。**無い・知らない値は `admin`**。判定は `lib/goals/audience.ts` | 任意 |
-| `CRON_SECRET` | 毎朝の Slack 通知（`/api/cron/notify`、spec §10）のヘッダ `X-Cron-Secret` と比べる値。無いとその API だけ 503 | 任意 |
+| `CRON_SECRET` | 毎朝の定期実行（Slack 通知 `/api/cron/notify`・spec §10、会社DB の読み込み `/api/cron/sheet-sync`・spec §11）のヘッダ `X-Cron-Secret` と比べる値。無いとその API だけ 503 | 任意 |
+| `GOOGLE_SHEETS_SA_EMAIL` `GOOGLE_SHEETS_SA_PRIVATE_KEY` | 会社DB（spec §11）がタスク表のスプレッドシートを読むサービスアカウントのメールと秘密鍵（PEM。改行は `\n` でもよい）。スコープは spreadsheets.readonly だけ。スプレッドシートにはこのメールを「閲覧者」で共有する。無いと `/api/cron/sheet-sync` だけ 503 | 任意 |
 | `SLACK_BOT_TOKEN` | 毎朝の通知を DM で送る Slack Bot のトークン（`chat:write`・`users:read.email`）。無いと送信だけ 503（`?dryRun=1` は動く） | 任意 |
 | `SEED_INITIAL_PASSWORD` | `pnpm seed` が作るメンバーの初期パスワード（8 文字以上）。無いと seed が止まる | seed 時のみ |
 
@@ -117,6 +118,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `lib/archive-delete.ts` `lib/archive-delete-rules.ts` `app/admin/delete-actions.ts` | アーカイブしたもの（職制・会社・ブランド・メンバー・指標・プロジェクト）の削除。権限は `archive.delete` / `project.delete`（職制長と管理者）。消せるかは DB の外部キーで判定し、使われていれば理由を出して止める |
 | `lib/notify/` `app/api/cron/notify/` `lib/cron-auth.ts` `lib/slack.ts` | 毎朝の Slack DM（spec §10）。種類は `lib/notify/providers/` に 1 ファイル置き、`lib/notify/registry.ts` の `PROVIDERS` に 1 行足す |
 | `members.is_owner`（`lib/authz.ts` の isOwner） | オーナー（西村さん）。評価面談のために全員の人のページを見る：報酬・指標・360度評価・上長メモ・台帳・プロジェクト。人のページの畳んだところは最初から開く（`Reveal` の defaultOpen）。サイドバーは PL とメンバーだけで、トップはメンバー一覧（`app/page.tsx`）。見るだけ（書く・承認・マスタ・360の運用には広げない）。印は 管理 → メンバー。管理者はサイドバー下の「見え方」でオーナーを選ぶと同じ見え方を確かめられる（`lib/view-mode.ts` の "owner"） |
+| `lib/sheets/` `app/company/` `app/api/cron/sheet-sync/` `scripts/sheet-sync-local.ts` | 会社DB（spec §11）：会社のタスク表スプレッドシートを毎朝写す読み取り専用のページ。Google はアダプタ（`google-sheets.ts`）越しだけ、取り込みは `sync.ts`、行の読み取りは純関数の `task-sheet.ts`、名前・職制の照合は `names.ts`。職制のプロジェクト・タスク・PL・通知には書かない |
 | `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・アーカイブができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
 
 **360度評価（三人組）** — 仕様は `docs/spec.md` §7

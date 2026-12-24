@@ -2,6 +2,7 @@
  * 全画面共通の左サイドバー（spec §5）。
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
  * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。member には在籍の職制と見られるプロジェクトがある職制だけ出す。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
+ * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている人は全員。オーナーも）。
  */
 import { asc, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -16,11 +17,12 @@ import { pageHandleOf } from "@/lib/talent/queries";
 import { showR360Nav } from "@/lib/talent/access";
 import { showGoalNav } from "@/lib/goals/access";
 import { manualLinksFor } from "@/lib/manual-links";
+import { companiesWithSheet } from "@/lib/sheets/queries";
 import { ADMIN_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
 
 
 export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
-  const [shokuseiRows, memberRows, ownHandle] = await Promise.all([
+  const [shokuseiRows, memberRows, ownHandle, sheetCompanies] = await Promise.all([
     db
       .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
       .from(schema.shokusei)
@@ -34,6 +36,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
       : Promise.resolve([]),
     pageHandleOf(actor.id),
+    can(actor, "company.view", null) ? companiesWithSheet() : Promise.resolve([]),
   ]);
 
   // 管理者以外は「在籍する職制」と「見られるプロジェクト（アサインされた他職制のもの）がある職制」の DB だけ出す（他は開いても空なので）
@@ -68,6 +71,8 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     // 入退社：管理者として見ている管理者と「労務・総務」の印のあるメンバーだけ（onoff.use）
     ...(can(actor, "onoff.use", null) ? [{ href: "/onoff", label: "入退社", icon: "onoff" } as const] : []),
   ];
+  // 会社 DB（会社のタスク表スプレッドシートの写し。見るだけ）
+  const companyDb: NavItem[] = sheetCompanies.map((c) => ({ href: `/company/${c.id}`, label: c.name, icon: "company" }));
   const admin: NavItem[] = can(actor, "master.view", null) ? [{ href: "/admin", label: "管理", icon: "admin" }] : [];
 
   return (
@@ -80,6 +85,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
         <div className="flex flex-col gap-6">
           <SidebarNav sections={[{ items: main }]} />
           {actor.isOwner ? null : <SidebarShokusei items={dbRows} canEdit={can(actor, "master.edit", null)} />}
+          <SidebarNav sections={[{ label: "会社 DB", items: companyDb }]} />
           <SidebarNav sections={[{ items: admin }]} />
           {/* 使い方マニュアル（見え方に合わせて。lib/manual-links.ts） */}
           <SidebarNav sections={[{ items: manualLinksFor(actor).map((m) => ({ ...m, icon: "manual" as const, external: true })) }]} />

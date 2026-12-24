@@ -65,6 +65,7 @@
           <li><a href="#gantt">ガントとカレンダー</a></li>
           <li><a href="#ledger">台帳（自分の時間）</a></li>
           <li><a href="#pl">職制 PL</a></li>
+          <li><a href="#company-db">会社DB</a></li>
           <li><a href="#privacy">誰に何が見えるか</a></li>
         </ul>
       </div>
@@ -421,6 +422,19 @@
       <figure class="shot"><a href="img/pl-wallet.png" target="_blank"><img src="img/pl-wallet.png" alt="職制の財布" loading="lazy"></a><figcaption>メンバーに見える「財布」。予算と、使った時間・未承認の時間</figcaption></figure>
       <figure class="shot"><a href="img/pl-table.png" target="_blank"><img src="img/pl-table.png" alt="メンバーに見える PL 表" loading="lazy"></a><figcaption>メンバーに見える PL 表。人件費などは「—」で、時間が出ます</figcaption></figure>
       <p>人件費は給与から出すため、<strong>メンバーには人件費・社員以外の人件費（派遣・業務委託・アルバイト・社長）と、そこから計算できる円（利益など）は「—」で出ます</strong>。代わりに時間が出ます。社外支出の明細にも、派遣・業務委託・アルバイト・社長の行は出ません。予算と社内売上は見えます。<br>全職制の要約（右上の <span class="ui">全職制の要約</span>）では、どの職制が予算と仕事をどれだけ持っているかが見られます。</p>
+    </section>
+
+    <section id="company-db">
+      <div class="section-eyebrow">見る</div>
+      <h2 class="section-title">会社DB</h2>
+      <p class="section-lead">左の <span class="ui">会社 DB</span> の下にある会社名（例：メビウス製薬）を押すと、その会社のタスク表（Google スプレッドシート）の中身が見られます。スプレッドシートの内容を<strong>毎朝 8:00 に映している、見るだけのページ</strong>です。</p>
+      <ul>
+        <li><span class="ui">プロジェクト</span> のタブ：大分類ごとに、プロジェクトのゴール・責任者・職制と、未完了・期日切れ・期日なし（着手待ちを除く）のタスクの数が並びます。行を押すと、そのプロジェクトのタスクだけが出ます</li>
+        <li><span class="ui">タスク</span> のタブ：最初は完了・停止を隠しています。<span class="ui">担当</span> で <span class="ui">自分</span> を選ぶと、自分が担当のタスクだけになります。<span class="ui">PJ</span> でプロジェクトごと（PJ ID の無いものは「PJなし」）に絞れます。期日を過ぎて終わっていないものは赤で出ます</li>
+        <li>職制ハブのメンバーと同じ人の名前は、押すとその人のページが開きます</li>
+        <li>直すときは右上の <span class="ui">スプレッドシートで開く</span> から、スプレッドシートを直します。職制ハブ側では直せません。直した分は次の朝に映ります</li>
+        <li>会社DB のタスクは、職制 DB のタスク・ログ・PL・毎朝の Slack には入りません</li>
+      </ul>
     </section>
 
     <section id="privacy">

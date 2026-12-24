@@ -10,6 +10,7 @@ import { DeleteArchivedForm } from "./DeleteArchivedForm";
 
 /**
  * 会社と売上予算（予算は選んでいる期のもの、円）と、月ごとの売上の実績、その下のブランド・プロジェクト。
+ * タスク表のスプレッドシート ID を入れた会社は、会社DB（/company/[id]。毎朝 8:00 にスプレッドシートを写す）に出る。
  * 売上予算・実績はグループの未公開の財務情報なので、このタブ（管理者と職制長だけが開ける）の外には出さない。
  * canDelete（archive.delete）の人には、アーカイブした行に「削除」を出す。
  */
@@ -27,6 +28,7 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
             <SortTh {...sp} column="businessType">業態</SortTh>
             <SortTh {...sp} column="salesBudget" num>半期の売上予算（円）</SortTh>
             <SortTh {...sp} column="sortOrder" num>並び順</SortTh>
+            <Th>タスク表のスプレッドシート ID</Th>
             <SortTh {...sp} column="archived">アーカイブ</SortTh>
             <Th />
           </tr>
@@ -44,6 +46,17 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
                 <Input form={f} name="salesBudget" type="number" min={0} step={1} defaultValue={c.salesBudget} disabled={readOnly} className="w-44 text-right" />
               </Td>
               <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={c.sortOrder} disabled={readOnly} className="w-20 text-right" /></Td>
+              <Td>
+                <Input
+                  form={f}
+                  name="taskSheetId"
+                  defaultValue={c.taskSheetId ?? ""}
+                  disabled={readOnly}
+                  placeholder="URL か ID を貼る"
+                  className="w-64"
+                  aria-label={`${c.name} のタスク表のスプレッドシート ID`}
+                />
+              </Td>
               <Td>
                 <input form={f} type="checkbox" name="archived" defaultChecked={c.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
@@ -72,6 +85,7 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
             <Select label="業態" name="businessType" options={BUSINESS_TYPE_OPTIONS} defaultValue="other" className="w-44" />
             <Input label="半期の売上予算（円）" name="salesBudget" type="number" min={0} defaultValue={0} required className="w-44" />
             <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...companies.map((x) => x.sortOrder)) + 10)} required className="w-20" />
+            <Input label="タスク表のスプレッドシート ID（任意）" name="taskSheetId" placeholder="URL か ID を貼る" className="w-64" />
           </ActionForm>
         </section>
       )}

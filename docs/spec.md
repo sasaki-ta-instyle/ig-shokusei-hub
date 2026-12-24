@@ -8,7 +8,7 @@
 
 - 公開：`https://app.instyle.group/ig-shokusei-hub/`（ConoHa、PM2 `app-ig-shokusei-hub`、PORT **3017**）
 - ログインは env `AUTH_MODE` で切り替える（値なし・不明な値は起動エラー）
-  - `password`：ログイン必須（全ページ・全 API）。例外は `/login`・`/api/auth/login`・`/api/auth/google/*`・`/api/health` と、ログインの代わりに秘密の値で通す 3 つ：`/api/calendar/feed/<token>`（iCal。URL のトークン）・`/onoff-form/<token>`（現場の入社情報フォームと送信。URL のトークンで受け付けるかを決める。§9）・`/api/cron/*`（定期実行。ヘッダの秘密の値。§10）。公開ページから呼べる Server Action は、各 action が自分で権限を確かめる
+  - `password`：ログイン必須（全ページ・全 API）。例外は `/login`・`/api/auth/login`・`/api/auth/google/*`・`/api/health` と、ログインの代わりに秘密の値で通す 3 つ：`/api/calendar/feed/<token>`（iCal。URL のトークン）・`/onoff-form/<token>`（現場の入社情報フォームと送信。URL のトークンで受け付けるかを決める。§9）・`/api/cron/*`（定期実行。ヘッダの秘密の値。§10・§11）。公開ページから呼べる Server Action は、各 action が自分で権限を確かめる
   - `open`：パスワードなし。「表示する人」を選ぶと、そのメンバーの権限で動く（cookie `igsh_viewas`、無ければ admin）。試験公開はこちら
 - DB：ConoHa Postgres（`pg` + Drizzle）。開発はローカル Postgres 16（`postgres://localhost:5432/ig_shokusei_hub`）
 - デザイン：フラット（`../design-system/design-system_flat/design.md`）。設計ビューポート 1366×900
@@ -49,7 +49,7 @@ shokusei_rates     id, shokusei_id→, period_id→, hourly_rate int  (unique sh
 work_rules         id, effective_on date unique (適用開始日。次のルールの前日まで効く), start_time text 'HH:MM', end_time text 'HH:MM', break_minutes int,
                    fixed_overtime_hours numeric(5,1) (月の固定残業), overtime_premium numeric(4,2) (≥1), summer_leave_days int (年の夏期休暇),
                    year_end_from / year_end_to text 'MM-DD' (年末年始休暇。終わりを含む)
-companies          id, name unique, business_type enum('cosme','food','apparel','consult','media','invest','other'), sort_order, archived_at
+companies          id, name unique, business_type enum('cosme','food','apparel','consult','media','invest','other'), sort_order, task_sheet_id text null (会社DB に写すタスク表のスプレッドシート ID。§11), archived_at
 brands             id, company_id→, name, sort_order, archived_at  (unique company×name。会社の下のブランド・プロジェクト。組織図の「会社/ブランド/プロジェクト」の 2 段目で、ブランドとプロジェクトは同じ段として扱う)
 company_budgets    id, company_id→, period_id→, sales_budget int  (unique company×period)
 company_sales_actuals id, company_id→, month date (月の 1 日), amount int (0 以上), created_by→members null, updated_at
@@ -220,6 +220,7 @@ hr_*               入退社（§9）：hr_teams（担当区分）/ hr_team_memb
 | 目標シートの経営評価（`goal.editMgmt`。上長会で決めた値を入れる） | ◯ | ✕ | ✕ | ✕ |
 | 目標シートの期を締める・締めを外す（`goal.closePeriod`） | ◯ | ✕ | ✕ | ✕ |
 | 目標シートの一覧の CSV（`goal.exportCsv`。オーナーも） | ◯ | ✕ | ✕ | ✕ |
+| 会社DB を見る（`company.view`。§11。オーナーも見られる。書く操作は無い） | ◯ | ◯ | ◯ | ◯ |
 | 入退社を使う（`onoff.use`：画面を見る・手順のチェック・手続き／社員／アカウント／貸与物の追加と変更・CSV）。chief・lead・member の列は「労務・総務」の印（members.is_backoffice）のある人だけ◯、印が無ければ ✕。オーナーは印があっても ✕ | ◯ | 印のある人 | 印のある人 | 印のある人 |
 | 入退社の手順から職制ハブのメンバーを作る・アーカイブする（`onoff.registerMember`。`onoff.use` と同じ人。作るのは役割メンバー・管理者でない人だけ、アーカイブは管理者・オーナー・上長になっている人を除く） | ◯ | 印のある人 | 印のある人 | 印のある人 |
 | 入退社の手順ひな形・担当区分と担当者・現場フォームのリンクの管理（`onoff.admin`） | ◯ | ✕ | ✕ | ✕ |
@@ -270,7 +271,7 @@ AUTH_MODE=open では誰でも「表示する人」を選べて本人確認が�
 
 ## 5. 画面とルート
 
-全画面共通：左サイドバー（ホーム／ガント／カレンダー／ログ／台帳／PL／メンバー／入退社（`onoff.use` の人だけ）／職制 DB 一覧／管理／使い方）。使い方は cpc のマニュアルへのリンクで、見え方に合わせて選ぶ（`lib/manual-links.ts`：管理者として見ている管理者は管理者向け、職制長・上長は leader、メンバーは member、管理者がほかの役割で見ているときは管理者向けも、`onoff.use` の人には入退社も。オーナーには出さない）。ホームは自分のページ（`/<handle>`）を開く。権限で見えない項目は出さない。
+全画面共通：左サイドバー（ホーム／ガント／カレンダー／ログ／台帳／PL／メンバー／入退社（`onoff.use` の人だけ）／職制 DB 一覧／会社 DB 一覧（タスク表のスプレッドシート ID が入っている会社。オーナーにも出す）／管理／使い方）。使い方は cpc のマニュアルへのリンクで、見え方に合わせて選ぶ（`lib/manual-links.ts`：管理者として見ている管理者は管理者向け、職制長・上長は leader、メンバーは member、管理者がほかの役割で見ているときは管理者向けも、`onoff.use` の人には入退社も。オーナーには出さない）。ホームは自分のページ（`/<handle>`）を開く。権限で見えない項目は出さない。
 
 | ルート | 中身 |
 |---|---|
@@ -301,7 +302,9 @@ AUTH_MODE=open では誰でも「表示する人」を選べて本人確認が�
 | `/onoff/admin/templates` `/onoff/admin/teams` | 手順ひな形、担当区分と担当者・現場フォームのリンク（`onoff.admin`） |
 | `/onoff-form/[token]` | 現場の入社情報フォーム（ログイン不要。使っている共通リンクか、依頼中・未処理の依頼リンクだけ受け付ける。ほかは 404） |
 | `/api/onoff/...` | CSV の出力（`onoff.use`） |
+| `/company/[id]` | 会社DB（§11）：会社のタスク表スプレッドシートの写し。プロジェクト（大分類ごと）／タスクのタブ。見るだけ |
 | `/api/cron/notify` | 毎朝の Slack DM（ヘッダの秘密の値で通す。§10） |
+| `/api/cron/sheet-sync` | 会社DB の毎朝の読み込み（ヘッダの秘密の値で通す。§11） |
 | `/admin` | マスタ：期（コード・表示名・開始日・終了日・今の期・目標シートの入力期限（任意。空 = 期限なし、実在しない日付は保存しない）・予算の出し方・率）/ 職制と社内外注の単価 / 会社と売上予算（下に「売上の実績（月ごと）」の節：選んでいる期の 6 か月 × 会社の表で、会社ごとに保存。空欄は未入力に戻す（0 と入れた月とは別）。アーカイブした会社は実績が入っている期だけ並べる。その下に「ブランド・プロジェクト」の節：会社・名前・並び順・アーカイブの表と追加欄。並びは会社の並び → ブランドの並び順。会社の選択肢はアーカイブしていない会社。管理者だけ編集、職制長は閲覧だけ）/ 会社 × 職制の比率（期ごと。管理者・職制長が見られ、管理者だけが「今の人件費から比率を決める」を押せる。押すとその期の全職制（アーカイブ除く）について今の人件費からの予算を出し、比率（売上予算 0 の会社は固定額）にして、その期の行を全部置き換える（確認あり）。報酬が未登録・会社に分けられない職制は決めずに名前を出す。予算の出し方が「今の人件費から」の期だけ押せる。表は会社ごとの行に、売上予算・職制ごとの比率（% は小数 2 桁、固定額の会社は額）・会社の合計 %・グループ本体の負担（固定額）、最後の行に職制ごとの予算、上に決めた日時と人・全職制の予算の合計。新しい期を作ると今の期の比率を引き継ぐ）/ 業態比率 / 担当表 / メンバー（名前・メール・role・職制・兼務・上長・パスワード再設定・管理者・オーナー・プロジェクトを作れる・労務・総務・Slack のユーザー ID・アーカイブ。名前・メールはここが持ち主で、保存すると入退社の社員にも写す。追加すると入退社の社員も作る（§9）。一覧に今日の雇用区分（社員 / 社員以外）を出し、編集のモーダルの下に入社日・雇用区分と履歴を見るだけで出して、入退社の社員ページへのリンクを置く（直すのは社員ページ））/ 勤務ルール（管理者だけ。適用開始日・始業・終業・休憩・固定残業・割増・夏期休暇・年末年始休暇の追加・編集・削除。適用開始日は 1 つずつ、最後の 1 行は消せない）/ 1 人あたりの費用（名前・適用開始日・月額の追加・編集・削除。管理者だけ編集、職制長は閲覧。説明「全員に掛かるツールなどの月額。人件費に入り、ログの時間に応じて職制に付く。法定福利費は掛けない」と今日効いている合計）/ タレント。メンバーのタブの下に台帳の CSV 取り込み：見出しは `name,email,role,is_admin,primary_shokusei,extra_shokusei,lead,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on,dc_monthly,housing_monthly,commute_monthly,allowance_effective_on`。雛形は `/admin/members/csv`（在籍中の全員。入社日・生年月日・MBTI はタレントを入力できる人だけ埋め、グレード・報酬・手当は空で出す）。手当（dc_monthly・housing_monthly・commute_monthly）は allowance_effective_on の日から効く行として足す（同じ人・同じ日は上書き）。3 つのうちどれかを入れたら適用日は必須、適用日だけは入れられない。空の手当のセルはその日に効いている今の額のまま（無ければ 0）。行と人は、メールが同じ人 → メールが空で名前が同じ人（メールを足す）→ どちらも無ければ新しい人、の順で合わせる。新しい人は名前・メール・役割・主な職制が必須で、パスワードは使わない（Google でログイン）。役割は chief/lead/member か 職制長/上長/メンバー、職制はコードか名前、兼務は `;` 区切り、上長はメールか名前（同じ CSV の行も指せる）、兼務・上長は `-` で外す。空のセルは触らない（ただし last_bonus は報酬の行の一部で、報酬を入れる行で空なら「もらっていない」= null。報酬の無い行には入れられない。グレード I の行には入れられない）。「確かめる」で変わる中身を行ごとに出し、「取り込む」で 1 回のトランザクションで書く。1 行でも誤り（アーカイブ済みの人・職制、名前・メール・人のページの URL の重なり、自分を上長、管理者が 0 人になる等）があれば何も入れない。全体は master.edit、タレントの列（入社日〜報酬・手当）は canEditTalent が要る。メンバーのメールは、@ より前が画面のルート名と同じもの・他のメンバーと同じものを保存できない（人のページの URL になるため）。タレントのタブはタレントを入力できる人だけ：指標の定義（追加・表示名・見られる範囲・前期と比べるか・並び順・アーカイブ）と CSV 取り込み（指標 `email,metric_key,period,value,note` / 基本情報 `email,hire_date,birth_date,mbti,grade,grade_effective_on,monthly_salary,annual_salary,last_bonus,salary_effective_on`。空のセルは触らない。hire_date は入退社の社員の入社日と同じ値か空だけ（違えば行の誤りとして止める。メンバー台帳の CSV も同じ。新しい人の hire_date は作る社員の入社日になる）。1 行でも誤りがあれば何も入れず、行番号つきで誤りを返す。同じ人・同じ期間（適用日）は上書き） |
 
 PL の「期初（目標）」列は、期初に保存したスナップショット（画面では「目標」と呼ぶ。コードと表の名前は plan のまま。`/pl` の「目標を確定」→ `plan_snapshots` テーブルに JSON 保存。押せるのは admin と自職制の chief。上書きは確認あり）。無ければ空欄。
@@ -595,3 +598,69 @@ AUTH_MODE=open では本人確認が無いため、回答・結果・運用を�
 ### 種類を足すとき
 
 `lib/notify/providers/` に `DigestProvider`（`key`・節の見出し `title`・受け取れない理由 `blockReason`（任意）・`collect(ctx)`）を 1 ファイル置き、`lib/notify/registry.ts` の `PROVIDERS` に 1 行足す。`collect` は宛先ごとに `DigestItem`（宛先・重なりを消す `key`・1 行・リンク・段 `stage`（期日のあるものは `reminderStage` で出す。期日の無いものは `{ kind: "open" }`）・並び・見てよいか `visibleTo`）を返す。宛先は `lib/notify/recipients.ts` に関数を足して決める。プロジェクトにひも付く行は `lib/notify/visibility.ts` の `canSeeProject` を `visibleTo` に付ける。組み立て（`lib/notify/digest.ts` の buildDigests）と送り方（`lib/notify/run.ts`）は変えなくてよい。
+
+## 11. 会社DB（`/company/[id]`、`lib/sheets/`）
+
+会社が自分たちで更新しているタスク表（Google スプレッドシート）を、毎朝そのまま職制ハブに映す読み取り専用のページ。会社のプロジェクトとタスクを、職制ハブのメンバーの名前とつないで一か所で見られるようにする。正本はスプレッドシートで、直すのもスプレッドシート。職制 DB のプロジェクト・タスク、PL、毎朝の Slack 通知とはつながない（会社の表の数え方・持ち主は職制の仕組みと別なので、混ぜると PL と通知の意味が変わるため）。
+
+### データ
+
+```
+companies.task_sheet_id   会社マスタの「タスク表のスプレッドシート ID」。URL を貼っても ID だけを持つ（lib/sheets/sheet-id.ts）。null の会社は会社DB を出さない
+company_sheet_syncs       id, company_id→companies cascade unique, synced_at (最後に読みにいった日時), ok bool, error text null,
+                          last_ok_at null (最後に写しを入れ替えた日時), counts jsonb (projects / tasks / archivedTasks / tasksWithoutProject / unmatchedNames / unmatchedShokusei / warnings)
+sheet_projects            id, company_id→companies cascade, pj_id, division (大分類), name (中分類), goal, owner_name, owner_member_id→members set null,
+                          shokusei_label (シートの文字), shokusei_id→shokusei set null, status, sort_order  (unique company×pj_id)
+sheet_tasks               id, company_id→companies cascade, task_no (T001 / D001), pj_id null, sheet_project_id→sheet_projects set null, title, done_criteria,
+                          assignee_name, assignee_member_id→members set null, collaborators_text, collaborator_member_ids int[], priority,
+                          start_date, due_date, status, delay_text, note, baseline_due, due_entered_by, in_archive_tab bool, sort_order
+```
+
+写しは読み込みのたびに会社ごとに全件入れ替える（1 トランザクションで delete → insert → company_sheet_syncs）。手で直さない。メンバー・職制が消えたら一致した id だけ空になり、次の読み込みでつなぎ直す。
+
+### 読み込み（`lib/sheets/`）
+
+- `google-sheets.ts`（アダプタ）：サービスアカウント（ロボット用のアカウント）の JWT（RS256）で token を取り、`values:batchGet`（GET、`UNFORMATTED_VALUE`・`SERIAL_NUMBER`）で 3 つのタブを読む。スコープは `spreadsheets.readonly` だけで、Google に送るのは token の取得と batchGet の 2 つだけ（スプレッドシートには書かない）。env は `GOOGLE_SHEETS_SA_EMAIL` と `GOOGLE_SHEETS_SA_PRIVATE_KEY`（PEM。改行は `\n` でもよい）。ロボット用のアカウントはスプレッドシートの「閲覧者」にする
+- `task-sheet.ts`（純関数 `parseSheet`）：タブ「プロジェクト一覧」「タスク一覧」「完了・停止」。見出しは 4 行目、データは 5 行目から。列は見出しの文字で引く（括弧書きの説明は外して比べる。列が増えても読めるよう A〜Z 列を読む）
+  - プロジェクト一覧：PJ ID / 大分類 / 中分類 / ゴール / 責任者 / 職制 / 状態。件数の列（未完了のタスク・うち期日を過ぎたもの・うち期日なし）は読まずにハブで数える。PJ ID が空の行は飛ばし、同じ PJ ID の 2 行目以降も飛ばして警告
+  - タスク一覧：期日の記入者 / No. / 大分類 / 中分類 / PJ ID / タスク / 完了要件 / 担当 / 作業に関わる人 / 優先度 / 開始 / 期日 / 状態 / 遅れ / 備考 / 基準の期日。「タスク」が空の行は飛ばす（中身のある行は件数を警告）。No. が空でもタスクがあれば読む（No. は「—」で出し、件数を警告）
+  - 完了・停止：タスク一覧から「期日の記入者」を抜いた同じ列。`in_archive_tab = true`
+  - 日付は Sheets のシリアル値（1899-12-30 起点）。2000-01-01〜2100-12-31 の外や文字（`#VALUE!` など）は空にして警告に残す
+  - fail-closed：タブ・必要な見出しが無い／見出しが二重／プロジェクトが 0 件／取得・書き込みの失敗のときは、写しを消さずに company_sheet_syncs に `ok = false` と error だけを書く
+- `names.ts`：名前の照合（責任者・担当・作業に関わる人）。括弧書き（「（代理）」「（業務委託）」など）を外し、在籍中のメンバーで氏名が完全一致（空白は無視）、または姓（members.name の空白の前）が一人だけ一致したら member の id を入れる。複数一致・不一致は文字だけ残す（「会議で決定」「Amazonコンサル」など人でないものも）。作業に関わる人は 、 , ， / ・ と空白で区切る。メンバーは作らない。職制は「/」を「・」にそろえて職制名と比べ、合わなければ別名（`SHOKUSEI_ALIASES`：クリエイティブ → cr、PR・広報 → pr）
+- `sync.ts`：`syncCompanySheet(companyId, fetcher)`。fetcher を差し替えればフィクスチャで流せる（テスト・`scripts/sheet-sync-local.ts`。このスクリプトは DB 名が `_e2e` / `_manual` で終わる DB にだけ書く）
+
+### 毎朝の読み込み（`/api/cron/sheet-sync`）
+
+- POST（GET も可）。ヘッダ `X-Cron-Secret`（= `CRON_SECRET`）で通す。無い・違う → 401、`CRON_SECRET` が無い → 503、Google の env が無い → 503（DB には何も書かない）
+- タスク表のスプレッドシート ID が入っている会社（アーカイブ除く）を全部読む。1 社の失敗はその会社の写しを残して記録し、ほかの会社は続ける。返り値は `{ ok, dryRun, results: [{ companyId, name, ok, counts | error }] }`
+- `?dryRun=1` は書き込まずに件数・一致しなかった名前・警告を返す
+- 営業日の判定はしない（毎日読む）
+- いつ：毎朝 8:00（日本時間）。サーバの deploy ユーザーの crontab に `0 8 * * * /var/www/_shared/scripts/ig-shokusei-hub-sheet-sync.sh` を足す。スクリプトの中身（CRON_SECRET は env ファイルから読む。結果は `/var/www/app/ig-shokusei-hub/shared/sheet-sync.log`）：
+
+```bash
+#!/usr/bin/env bash
+# 職制ハブ 会社DB の毎朝の読み込み（docs/spec.md §11）
+set -euo pipefail
+ENV_FILE=/var/www/_shared/apps/app-ig-shokusei-hub.env
+LOG=/var/www/app/ig-shokusei-hub/shared/sheet-sync.log
+CRON_SECRET=$(grep -E '^CRON_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2- | tr -d '"')
+{
+  echo "--- $(date '+%Y-%m-%d %H:%M:%S')"
+  curl -sS -X POST -H "X-Cron-Secret: ${CRON_SECRET}" --max-time 120 \
+    http://127.0.0.1:3017/ig-shokusei-hub/api/cron/sheet-sync
+  echo
+} >> "$LOG" 2>&1
+```
+
+### 権限
+
+`company.view`：ログインしている人は全員（管理者・職制長・上長・メンバー・オーナー）。会社で共有しているスプレッドシートの写しなので、職制や役割で分けない。書く操作は無い。読み込みの失敗の中身・一致しなかった名前・警告は `master.view`（管理画面を開ける人）にだけ出す。
+
+### 画面（`app/company/[id]/page.tsx`）
+
+- 上部：会社名、「スプレッドシートで開く」（新しいタブ）、最後に読み込んだ日時。失敗しているときは「最後の読み込みに失敗しました（日時）」と、表示しているのがいつの内容か。読み取り専用であること（毎朝 8:00 に映している・直すのはスプレッドシート）
+- タブ「プロジェクト」：大分類ごとに、PJ ID / プロジェクト / ゴール / 責任者 / 職制 / 未完了 / 期日切れ / 期日なし / 状態。数はハブで数える（`lib/sheets/view.ts`：完了・停止と「完了・停止」タブの行は閉じたもの、期日切れ＝期日 < 今日で閉じていない、期日なしは着手待ちを除く）。行を押すとそのプロジェクトのタスクに絞ったタスクタブへ
+- タブ「タスク」：No. / PJ / タスク / 完了要件 / 担当 / 関わる人 / 優先度 / 開始 / 期日 / 状態 / 遅れ / 備考。絞り込み：状態（既定は完了・停止を隠す。すべて・状態ごと）、担当（自分・メンバー・メンバー外の名前）、PJ（PJ ID・PJなし）。期日切れはハブでも赤で出す
+- メンバーに一致した人は人のページへのリンク（ページが無い人は名前だけ）、一致しない名前はシートの文字のまま
+
