@@ -8,6 +8,7 @@
  * - メンバー・職制は作らない。職制のプロジェクト・PL・通知・会社DB には書かない
  */
 import { and, eq, isNull } from "drizzle-orm";
+import { activeEmployees } from "@/lib/members/scope";
 import { db as defaultDb, schema, type DbClient } from "@/db/client";
 import type { GridFetcher } from "@/lib/sheets/google-sheets";
 import { ORG_COLOR_LABEL, SHOKUSEI_COLOR_DEFAULT } from "./colors";
@@ -62,7 +63,8 @@ export async function syncOrgChart(
   }
 
   const [members, shokusei] = await Promise.all([
-    q.select({ id: schema.members.id, name: schema.members.name }).from(schema.members).where(isNull(schema.members.archivedAt)),
+    // 組織図に結びつけるのは社員だけ（外部の人の名前が組織図に一致しても結ばない）
+    q.select({ id: schema.members.id, name: schema.members.name }).from(schema.members).where(activeEmployees()),
     q
       .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name, color: schema.shokusei.color })
       .from(schema.shokusei)

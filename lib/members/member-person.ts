@@ -3,7 +3,7 @@
  * seed・fixtures（tsx）からも呼ぶので server-only にしない。どれもトランザクション（q）の中で呼ぶ。
  * - ensureMemberPerson：メンバーにひも付いた社員を用意する（いなければ、同じアドレスでまだ誰ともひも付いていない在籍中の社員を使い、それも無ければ作る）
  * - syncMemberPair：ひも付いた組を持ち主どおりにそろえる（名前・メールはメンバー → 社員、入社日は社員 → メンバー）
- * アーカイブしていないメンバーに社員がいないまま COMMIT すると、DB（members_have_person）が止める。
+ * アーカイブしていない社員のメンバーに社員がいないまま COMMIT すると、DB（members_have_person）が止める（外部の人は社員台帳に置かない。migration 0046）。
  */
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { DbClient } from "@/db/client";
@@ -83,12 +83,12 @@ async function audit(q: PairQ, actor: PairActor, personId: number, action: strin
   await q.insert(schema.hrAuditLogs).values({ actorId: actor.id, actorName: actor.name, entity: "person", entityId: personId, personId, action, summary });
 }
 
-/** アーカイブしていないのにひも付いた社員がいないメンバーの id（不変条件の確かめ用。いつもは空）。 */
+/** アーカイブしていないのにひも付いた社員がいない社員のメンバーの id（不変条件の確かめ用。いつもは空。外部の人は社員台帳に置かないので数えない）。 */
 export async function membersWithoutPerson(q: PairQ): Promise<number[]> {
   const rows = await q
     .select({ id: M.id })
     .from(M)
-    .where(and(isNull(M.archivedAt), sql`not exists (select 1 from ${P} where ${P.memberId} = ${M.id})`))
+    .where(and(isNull(M.archivedAt), eq(M.isExternal, false), sql`not exists (select 1 from ${P} where ${P.memberId} = ${M.id})`))
     .orderBy(asc(M.id));
   return rows.map((r) => r.id);
 }

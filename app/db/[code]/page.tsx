@@ -23,7 +23,9 @@ import { getUserSort } from "@/lib/user-sort";
 import { sortRows, type SortSpec } from "@/lib/table-sort";
 import { Gantt, type GanttZoom } from "@/components/gantt/Gantt";
 import { can, type Actor } from "@/lib/authz";
-import { requireActorPage } from "@/lib/session";
+import { getActor, requireActorPage } from "@/lib/session";
+import { loadExternalProjects } from "@/lib/external-data";
+import { ExternalShokuseiDb } from "@/app/_components/external/ExternalViews";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatHours, formatPct, formatYen } from "@/lib/format";
 import { PROJECT_STATUS, PROJECT_STATUSES, TASK_STATUSES, parseProjectStatus, type ProjectStatus } from "@/lib/status";
@@ -78,15 +80,23 @@ async function findShokusei(code: string) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const s = await findShokusei((await params).code);
+  const found = await findShokusei((await params).code);
+  // 外部の人には、見てよい職制の名前だけ title に出す
+  const actor = await getActor();
+  const s = found && (!actor?.isExternal || actor.externalShokuseiIds?.has(found.id)) ? found : null;
   const title = `${s?.name ?? "職制"} DB | 職制ハブ`;
   return { title, openGraph: { title } };
 }
 
 export default async function ShokuseiDbPage({ params, searchParams }: Props) {
-  const actor = await requireActorPage();
+  // 外部の人も入れる（見てよい職制だけ。関わるプロジェクトとタスクを読むだけの ExternalShokuseiDb で出す）
+  const actor = await requireActorPage({ allowExternal: true });
   const s = await findShokusei((await params).code);
   if (!s) notFound();
+  if (actor.isExternal) {
+    if (!(actor.externalShokuseiIds?.has(s.id) ?? false)) notFound();
+    return <ExternalShokuseiDb name={s.name} projects={await loadExternalProjects(actor, s.id)} today={todayIso()} />;
+  }
   const sp = await searchParams;
   const tabRaw = param(sp, "tab");
   const tabAsked: TabKey = tabRaw && TAB_KEYS.has(tabRaw) ? (tabRaw as TabKey) : "table";

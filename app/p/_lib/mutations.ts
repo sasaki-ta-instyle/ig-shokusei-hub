@@ -317,7 +317,8 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
     set.ownerMemberId = ownerMemberId;
   }
   const memberIds = has("memberIds") ? idArray(src, "memberIds", "メンバー", { max: 100 }) : null;
-  if (memberIds) await assertActiveMembers(memberIds);
+  // 外部の人は、見てよい職制DB にこのプロジェクトの職制（移すなら移す先）がある人だけ
+  if (memberIds) await assertActiveMembers(memberIds, { externalShokuseiId: set.shokuseiId ?? p.shokuseiId });
 
   await db.transaction(async (tx) => {
     if (Object.keys(set).length > 0) {
@@ -408,7 +409,12 @@ function parseNewTask(src: Record<string, unknown>): NewTask {
 }
 
 async function insertTasks(projectId: number, items: NewTask[]): Promise<number[]> {
-  await assertActiveMembers(items.map((i) => i.assigneeMemberId).filter((x): x is number => x !== null));
+  const [project] = await db.select({ shokuseiId: schema.projects.shokuseiId }).from(schema.projects).where(eq(schema.projects.id, projectId));
+  if (!project) throw new v.ValidationError("プロジェクトが見つかりません");
+  await assertActiveMembers(
+    items.map((i) => i.assigneeMemberId).filter((x): x is number => x !== null),
+    { externalShokuseiId: project.shokuseiId },
+  );
   return db.transaction(async (tx) => {
     const [{ m }] = await tx
       .select({ m: max(schema.tasks.sortOrder) })
@@ -494,7 +500,8 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
     if (!perms.assign) throw new v.ValidationError("担当を決められるのは受け手の職制の職制長です");
     const a = v.optionalInt(src, "assigneeMemberId", "担当", { min: 1 });
     if (a !== null) {
-      await assertActiveMembers([a]);
+      // 自職制のタスクなら、見てよい職制DB にこのプロジェクトの職制がある外部の人も担当にできる（受けたオーダーは受け手の職制の人だけ）
+      await assertActiveMembers([a], task.receiverShokuseiId === null ? { externalShokuseiId: project.shokuseiId } : {});
       if (task.receiverShokuseiId !== null) await assertMemberInShokusei(a, task.receiverShokuseiId);
     }
     set.assigneeMemberId = a;

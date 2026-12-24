@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { NextResponse } from "next/server";
-import { inArray, isNull, and } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import * as v from "@/lib/validate";
 
@@ -93,14 +93,28 @@ export function optionalUrl(src: Record<string, unknown>, name: string, label: s
   return s;
 }
 
-/** 有効（アーカイブしていない）メンバーか。 */
-export async function assertActiveMembers(ids: readonly number[]) {
+/**
+ * 有効（アーカイブしていない）メンバーか。
+ * 外部の人（members.is_external）は、opts.externalShokuseiId を渡したとき（職制DB のプロジェクトのメンバー・自職制のタスクの担当）だけ、
+ * その職制が見てよい職制DB（external_access）に入っている人を通す。渡さないところ（主・提案・受けたオーダーの担当など）では外部の人を通さない。
+ */
+export async function assertActiveMembers(ids: readonly number[], opts: { externalShokuseiId?: number } = {}) {
   if (ids.length === 0) return;
   const rows = await db
-    .select({ id: schema.members.id })
+    .select({ id: schema.members.id, isExternal: schema.members.isExternal })
     .from(schema.members)
     .where(and(inArray(schema.members.id, [...ids]), isNull(schema.members.archivedAt)));
   if (rows.length !== new Set(ids).size) throw new v.ValidationError("メンバーが見つかりません");
+  const externals = rows.filter((r) => r.isExternal).map((r) => r.id);
+  if (externals.length === 0) return;
+  if (opts.externalShokuseiId === undefined) throw new v.ValidationError("外部の人はここでは選べません");
+  const allowed = await db
+    .select({ memberId: schema.externalAccess.memberId })
+    .from(schema.externalAccess)
+    .where(and(inArray(schema.externalAccess.memberId, externals), eq(schema.externalAccess.shokuseiId, opts.externalShokuseiId)));
+  if (new Set(allowed.map((a) => a.memberId)).size !== externals.length) {
+    throw new v.ValidationError("外部の人は、見てよい職制DB にこの職制が入っている人だけ選べます（管理 → メンバー）");
+  }
 }
 
 /** BlockNote のドキュメント（ブロックの配列）。大きさの上限つき。 */

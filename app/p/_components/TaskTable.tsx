@@ -21,6 +21,7 @@ import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/l
 import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
 import type { ItemIconKey } from "@/lib/item-icons";
+import { EXTERNAL_LABEL } from "@/lib/master-labels";
 import { SaverMessage, useSaver } from "./useSaver";
 import { SavedSelect } from "./SavedSelect";
 import { SavedDateInput } from "./SavedDateInput";
@@ -70,7 +71,8 @@ export type TaskRowData = {
 
 export type TaskPerms = { own: boolean; work: boolean; accept: boolean; reorder: boolean; assign: boolean };
 
-export type MemberOpt = { id: number; name: string; shokuseiIds: number[] };
+/** external：外部の人（担当の名前の横に「外部」を出す）。外部の人は自職制のタスクの担当にだけ選べる（受けたオーダーは受け手の職制の人だけ）。 */
+export type MemberOpt = { id: number; name: string; shokuseiIds: number[]; external?: boolean };
 type Opt = { id: number; name: string };
 
 export function TaskTable({
@@ -220,13 +222,18 @@ export function TaskTable({
                                 .filter((m) => t.receiverShokuseiId === null || m.shokuseiIds.includes(t.receiverShokuseiId))
                                 .map((m) => (
                                   <option key={m.id} value={m.id}>
-                                    {m.name}
+                                    {m.external ? `${m.name}（${EXTERNAL_LABEL}）` : m.name}
                                   </option>
                                 ))}
                             </SavedSelect>
                           ) : (
-                            (members.find((m) => m.id === t.assigneeMemberId)?.name ?? "—")
+                            <AssigneeName member={members.find((m) => m.id === t.assigneeMemberId)} />
                           )}
+                          {t.perms.assign && members.find((m) => m.id === t.assigneeMemberId)?.external ? (
+                            <span className="ml-1">
+                              <Badge tone="warning">{EXTERNAL_LABEL}</Badge>
+                            </span>
+                          ) : null}
                           {t.response === "received" ? (
                             <div className="text-xs text-muted">{t.assigneeMemberId !== null ? "このオーダーの主" : "担当が未定"}</div>
                           ) : null}
@@ -934,5 +941,16 @@ function SplitForm({
         <SaverMessage status={status} />
       </div>
     </form>
+  );
+}
+
+/** 担当の名前（外部の人には「外部」を付ける）。 */
+function AssigneeName({ member }: { member: MemberOpt | undefined }) {
+  if (!member) return <>—</>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      {member.name}
+      {member.external ? <Badge tone="warning">{EXTERNAL_LABEL}</Badge> : null}
+    </span>
   );
 }

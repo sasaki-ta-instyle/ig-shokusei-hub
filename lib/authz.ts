@@ -31,6 +31,15 @@ export type Actor = {
   canCreateProject?: boolean;
   /** 労務・総務（members.is_backoffice）：入退社（/onoff）・アカウント・貸与物を扱える。オーナーの見え方では false。無い = 扱えない。 */
   isBackoffice?: boolean;
+  /**
+   * 外部の人（members.is_external：外部コンサル・派遣・業務委託）。true なら RULES を使わず EXTERNAL_RULES だけで判定する
+   * （書いていない操作はすべて拒否）。役割はメンバー・職制と部下なし。無い = 社員。
+   */
+  isExternal?: boolean;
+  /** 外部の人が見てよい職制DB（external_access）。社員では使わない。 */
+  externalShokuseiIds?: ReadonlySet<number>;
+  /** 外部の人が見てよい会社DB（external_access）。社員では使わない。 */
+  externalCompanyIds?: ReadonlySet<number>;
   /** 管理者が選んでいる見え方（lib/view-mode.ts）。選んでいなければ null。画面の切り替えの表示にだけ使い、判定には使わない。 */
   viewMode?: ViewMode | null;
   primaryShokuseiId: number | null;
@@ -189,10 +198,11 @@ export type Resources = {
   /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者とオーナー。円の列は行ごとに talent.viewCompensation で出し分ける。 */
   "goal.exportCsv": null;
   /**
-   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。ログインしている人は全員（オーナーも）。
-   * 読み取り専用で、書く操作は無い（直すのはスプレッドシート）。
+   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。ログインしている社員は全員（オーナーも）。
+   * 読み取り専用で、書く操作は無い（直すのはスプレッドシート）。companyId はその会社、null は「会社DB という機能」（会社を問わない）。
+   * 外部の人は external_access で指定した会社だけ（null は拒否）。
    */
-  "company.view": null;
+  "company.view": { companyId: number } | null;
   /**
    * 組織図（/org。スプレッドシート「組織図」の写し）を見る。ログインしている社員は全員（オーナーも）。
    * 読み取り専用。読み込み元の設定と読み直しはマスタの編集（master.edit）。
@@ -221,6 +231,8 @@ const inOwnShokusei = (actor: Actor, shokuseiId: number) => actor.shokuseiIds.ha
 const isOwner = (actor: Actor) => actor.isOwner === true;
 const isParticipant = (actor: Actor, p: ProjectRef) => p.memberIds.includes(actor.id);
 const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includes(actor.id);
+/** 外部の人（EXTERNAL_RULES だけで判定する人）。 */
+export const isExternalActor = (actor: Actor) => actor.isExternal === true;
 
 /**
  * 職制長が台帳を見て・ログを承認する相手：自職制の上長。「直属の上長が見る」を上にのばしたもので、メンバー全員の台帳までは見ない。
@@ -436,15 +448,29 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "goal.closePeriod": (a) => a.role === "admin" && !isOwner(a),
   "goal.exportCsv": (a) => a.role === "admin" || isOwner(a),
 
-  // 会社DB は会社で共有しているスプレッドシートの写しなので、ログインしている人は全員見られる（未ログインは can が先に拒否）
-  "company.view": () => true,
-  // 組織図は社内の全員に共有している表の写しなので、ログインしている人は全員見られる（未ログインは can が先に拒否）
-  "org.view": () => true,
+  // 会社DB は会社で共有しているスプレッドシートの写しなので、ログインしている社員は全員見られる（未ログインは can が先に拒否）。
+  // 外部の人は EXTERNAL_RULES が判定する（ここには来ない。来ても通さない）
+  "company.view": (a) => !isExternalActor(a),
+  // 組織図は社内の全員に共有している表の写しなので、ログインしている社員は全員見られる。外部の人には出さない
+  "org.view": (a) => !isExternalActor(a),
 
   // 入退社（docs/onoff.md）。オーナーの見え方（isOwner）は管理者でも外す
   "onoff.use": (a) => !isOwner(a) && (a.role === "admin" || a.isBackoffice === true),
   "onoff.admin": (a) => !isOwner(a) && a.role === "admin",
   "onoff.registerMember": (a) => can(a, "onoff.use", null),
+};
+
+/**
+ * 外部の人（Actor.isExternal）に許す操作の表。ここに無い操作はすべて拒否（fail-closed）。見るだけで、書く操作は 1 つも置かない。
+ * - 職制DB のプロジェクト：external_access で指定した職制の、非公開でないプロジェクトのうち、本人がメンバー（主を含む）かタスクの担当のもの
+ *   （非公開は本人がメンバーでも出さない）。タスクの出し方は lib/external.ts の externalVisibleTasks
+ * - 会社DB：external_access で指定した会社だけ（行の出し方は lib/external.ts の externalCompanyRows）
+ * お金・PL・台帳・360・目標・入退社・組織図・メンバー一覧・管理・ログ・提案はここに無いので、can が false を返す。
+ */
+export const EXTERNAL_RULES: { readonly [A in Action]?: Rule<A> } = {
+  "project.view": (a, r) =>
+    (a.externalShokuseiIds?.has(r.shokuseiId) ?? false) && !r.isPrivate && (isParticipant(a, r) || isTaskAssignee(a, r)),
+  "company.view": (a, r) => r !== null && (a.externalCompanyIds?.has(r.companyId) ?? false),
 };
 
 /**
@@ -459,6 +485,12 @@ export function canSetEmployment(actor: Actor | null): boolean {
 export function can<A extends Action>(actor: Actor | null, action: A, resource: Resources[A]): boolean {
   if (!actor) return false;
   if (!Object.hasOwn(RULES, action)) return false; // 未知の操作は拒否（fail-closed）
+  if (isExternalActor(actor)) {
+    // 外部の人は許可の表にある操作だけ（無ければ拒否）
+    if (!Object.hasOwn(EXTERNAL_RULES, action)) return false;
+    const external = EXTERNAL_RULES[action] as Rule<A>;
+    return external(actor, resource) === true;
+  }
   const rule = RULES[action] as Rule<A>;
   return rule(actor, resource) === true;
 }

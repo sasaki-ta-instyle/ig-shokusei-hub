@@ -28,6 +28,7 @@ import { PerHeadCostsTab } from "./tabs/PerHeadCostsTab";
 import { R360Tab } from "./tabs/R360Tab";
 import { OrgChartTab } from "./tabs/OrgChartTab";
 import { canAdminR360, canEditTalent } from "@/lib/talent/access";
+import { companiesWithSheet } from "@/lib/sheets/queries";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 import { loadEmploymentRows } from "@/lib/members/employment";
 import { employmentOn } from "@/lib/pl/wage";
@@ -159,6 +160,11 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
     ),
   );
   const today = todayIso();
+  // 外部の人が見てよい職制DB・会社DB（external_access）と、選べる会社DB（タスク表のある会社）
+  const [access, companyDbs] = await Promise.all([
+    db.select().from(schema.externalAccess),
+    companiesWithSheet(),
+  ]);
   return (
     <MembersTab
       readOnly={readOnly}
@@ -166,6 +172,7 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
       selfId={selfId}
       sort={sort}
       shokusei={shokusei}
+      companyDbs={companyDbs.map((c) => ({ id: c.id, name: c.name }))}
       members={members.map((m) => ({
         id: m.id,
         name: m.name,
@@ -185,6 +192,10 @@ async function MembersTabLoader({ readOnly, canDelete, selfId }: { readOnly: boo
         employmentNow: employmentOn(employment.get(m.id) ?? [], today),
         hireDate: m.hireDate,
         personId: personOf.get(m.id) ?? null,
+        isExternal: m.isExternal,
+        externalExpiresOn: m.externalExpiresOn,
+        externalShokuseiIds: access.filter((a) => a.memberId === m.id && a.shokuseiId !== null).map((a) => a.shokuseiId!),
+        externalCompanyIds: access.filter((a) => a.memberId === m.id && a.companyId !== null).map((a) => a.companyId!),
       }))}
     />
   );

@@ -3,7 +3,7 @@
  * 閲覧の可否は必ず can(actor, "project.view", …) で絞ってから返す（非公開を一覧・ガント・カレンダーに漏らさない）。
  */
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { can, type Actor, type ProjectRef } from "@/lib/authz";
 import type { ProjectStatus } from "@/lib/status";
@@ -14,7 +14,29 @@ export type ProjectRow = typeof schema.projects.$inferSelect;
 export type TaskRow = typeof schema.tasks.$inferSelect;
 export type ProjectWithMembers = ProjectRow & { memberIds: number[]; taskAssigneeIds: number[]; orderReceiverShokuseiIds: number[] };
 
-export type MemberLite = { id: number; name: string; role: (typeof schema.members.$inferSelect)["role"]; shokuseiIds: number[]; leadMemberId: number | null };
+/**
+ * isExternal：外部の人（members.is_external）。職制（shokuseiIds）は持たないので、職制の人の候補（主・受けたオーダーの担当・代行の負担）には入らない。
+ * externalShokuseiIds：外部の人が見てよい職制DB（external_access）。プロジェクトのメンバー・自職制のタスクの担当の候補に、この職制のプロジェクトでだけ出す（memberChoicesFor）。
+ */
+export type MemberLite = {
+  id: number;
+  name: string;
+  role: (typeof schema.members.$inferSelect)["role"];
+  shokuseiIds: number[];
+  leadMemberId: number | null;
+  isExternal: boolean;
+  externalShokuseiIds: number[];
+};
+
+/**
+ * プロジェクトのメンバー・タスクの担当の選択肢：社員全員と、見てよい職制DB にこのプロジェクトの職制がある外部の人（「外部」を付ける）。
+ * 今付いている人（keepIds）は外部の人でも残す（表示が消えないように）。
+ */
+export function memberChoicesFor(members: readonly MemberLite[], shokuseiId: number, keepIds: readonly number[] = []) {
+  return members
+    .filter((m) => !m.isExternal || m.externalShokuseiIds.includes(shokuseiId) || keepIds.includes(m.id))
+    .map((m) => ({ id: m.id, name: m.name, shokuseiIds: m.shokuseiIds, external: m.isExternal }));
+}
 /** color：shokusei.color（"default" は色なし。lib/org/colors.ts）。 */
 export type ShokuseiLite = { id: number; code: string; name: string; color: string };
 export type CompanyLite = { id: number; name: string };
@@ -44,7 +66,7 @@ export async function loadMasters(): Promise<{
   brands: BrandLite[];
   members: MemberLite[];
 }> {
-  const [shokusei, companies, brands, members, extra] = await Promise.all([
+  const [shokusei, companies, brands, members, extra, externalAccess] = await Promise.all([
     db
       .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name, color: schema.shokusei.color })
       .from(schema.shokusei)
@@ -71,11 +93,16 @@ export async function loadMasters(): Promise<{
         role: schema.members.role,
         primaryShokuseiId: schema.members.primaryShokuseiId,
         leadMemberId: schema.members.leadMemberId,
+        isExternal: schema.members.isExternal,
       })
       .from(schema.members)
       .where(isNull(schema.members.archivedAt))
       .orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
     db.select().from(schema.memberShokusei),
+    db
+      .select({ memberId: schema.externalAccess.memberId, shokuseiId: schema.externalAccess.shokuseiId })
+      .from(schema.externalAccess)
+      .where(isNotNull(schema.externalAccess.shokuseiId)),
   ]);
   return {
     shokusei,
@@ -84,7 +111,16 @@ export async function loadMasters(): Promise<{
     members: members.map((m) => {
       const ids = new Set<number>(extra.filter((e) => e.memberId === m.id).map((e) => e.shokuseiId));
       if (m.primaryShokuseiId !== null) ids.add(m.primaryShokuseiId);
-      return { id: m.id, name: m.name, role: m.role, shokuseiIds: [...ids], leadMemberId: m.leadMemberId };
+      return {
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        // 外部の人は職制を持たない（DB でも止めているが、読み違えても職制の人の候補に入らないように空にする）
+        shokuseiIds: m.isExternal ? [] : [...ids],
+        leadMemberId: m.leadMemberId,
+        isExternal: m.isExternal,
+        externalShokuseiIds: m.isExternal ? externalAccess.filter((a) => a.memberId === m.id).map((a) => a.shokuseiId!) : [],
+      };
     }),
   };
 }

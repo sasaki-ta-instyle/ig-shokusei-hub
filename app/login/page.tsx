@@ -5,12 +5,14 @@
  * - AUTH_MODE=open    ：「表示する人」を選ぶ画面（パスワードなし）
  */
 import { redirect } from "next/navigation";
-import { asc, isNull } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { getAuthMode } from "@/lib/auth-mode";
 import { withBasePath } from "@/lib/base-path";
 import { getActor } from "@/lib/session";
-import { memberRoleLabel } from "@/lib/master-labels";
+import { EXTERNAL_LABEL, memberRoleLabel } from "@/lib/master-labels";
+import { loginableMembers } from "@/lib/members/scope";
+import { todayIso } from "@/lib/dates";
 import { LoginForm } from "./LoginForm";
 import { ViewAsPicker } from "./ViewAsPicker";
 import { Logo } from "@/components/shell/Logo";
@@ -19,6 +21,7 @@ import { Logo } from "@/components/shell/Logo";
 const GOOGLE_ERRORS: Record<string, string> = {
   domain: "@instyle.group の Google アカウントでログインしてください。",
   nomember: "このアカウントはメンバーに登録されていません。管理者にメールアドレスの登録を頼んでください。",
+  expired: "このアカウントの利用期限が過ぎています。続けて使うときは、担当の方に期限の延長を頼んでください。",
   unverified: "メールアドレスが確認されていない Google アカウントです。",
   cancel: "ログインを取りやめました。",
   state: "ログインの途中で時間が切れました。もう一度お試しください。",
@@ -67,11 +70,12 @@ export default async function LoginPage({
   }
 
   const members = await db
-    .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role, isAdmin: schema.members.isAdmin })
+    .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role, isAdmin: schema.members.isAdmin, isExternal: schema.members.isExternal })
     .from(schema.members)
-    .where(isNull(schema.members.archivedAt))
+    // ログインできる人だけ（有効期限を過ぎた外部の人は出さない）
+    .where(loginableMembers(todayIso()))
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
-  const options = members.map((m) => ({ id: m.id, name: m.name, roleLabel: memberRoleLabel(m.role, m.isAdmin) }));
+  const options = members.map((m) => ({ id: m.id, name: m.name, roleLabel: m.isExternal ? EXTERNAL_LABEL : memberRoleLabel(m.role, m.isAdmin) }));
 
   if (mode === "open") {
     const actor = await getActor();

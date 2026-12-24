@@ -31,16 +31,29 @@ export function decodeJwtPayload(jwt: string): Record<string, unknown> {
   }
 }
 
+type ClaimsExpected = { clientId: string; nonce: string; allowedDomain: string; nowSec: number };
+
 /**
  * ID トークンの項目を確かめて、本人の sub・メールを返す。
  * - 発行元が Google、宛先が自分のクライアント、期限内、nonce が一致
  * - メールが確認済み
  * - Workspace のドメイン（hd）とメールのドメインが allowedDomain と一致（個人の Gmail は通さない）
  */
-export function verifyGoogleClaims(
+export function verifyGoogleClaims(claims: Record<string, unknown>, expected: ClaimsExpected): GoogleIdentity {
+  const { identity, inAllowedDomain } = inspectGoogleClaims(claims, expected);
+  const domain = expected.allowedDomain.trim().toLowerCase();
+  if (!inAllowedDomain) throw new GoogleLoginError("domain", `@${domain} の Google アカウントだけがログインできます`);
+  return identity;
+}
+
+/**
+ * verifyGoogleClaims と同じ確かめ方で、ドメインだけは断らずに結果を返す（ログインで外部の人を通すかを決めるため。lib/external.ts の decideGoogleLogin）。
+ * ドメイン以外（発行元・宛先・期限・nonce・確認済みメール・許可するドメインの設定）は同じく GoogleLoginError を投げる。
+ */
+export function inspectGoogleClaims(
   claims: Record<string, unknown>,
-  expected: { clientId: string; nonce: string; allowedDomain: string; nowSec: number },
-): GoogleIdentity {
+  expected: ClaimsExpected,
+): { identity: GoogleIdentity; inAllowedDomain: boolean } {
   const str = (k: string) => (typeof claims[k] === "string" ? (claims[k] as string) : null);
   if (!ISSUERS.has(str("iss") ?? "")) throw new GoogleLoginError("invalid", "発行元が Google ではありません");
   const aud = claims.aud;
@@ -57,8 +70,6 @@ export function verifyGoogleClaims(
   }
   const domain = expected.allowedDomain.trim().toLowerCase();
   if (!domain) throw new GoogleLoginError("invalid", "許可するドメインが設定されていません");
-  if ((str("hd") ?? "").toLowerCase() !== domain || !email.endsWith(`@${domain}`)) {
-    throw new GoogleLoginError("domain", `@${domain} の Google アカウントだけがログインできます`);
-  }
-  return { sub, email, name: str("name") };
+  const inAllowedDomain = (str("hd") ?? "").toLowerCase() === domain && email.endsWith(`@${domain}`);
+  return { identity: { sub, email, name: str("name") }, inAllowedDomain };
 }

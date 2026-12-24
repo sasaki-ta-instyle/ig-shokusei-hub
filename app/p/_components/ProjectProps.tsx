@@ -8,6 +8,7 @@ import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
 import { Badge, IconPicker, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
 import { formatDate } from "@/lib/format";
+import { EXTERNAL_LABEL } from "@/lib/master-labels";
 import { SaverMessage, useSaver } from "./useSaver";
 import { SavedSelect } from "./SavedSelect";
 import { SavedDateInput } from "./SavedDateInput";
@@ -35,7 +36,8 @@ export type ProjectPropsData = {
   ownerMemberId: number | null;
 };
 
-type Opt = { id: number; name: string };
+/** external：外部の人（メンバーの名前の横に「外部」を出す）。 */
+type Opt = { id: number; name: string; external?: boolean };
 type BrandOpt = { id: number; companyId: number; name: string; archived: boolean };
 
 export function ProjectTitle({ id, name, icon, canEdit }: { id: number; name: string; icon: string | null; canEdit: boolean }) {
@@ -361,7 +363,15 @@ function MemberPicker({
   const chosen = members.filter((m) => value.includes(m.id));
   const chips = (
     <span className="flex flex-wrap gap-1">
-      {chosen.length === 0 ? <span className="text-muted">—</span> : chosen.map((m) => <Badge key={m.id}>{m.name}</Badge>)}
+      {chosen.length === 0 ? (
+        <span className="text-muted">—</span>
+      ) : (
+        chosen.map((m) => (
+          <Badge key={m.id} tone={m.external ? "warning" : undefined}>
+            {m.external ? `${m.name}（${EXTERNAL_LABEL}）` : m.name}
+          </Badge>
+        ))
+      )}
     </span>
   );
   if (!canEdit) return chips;
@@ -377,6 +387,7 @@ function MemberPicker({
               onChange={(e) => onSave(e.target.checked ? [...value, m.id] : value.filter((x) => x !== m.id))}
             />
             {m.name}
+            {m.external ? <Badge tone="warning">{EXTERNAL_LABEL}</Badge> : null}
           </label>
         ))}
       </div>

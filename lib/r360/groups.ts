@@ -5,6 +5,7 @@
  */
 import "server-only";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { activeEmployees } from "@/lib/members/scope";
 import { db, schema } from "@/db/client";
 import { diffAssignments, planAssignments, R360_GROUP_MAX, R360_GROUP_MIN, type R360GroupIn } from "./plan";
 import { R360Error } from "./errors";
@@ -91,10 +92,10 @@ async function checkMembers(tx: Tx, memberIds: number[], groupId: number | null)
     throw new R360Error(`組は ${R360_GROUP_MIN}〜${R360_GROUP_MAX} 人で組んでください（基本は 3 人）`);
   }
   const found = await tx
-    .select({ id: schema.members.id, name: schema.members.name, archivedAt: schema.members.archivedAt })
+    .select({ id: schema.members.id, name: schema.members.name, archivedAt: schema.members.archivedAt, isExternal: schema.members.isExternal })
     .from(schema.members)
     .where(inArray(schema.members.id, memberIds));
-  if (found.length !== memberIds.length || found.some((m) => m.archivedAt !== null)) throw new R360Error("在籍中のメンバーだけを選べます");
+  if (found.length !== memberIds.length || found.some((m) => m.archivedAt !== null || m.isExternal)) throw new R360Error("在籍中のメンバーだけを選べます");
   const taken = await tx
     .select({ memberId: schema.r360GroupMembers.memberId, groupId: schema.r360GroupMembers.groupId })
     .from(schema.r360GroupMembers)
@@ -139,7 +140,7 @@ export async function groupCandidates(): Promise<{ id: number; name: string }[]>
   return db
     .select({ id: schema.members.id, name: schema.members.name })
     .from(schema.members)
-    .where(isNull(schema.members.archivedAt))
+    .where(activeEmployees())
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
 }
 

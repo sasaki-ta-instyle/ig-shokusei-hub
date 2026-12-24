@@ -1,6 +1,8 @@
 "use client";
 /**
  * メンバー（役割・管理者・主な職制・兼務・上長・パスワード再設定）。編集はモーダル。
+ * 外部の人（外部コンサル・派遣・業務委託。docs/spec.md §3「外部」）は「外部」の印・ログインのメール・有効期限・見てよい職制DB と会社DB をここで決める。
+ * 外部の人は役割・印・職制・上長を持てず、上長の候補にも出さない（保存処理 lib/members/identity.ts の externalMemberError でも止める）。
  * canDelete（archive.delete）の人には、アーカイブした人の行に「削除」を出す（報酬・グレード・指標の値・上長メモも一緒に消える）。
  * 名前・メールはここが持ち主（保存すると入退社の社員にも写る）。入社日・雇用区分（社員 / 社員以外）の持ち主は入退社の社員なので、
  * 一覧とモーダルには今の値だけを出し、直すのは入退社の社員のページ（lib/onoff/person-owner.ts）。
@@ -9,7 +11,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
-import { ADMIN_LABEL, EMPLOYMENT_CATEGORY_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
+import { ADMIN_LABEL, EMPLOYMENT_CATEGORY_LABEL, EXTERNAL_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { EmploymentCategory, MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import { deleteArchivedMember } from "../delete-actions";
@@ -43,11 +45,22 @@ export type MemberRow = {
   hireDate: string | null;
   /** ひも付いた入退社の社員（入社日・雇用区分はそこで直す）。 */
   personId: number | null;
+  /** 外部の人（members.is_external）。 */
+  isExternal: boolean;
+  /** 外部の人の有効期限（'YYYY-MM-DD'。この日まで）。null = 期限なし。 */
+  externalExpiresOn: string | null;
+  /** 外部の人が見てよい職制DB・会社DB（external_access）。 */
+  externalShokuseiIds: number[];
+  externalCompanyIds: number[];
 };
+
+/** 外部の人に選ばせる会社DB（タスク表のスプレッドシートが入っている会社）。 */
+export type CompanyDbOption = { id: number; name: string };
 
 export function MembersTab({
   members,
   shokusei,
+  companyDbs,
   sort,
   readOnly,
   canDelete,
@@ -59,6 +72,7 @@ export function MembersTab({
   sort: SortSpec;
   members: MemberRow[];
   shokusei: { id: number; name: string }[];
+  companyDbs: CompanyDbOption[];
   readOnly: boolean;
 }) {
   const [editing, setEditing] = useState<MemberRow | "new" | null>(null);
@@ -93,14 +107,23 @@ export function MembersTab({
             <Td className="font-medium">{m.name}</Td>
             <Td>
               <span className="inline-flex items-center gap-2">
-                {ROLE_LABEL[m.role]}
+                {m.isExternal ? <Badge tone="warning">{EXTERNAL_LABEL}</Badge> : ROLE_LABEL[m.role]}
                 {m.isAdmin ? <Badge tone="info">{ADMIN_LABEL}</Badge> : null}
                 {m.isOwner ? <Badge tone="info">{OWNER_LABEL}</Badge> : null}
                 {m.role === "member" && m.canCreateProject ? <Badge tone="muted">プロジェクト作成</Badge> : null}
                 {m.isBackoffice ? <Badge tone="muted">労務・総務</Badge> : null}
               </span>
             </Td>
-            <Td>{nameOfShokusei(m.primaryShokuseiId)}</Td>
+            <Td>
+              {m.isExternal ? (
+                <span className="text-xs text-muted">
+                  見てよい：{externalScopeLabel(m, nameOfShokusei, companyDbs)}
+                  {m.externalExpiresOn ? `（${formatDate(m.externalExpiresOn, { withYear: true })} まで）` : ""}
+                </span>
+              ) : (
+                nameOfShokusei(m.primaryShokuseiId)
+              )}
+            </Td>
             <Td>{m.extraShokuseiIds.length ? m.extraShokuseiIds.map(nameOfShokusei).join("・") : "—"}</Td>
             <Td>{nameOfMember(m.leadMemberId)}</Td>
             <Td>
@@ -145,9 +168,10 @@ export function MembersTab({
             member={editing === "new" ? null : editing}
             members={members}
             shokusei={shokusei}
+            companyDbs={companyDbs}
           />
         ) : null}
-        {editing !== null && editing !== "new" ? (
+        {editing !== null && editing !== "new" && !editing.isExternal ? (
           // 保存後に一覧が作り直されたら、最新の値を出す
           <PersonOwnedSection member={members.find((x) => x.id === editing.id) ?? editing} />
         ) : null}
@@ -191,34 +215,70 @@ function PersonOwnedSection({ member }: { member: MemberRow }) {
   );
 }
 
+/** 外部の人の見てよい範囲の短い表示（職制DB → 会社DB の順）。 */
+function externalScopeLabel(m: MemberRow, nameOfShokusei: (id: number | null) => string, companyDbs: CompanyDbOption[]): string {
+  const names = [
+    ...m.externalShokuseiIds.map((id) => `${nameOfShokusei(id)} DB`),
+    ...m.externalCompanyIds.map((id) => companyDbs.find((c) => c.id === id)?.name ?? "—"),
+  ];
+  return names.length ? names.join("・") : "なし";
+}
+
 function MemberForm({
   member,
   members,
   shokusei,
+  companyDbs,
 }: {
   member: MemberRow | null;
   members: MemberRow[];
   shokusei: { id: number; name: string }[];
+  companyDbs: CompanyDbOption[];
 }) {
+  const [external, setExternal] = useState(member?.isExternal ?? false);
   const shokuseiOptions = shokusei.map((s) => ({ value: s.id, label: s.name }));
-  const leadOptions = members.filter((m) => m.id !== member?.id && !m.archived).map((m) => ({ value: m.id, label: m.name }));
+  // 外部の人は上長にできない
+  const leadOptions = members.filter((m) => m.id !== member?.id && !m.archived && !m.isExternal).map((m) => ({ value: m.id, label: m.name }));
   return (
     <ActionForm action={saveMember} submitLabel={member ? "保存" : "追加"} className="flex-col !items-stretch">
       {member ? <input type="hidden" name="id" value={member.id} /> : null}
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="isExternal" checked={external} onChange={(e) => setExternal(e.target.checked)} className="mt-1" />
+        <span>
+          {EXTERNAL_LABEL}（外部コンサル・派遣・業務委託など、社内のアカウントを持たない人）
+          <span className="block text-xs text-muted">
+            登録したメールの Google アカウントでログインし、選んだ職制DB・会社DB のうち本人が関わるプロジェクトとタスクだけを見ます。見るだけで、お金・時間・メンバー一覧などは見えません
+          </span>
+        </span>
+      </label>
       <div className="grid grid-cols-2 gap-4">
         <Input label="名前" name="name" defaultValue={member?.name ?? ""} required />
-        <Input label="メール（任意）" name="email" type="email" defaultValue={member?.email ?? ""} />
-        <Select label="役割（実務）" name="role" defaultValue={member?.role ?? "member"} options={ROLE_OPTIONS} />
-        <Select
-          label="主な職制"
-          name="primaryShokuseiId"
-          defaultValue={member?.primaryShokuseiId ?? ""}
-          placeholder="なし"
-          options={shokuseiOptions}
+        <Input
+          label={external ? "メール（ログインに使う Google アカウント）" : "メール（任意）"}
+          name="email"
+          type="email"
+          defaultValue={member?.email ?? ""}
+          required={external}
         />
-        <Select label="上長" name="leadMemberId" defaultValue={member?.leadMemberId ?? ""} placeholder="なし" options={leadOptions} />
+        {external ? (
+          <input type="hidden" name="role" value="member" />
+        ) : (
+          <>
+            <Select label="役割（実務）" name="role" defaultValue={member?.role ?? "member"} options={ROLE_OPTIONS} />
+            <Select
+              label="主な職制"
+              name="primaryShokuseiId"
+              defaultValue={member?.primaryShokuseiId ?? ""}
+              placeholder="なし"
+              options={shokuseiOptions}
+            />
+            <Select label="上長" name="leadMemberId" defaultValue={member?.leadMemberId ?? ""} placeholder="なし" options={leadOptions} />
+          </>
+        )}
         <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={member?.sortOrder ?? (members.length + 1) * 10} required />
       </div>
+      {external ? <ExternalFields member={member} shokusei={shokusei} companyDbs={companyDbs} /> : null}
+      {external ? null : (
       <fieldset>
         <legend className="field-label">兼務している職制</legend>
         <div className="grid grid-cols-3 gap-2">
@@ -230,14 +290,21 @@ function MemberForm({
           ))}
         </div>
       </fieldset>
+      )}
       <Input
-        label={member ? "パスワード再設定（変えるときだけ入力）" : "初期パスワード"}
+        label={member ? "パスワード再設定（変えるときだけ入力）" : external ? "初期パスワード（任意）" : "初期パスワード"}
         name="newPassword"
         type="password"
         autoComplete="new-password"
-        required={!member}
-        hint="8 文字以上。再設定するとその人のログイン中のセッションは切れます。"
+        required={!member && !external}
+        hint={
+          external
+            ? "Google でログインする人は空のままでよい。8 文字以上。再設定するとその人のログイン中のセッションは切れます。"
+            : "8 文字以上。再設定するとその人のログイン中のセッションは切れます。"
+        }
       />
+      {external ? null : (
+        <>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="isAdmin" defaultChecked={member?.isAdmin ?? false} className="mt-1" />
         <span>
@@ -266,13 +333,18 @@ function MemberForm({
           <span className="block text-xs text-muted">入退社・アカウント・貸与物を扱えます。{ADMIN_LABEL}はもともと扱える</span>
         </span>
       </label>
-      <Input
-        label="Slack のユーザー ID（任意）"
-        name="slackUserId"
-        defaultValue={member?.slackUserId ?? ""}
-        placeholder="U0123ABCD"
-        hint="Slack のプロフィールの「メンバー ID をコピー」で出る英数字。入退社の手順の知らせに使う"
-      />
+        </>
+      )}
+      {/* 外部の人には Slack で知らせない（spec §3「外部」）ので出さない */}
+      {external ? null : (
+        <Input
+          label="Slack のユーザー ID（任意）"
+          name="slackUserId"
+          defaultValue={member?.slackUserId ?? ""}
+          placeholder="U0123ABCD"
+          hint="Slack のプロフィールの「メンバー ID をコピー」で出る英数字。入退社の手順の知らせに使う"
+        />
+      )}
       {member ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="archived" defaultChecked={member.archived} />
@@ -280,5 +352,58 @@ function MemberForm({
         </label>
       ) : null}
     </ActionForm>
+  );
+}
+
+/** 外部の人の欄：有効期限と、見てよい職制DB・会社DB（どちらも複数選べる）。 */
+function ExternalFields({
+  member,
+  shokusei,
+  companyDbs,
+}: {
+  member: MemberRow | null;
+  shokusei: { id: number; name: string }[];
+  companyDbs: CompanyDbOption[];
+}) {
+  return (
+    <section className="flex flex-col gap-4 rounded-[var(--r)] bg-bg p-4" aria-label="外部の人の設定">
+      <Input
+        label="有効期限（任意）"
+        name="externalExpiresOn"
+        type="date"
+        defaultValue={member?.externalExpiresOn ?? ""}
+        hint="この日まで入れます。過ぎるとログイン中でも次の操作から入れなくなります。空なら期限なし"
+        className="w-56"
+      />
+      <fieldset>
+        <legend className="field-label">見てよい職制DB</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {shokusei.map((s) => (
+            <label key={s.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="externalShokuseiIds" value={s.id} defaultChecked={member?.externalShokuseiIds.includes(s.id)} />
+              {s.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="field-label">見てよい会社DB</legend>
+        {companyDbs.length === 0 ? (
+          <p className="text-xs text-muted">会社DB のある会社がまだありません（管理 → 会社と売上予算 でタスク表を入れた会社）</p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {companyDbs.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="externalCompanyIds" value={c.id} defaultChecked={member?.externalCompanyIds.includes(c.id)} />
+                {c.name}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      <p className="text-xs text-muted">
+        見えるのは、選んだ DB のうち本人がメンバー・担当・責任者・作業に関わる人になっているプロジェクトとタスクだけです。非公開のプロジェクトは見えません
+      </p>
+    </section>
   );
 }

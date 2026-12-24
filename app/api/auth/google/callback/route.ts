@@ -1,11 +1,14 @@
 /**
  * GET /api/auth/google/callback  Google からの戻り。
- * - login   ：ID トークンを確かめ（@GOOGLE_ALLOWED_DOMAIN・確認済みメール）、メールが一致するメンバーのセッションを作る。
+ * - login   ：ID トークンを確かめ（確認済みメール）、メールが一致するメンバーのセッションを作る。
+ *             @GOOGLE_ALLOWED_DOMAIN の人は今までどおり。それ以外のメールは、外部の印があり期限内のメンバーに一致したときだけ（lib/external.ts の decideGoogleLogin）。
  *             メンバーに登録されていないメールは通さない（勝手にメンバーを作らない）
- * - calendar：ログイン中のメンバーと同じメールの Google アカウントなら、refresh token を暗号化して保存
+ * - calendar：@GOOGLE_ALLOWED_DOMAIN で、ログイン中のメンバーと同じメールの Google アカウントなら、refresh token を暗号化して保存
  */
 import crypto from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { todayIso } from "@/lib/dates";
+import { decideGoogleLogin } from "@/lib/external";
 import { db, schema } from "@/db/client";
 import { createSession, readCookie, SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth";
 import { getAuthMode } from "@/lib/auth-mode";
@@ -48,21 +51,26 @@ export async function GET(req: Request) {
     }
     throw err;
   }
-  const { identity } = result;
+  const { identity, inAllowedDomain } = result;
+  // カレンダーをつなぐのは今までどおり社内のドメインの人だけ（外部の人は Google カレンダーをつながない）
+  if (saved.purpose !== "login" && !inAllowedDomain) {
+    console.warn(`[google] ${saved.purpose} 拒否: domain`);
+    return finish(`${back}domain`);
+  }
 
   if (saved.purpose === "login") {
     const found = await db
-      .select({ id: schema.members.id })
+      .select({ id: schema.members.id, isExternal: schema.members.isExternal, externalExpiresOn: schema.members.externalExpiresOn })
       .from(schema.members)
       .where(and(sql`lower(${schema.members.email}) = ${identity.email}`, isNull(schema.members.archivedAt)))
       .limit(2);
-    if (found.length !== 1) {
-      // 0 件＝未登録。2 件以上は DB の一意制約（lower(email)）で起きないはずだが、起きたら誰とも決めずに止める
-      console.warn(`[google] login 拒否: メールに一致するメンバーが ${found.length} 人`);
-      return finish("/login?error=nomember");
+    // 0 件＝未登録。2 件以上は DB の一意制約（lower(email)）で起きないはずだが、起きたら誰とも決めずに止める
+    const decision = decideGoogleLogin({ inAllowedDomain, candidates: found, today: todayIso() });
+    if (!decision.ok) {
+      console.warn(`[google] login 拒否: ${decision.code}（メールに一致するメンバー ${found.length} 人）`);
+      return finish(`/login?error=${decision.code}`);
     }
-    const [m] = found;
-    const sid = await createSession(m.id);
+    const sid = await createSession(decision.memberId);
     const res = finish(saved.next);
     res.cookies.set(SESSION_COOKIE, sid, sessionCookieOptions());
     return res;

@@ -24,7 +24,9 @@ import { sortRows, type SortSpec } from "@/lib/table-sort";
 import { Filters } from "@/app/p/_components/Filters";
 import { idParam, param } from "@/app/p/_lib/data";
 import { assertCan, can } from "@/lib/authz";
-import { requireActorPage } from "@/lib/session";
+import { getActor, requireActorPage } from "@/lib/session";
+import { loadExternalCompany } from "@/lib/external-data";
+import { ExternalCompanyDb } from "@/app/_components/external/ExternalViews";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { loadPageHandles } from "@/lib/talent/queries";
@@ -66,7 +68,10 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = idParam((await params).id);
-  const data = id === null ? null : await loadCompanyDb(id);
+  // 外部の人には、見てよい会社の名前だけ title に出す
+  const actor = await getActor();
+  const allowed = id !== null && (!actor?.isExternal || can(actor, "company.view", { companyId: id }));
+  const data = id === null || !allowed ? null : await loadCompanyDb(id);
   const title = `${data?.company.name ?? "会社"} 会社DB | 職制ハブ`;
   return { title, openGraph: { title } };
 }
@@ -87,7 +92,14 @@ function PersonName({ memberId, raw, people }: { memberId: number | null; raw: s
 }
 
 export default async function CompanyDbPage({ params, searchParams }: Props) {
-  const actor = await requireActorPage();
+  // 外部の人も入れる（見てよい会社だけ。関わるプロジェクト・タスクだけを読むだけの ExternalCompanyDb で出す）
+  const actor = await requireActorPage({ allowExternal: true });
+  if (actor.isExternal) {
+    const id = idParam((await params).id);
+    const view = id === null ? null : await loadExternalCompany(actor, id);
+    if (!view) notFound();
+    return <ExternalCompanyDb view={view} today={todayIso()} />;
+  }
   assertCan(actor, "company.view", null);
   const companyId = idParam((await params).id);
   const data = companyId === null ? null : await loadCompanyDb(companyId);

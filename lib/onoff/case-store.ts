@@ -4,6 +4,7 @@
  */
 import "server-only";
 import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import { activeEmployees } from "@/lib/members/scope";
 import { schema } from "@/db/client";
 import type { HrCase, HrCaseStatus, HrCaseTask, HrPerson, HrTaskTemplate } from "@/db/schema";
 import { syncMemberPair } from "@/lib/members/member-person";
@@ -63,7 +64,7 @@ async function linkMemberByEmail(q: Q, actor: OnoffActor, p: HrPerson): Promise<
   const [m] = await q
     .select({ id: M.id, name: M.name })
     .from(M)
-    .where(and(inArray(sql`lower(${M.email})`, p.emails.map((e) => e.toLowerCase())), isNull(M.archivedAt)))
+    .where(and(inArray(sql`lower(${M.email})`, p.emails.map((e) => e.toLowerCase())), activeEmployees()))
     .orderBy(asc(M.id))
     .limit(1);
   if (!m) return p;

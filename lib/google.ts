@@ -10,7 +10,7 @@
  */
 import "server-only";
 import { missingGoogleEnv } from "./auth-mode";
-import { decodeJwtPayload, GoogleLoginError, verifyGoogleClaims, type GoogleIdentity } from "./google-claims";
+import { decodeJwtPayload, GoogleLoginError, inspectGoogleClaims, type GoogleIdentity } from "./google-claims";
 
 export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 const LOGIN_SCOPES = ["openid", "email", "profile"];
@@ -92,11 +92,13 @@ async function postToken(body: Record<string, string>): Promise<TokenResponse> {
 
 export type ExchangeResult = {
   identity: GoogleIdentity;
+  /** hd とメールのドメインがどちらも GOOGLE_ALLOWED_DOMAIN か。false でも投げない（外部の人を通すかは呼ぶ側が lib/external.ts で決める）。 */
+  inAllowedDomain: boolean;
   refreshToken: string | null;
   grantedScopes: string[];
 };
 
-/** 認可コードをトークンに替え、ID トークンを確かめる。 */
+/** 認可コードをトークンに替え、ID トークンを確かめる（ドメインは inAllowedDomain で返す）。 */
 export async function exchangeCode(
   c: GoogleConfig,
   p: { code: string; codeVerifier: string; nonce: string },
@@ -110,13 +112,13 @@ export async function exchangeCode(
     code_verifier: p.codeVerifier,
   });
   if (t.error || !t.id_token) throw new GoogleLoginError("invalid", `トークンの取得に失敗しました（${t.error ?? "id_token なし"}）`);
-  const identity = verifyGoogleClaims(decodeJwtPayload(t.id_token), {
+  const { identity, inAllowedDomain } = inspectGoogleClaims(decodeJwtPayload(t.id_token), {
     clientId: c.clientId,
     nonce: p.nonce,
     allowedDomain: c.allowedDomain,
     nowSec: Math.floor(Date.now() / 1000),
   });
-  return { identity, refreshToken: t.refresh_token ?? null, grantedScopes: (t.scope ?? "").split(" ").filter(Boolean) };
+  return { identity, inAllowedDomain, refreshToken: t.refresh_token ?? null, grantedScopes: (t.scope ?? "").split(" ").filter(Boolean) };
 }
 
 export class GoogleCalendarError extends Error {

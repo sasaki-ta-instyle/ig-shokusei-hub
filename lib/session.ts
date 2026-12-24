@@ -5,13 +5,15 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect, unauthorized } from "next/navigation";
+import { forbidden, redirect, unauthorized } from "next/navigation";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { resolveSession, SESSION_COOKIE } from "@/lib/auth";
 import { getAuthMode, VIEW_AS_COOKIE } from "@/lib/auth-mode";
 import type { Actor } from "@/lib/authz";
 import { effectiveRole, parseViewMode, VIEW_MODE_COOKIE, type ViewMode } from "@/lib/view-mode";
+import { todayIso } from "@/lib/dates";
+import { loginAllowed } from "@/lib/external";
 
 export type { Actor } from "@/lib/authz";
 
@@ -27,11 +29,16 @@ export async function loadActor(memberId: number, mode: ViewMode | null = null):
       canCreateProject: schema.members.canCreateProject,
       isBackoffice: schema.members.isBackoffice,
       primaryShokuseiId: schema.members.primaryShokuseiId,
+      isExternal: schema.members.isExternal,
+      externalExpiresOn: schema.members.externalExpiresOn,
     })
     .from(schema.members)
     .where(and(eq(schema.members.id, memberId), isNull(schema.members.archivedAt)))
     .limit(1);
   if (!m) return null;
+  // 外部の人は期限を過ぎたら、すでにあるセッションも次のリクエストからだれでもない（未ログイン）にする
+  if (!loginAllowed(m, todayIso())) return null;
+  if (m.isExternal) return loadExternalActor(m);
 
   const extra = await db
     .select({ shokuseiId: schema.memberShokusei.shokuseiId })
@@ -61,6 +68,34 @@ export async function loadActor(memberId: number, mode: ViewMode | null = null):
     primaryShokuseiId: asOwner ? null : m.primaryShokuseiId,
     shokuseiIds: asOwner ? new Set<number>() : shokuseiIds,
     subordinateIds: asOwner ? new Set<number>() : new Set(subs.map((s) => s.id)),
+  };
+}
+
+/**
+ * 外部の人の Actor。役割はメンバー・職制と部下なし・印なし（DB の CHECK でも止めている）。見え方の切り替えも効かない。
+ * 見てよい職制DB・会社DB は external_access から読む。
+ */
+async function loadExternalActor(m: { id: number; name: string }): Promise<Actor> {
+  const access = await db
+    .select({ shokuseiId: schema.externalAccess.shokuseiId, companyId: schema.externalAccess.companyId })
+    .from(schema.externalAccess)
+    .where(eq(schema.externalAccess.memberId, m.id));
+  return {
+    id: m.id,
+    name: m.name,
+    role: "member",
+    baseRole: "member",
+    isAdmin: false,
+    isOwner: false,
+    canCreateProject: false,
+    isBackoffice: false,
+    isExternal: true,
+    externalShokuseiIds: new Set(access.map((a) => a.shokuseiId).filter((x): x is number => x !== null)),
+    externalCompanyIds: new Set(access.map((a) => a.companyId).filter((x): x is number => x !== null)),
+    viewMode: null,
+    primaryShokuseiId: null,
+    shokuseiIds: new Set<number>(),
+    subordinateIds: new Set<number>(),
   };
 }
 
@@ -104,16 +139,29 @@ export const getActor = cache(async (): Promise<Actor | null> => {
   return loadActor(memberId, mode);
 });
 
-/** ページ用：未ログインなら /login へ。 */
-export async function requireActorPage(): Promise<Actor> {
+/**
+ * 外部の人を通すか。既定は通さない（403）：外部の人が使えるページは、ホーム・職制DB・プロジェクト・会社DB だけで、
+ * そこだけが { allowExternal: true } を付けて呼ぶ（付け忘れたページ・Server Action・API は外部の人に閉じたままになる）。
+ * 通したページの中の出し分けは lib/authz の can（EXTERNAL_RULES）で行う。
+ */
+export type RequireOptions = { allowExternal?: boolean };
+
+function rejectExternal(actor: Actor, opts: RequireOptions | undefined) {
+  if (actor.isExternal === true && opts?.allowExternal !== true) forbidden();
+}
+
+/** ページ用：未ログインなら /login へ。外部の人は allowExternal のページだけ（ほかは 403）。 */
+export async function requireActorPage(opts?: RequireOptions): Promise<Actor> {
   const actor = await getActor();
   if (!actor) redirect("/login");
+  rejectExternal(actor, opts);
   return actor;
 }
 
-/** Server Action / Route Handler 用：未ログインなら 401（unauthorized()）。 */
-export async function requireActor(): Promise<Actor> {
+/** Server Action / Route Handler 用：未ログインなら 401（unauthorized()）。外部の人は allowExternal のものだけ（ほかは 403）。 */
+export async function requireActor(opts?: RequireOptions): Promise<Actor> {
   const actor = await getActor();
   if (!actor) unauthorized();
+  rejectExternal(actor, opts);
   return actor;
 }

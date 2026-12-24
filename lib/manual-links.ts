@@ -21,6 +21,8 @@ const ONOFF: ManualLink = { href: `${MANUAL_BASE_URL}onoff.html`, label: "使い
 
 export function manualLinksFor(actor: Actor): ManualLink[] {
   if (actor.isOwner === true) return [];
+  // 外部の人（spec §3「外部」）には社員向けのマニュアルを出さない
+  if (actor.isExternal === true) return [];
   const onoff = can(actor, "onoff.use", null) ? [ONOFF] : [];
   if (actor.role === "admin") return [ADMIN, ...onoff];
   const own = actor.role === "member" ? MEMBER : LEADER;

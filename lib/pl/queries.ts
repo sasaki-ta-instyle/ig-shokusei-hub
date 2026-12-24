@@ -7,6 +7,7 @@
  */
 import "server-only";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
+import { employeesOnly } from "@/lib/members/scope";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db/client";
 import { mondayOf, todayIso } from "@/lib/dates";
@@ -212,7 +213,7 @@ export async function loadPayrollByMonth(shokuseiId: number, period: { startDate
       archivedAt: schema.members.archivedAt,
     })
     .from(schema.members)
-    .where(eq(schema.members.primaryShokuseiId, shokuseiId));
+    .where(and(eq(schema.members.primaryShokuseiId, shokuseiId), employeesOnly()));
   if (members.length === 0) return null;
   const comps = await db
     .select({

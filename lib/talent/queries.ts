@@ -7,17 +7,21 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { TalentVisibility } from "@/db/schema";
 import { handleOf, isHandleShape, isReservedHandle } from "./handle";
+import { activeEmployees } from "@/lib/members/scope";
 
 /** handle の式（lower(email の @ より前)）。lib/talent/handle.ts の handleOf と同じ切り出し方。 */
 const handleExpr = sql<string>`lower(split_part(${schema.members.email}, '@', 1))`;
 
-/** /<handle> → 在籍中のメンバー id。0 人・2 人以上なら null（開かない）。 */
+/**
+ * /<handle> → 在籍中の社員の id。0 人・2 人以上なら null（開かない）。
+ * 外部の人は人のページを持たない（Gmail の @ より前が社員と重なっても、社員のページを塞がないように数えない）。
+ */
 export async function findMemberIdByHandle(handle: string): Promise<number | null> {
   if (!isHandleShape(handle) || isReservedHandle(handle)) return null;
   const rows = await db
     .select({ id: schema.members.id })
     .from(schema.members)
-    .where(and(isNull(schema.members.archivedAt), eq(handleExpr, handle)))
+    .where(and(activeEmployees(), eq(handleExpr, handle)))
     .limit(2);
   return rows.length === 1 ? rows[0].id : null;
 }
@@ -30,12 +34,12 @@ export async function pageHandleOf(memberId: number): Promise<string | null> {
   return (await findMemberIdByHandle(handle)) === memberId ? handle : null;
 }
 
-/** メンバー全員の handle（一覧のリンク用。同じ handle が 2 人以上いれば、どちらにも出さない）。 */
+/** 社員全員の handle（一覧のリンク用。同じ handle が 2 人以上いれば、どちらにも出さない。外部の人はページが無いので入れない）。 */
 export async function loadPageHandles(): Promise<Map<number, string>> {
   const rows = await db
     .select({ id: schema.members.id, email: schema.members.email })
     .from(schema.members)
-    .where(isNull(schema.members.archivedAt));
+    .where(activeEmployees());
   const count = new Map<string, number>();
   const pairs = rows.map((r) => [r.id, handleOf(r.email)] as const);
   for (const [, h] of pairs) if (h) count.set(h, (count.get(h) ?? 0) + 1);
@@ -46,7 +50,7 @@ export async function loadPageHandles(): Promise<Map<number, string>> {
 
 // ─── 基本情報（全員が見てよい） ──────────────────────────────────────
 
-/** 三人組を出すための在籍中のメンバー（名前・主な職制。人のページを見られる人なら誰でも見てよい情報だけ）。 */
+/** 三人組を出すための在籍中の社員（名前・主な職制。人のページを見られる人なら誰でも見てよい情報だけ。外部の人は入れない）。 */
 export async function loadTrioMembers() {
   return db
     .select({
@@ -56,7 +60,7 @@ export async function loadTrioMembers() {
     })
     .from(schema.members)
     .leftJoin(schema.shokusei, eq(schema.shokusei.id, schema.members.primaryShokuseiId))
-    .where(isNull(schema.members.archivedAt))
+    .where(activeEmployees())
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
 }
 
@@ -108,7 +112,7 @@ export async function loadGradeChanges(memberIds: readonly number[]) {
     .orderBy(asc(schema.gradeChanges.effectiveOn));
 }
 
-/** メンバー一覧（/people）。 */
+/** メンバー一覧（/people）。社員だけ（外部の人は入れない）。 */
 export async function loadPeople() {
   return db
     .select({
@@ -119,7 +123,7 @@ export async function loadPeople() {
     })
     .from(schema.members)
     .leftJoin(schema.shokusei, eq(schema.shokusei.id, schema.members.primaryShokuseiId))
-    .where(isNull(schema.members.archivedAt))
+    .where(activeEmployees())
     .orderBy(asc(schema.members.sortOrder), asc(schema.members.id));
 }
 
@@ -145,7 +149,7 @@ export async function loadShokuseiMembers(shokuseiId: number) {
     .from(schema.members)
     .where(
       and(
-        isNull(schema.members.archivedAt),
+        activeEmployees(),
         extraIds.length > 0
           ? or(eq(schema.members.primaryShokuseiId, shokuseiId), inArray(schema.members.id, extraIds))
           : eq(schema.members.primaryShokuseiId, shokuseiId),

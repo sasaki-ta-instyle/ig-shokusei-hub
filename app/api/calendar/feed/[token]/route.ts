@@ -22,7 +22,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     .limit(1);
   // フィードは役割どおりの見え方（管理者でも全職制の予定は出さない）
   const actor = m ? await loadActor(m.id, null) : null;
-  if (!actor) return new Response("not found", { status: 404 });
+  // 外部の人にはカレンダーを出さない（トークンがあっても）
+  if (!actor || actor.isExternal) return new Response("not found", { status: 404 });
 
   const today = todayIso();
   const events = await loadCalendarEvents(actor, {}, { from: addDays(today, -90), to: addDays(today, 365) }, today);

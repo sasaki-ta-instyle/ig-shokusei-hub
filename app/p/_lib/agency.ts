@@ -6,6 +6,7 @@
  */
 import "server-only";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { activeEmployees } from "@/lib/members/scope";
 import { notFound } from "next/navigation";
 import { db, schema } from "@/db/client";
 import { assertCan, type Actor } from "@/lib/authz";
@@ -52,7 +53,7 @@ async function assertShokuseiMembers(shokuseiId: number, memberIds: readonly num
     .select({ id: schema.members.id })
     .from(schema.members)
     .leftJoin(schema.memberShokusei, and(eq(schema.memberShokusei.memberId, schema.members.id), eq(schema.memberShokusei.shokuseiId, shokuseiId)))
-    .where(and(isNull(schema.members.archivedAt), or(eq(schema.members.primaryShokuseiId, shokuseiId), eq(schema.memberShokusei.shokuseiId, shokuseiId))));
+    .where(and(activeEmployees(), or(eq(schema.members.primaryShokuseiId, shokuseiId), eq(schema.memberShokusei.shokuseiId, shokuseiId))));
   const ok = new Set(rows.map((r) => r.id));
   if (memberIds.some((id) => !ok.has(id))) throw new v.ValidationError("負担するメンバーは、この職制（主な職制か兼務）の人から選んでください");
 }

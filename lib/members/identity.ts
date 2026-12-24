@@ -20,6 +20,58 @@ export function memberEmailError(email: string, others: readonly MemberIdentityR
   return null;
 }
 
+/** 外部の人のメール（Gmail など、どのドメインでもよい）：形と、同じメールの人がいないか。人のページは持たないので URL の重なりは見ない。 */
+export function externalEmailError(email: string, others: readonly MemberIdentityRow[], selfId: number | null): string | null {
+  if (!MEMBER_EMAIL_RE.test(email)) return "メールの形が正しくありません";
+  const same = others.find((o) => o.id !== selfId && o.email?.toLowerCase() === email);
+  if (same) return `メール ${email} は ${same.name} さんが使っています`;
+  return null;
+}
+
+/** 管理 → メンバーの保存で、外部の人の決まりに合うか確かめる形。 */
+export type ExternalMemberDraft = {
+  id: number | null;
+  isExternal: boolean;
+  email: string | null;
+  role: string;
+  isAdmin: boolean;
+  isOwner: boolean;
+  canCreateProject: boolean;
+  isBackoffice: boolean;
+  primaryShokuseiId: number | null;
+  extraShokuseiIds: readonly number[];
+  leadMemberId: number | null;
+  externalShokuseiIds: readonly number[];
+  externalCompanyIds: readonly number[];
+};
+
+/**
+ * 外部の人の決まり（docs/spec.md §3「外部」）。問題があれば理由、無ければ null。
+ * - 外部の人は上長にできない（社員の上長にも外部の人にも）
+ * - 外部の人は役割（職制長・上長）・管理者・オーナー・労務・総務・プロジェクトを作れるの印を持たない
+ * - 外部の人は職制（主な職制・兼務）と上長を持たない（見てよい範囲は external_access で別に決める）
+ * - 外部の人はログインに使うメールが要り、見てよい職制DB か会社DB を 1 つ以上持つ
+ */
+export function externalMemberError(
+  m: ExternalMemberDraft,
+  others: readonly { id: number; name: string; isExternal: boolean; leadMemberId: number | null; archivedAt: Date | null }[],
+): string | null {
+  const lead = m.leadMemberId === null ? undefined : others.find((o) => o.id === m.leadMemberId);
+  if (lead?.isExternal) return "外部の人は上長にできません";
+  if (!m.isExternal) return null;
+  if (m.role !== "member" || m.isAdmin || m.isOwner || m.canCreateProject || m.isBackoffice) {
+    return "外部の人は役割（職制長・上長）や、管理者・オーナー・労務・総務・プロジェクトを作れるの印を持てません";
+  }
+  if (m.primaryShokuseiId !== null || m.extraShokuseiIds.length > 0 || m.leadMemberId !== null) {
+    return "外部の人は主な職制・兼務・上長を持てません（見てよい職制DB で選んでください）";
+  }
+  if (!m.email) return "外部の人にはログインに使うメールを入れてください";
+  if (m.externalShokuseiIds.length === 0 && m.externalCompanyIds.length === 0) return "外部の人には、見てよい職制DB か会社DB を 1 つ以上選んでください";
+  const reports = m.id === null ? [] : blockingReports(m.id, others);
+  if (reports.length > 0) return `${reports.join("・")} さんの上長になっているため、外部の人にはできません`;
+  return null;
+}
+
 /** 入退社から登録するときのメール：会社のドメイン（GOOGLE_ALLOWED_DOMAIN、無ければ instyle.group）だけ。重なりも止める。 */
 export function newHubMemberError(name: string, email: string, others: readonly MemberIdentityRow[], domain: string): string | null {
   if (!email.endsWith(`@${domain}`)) return `メールは @${domain} のアドレスにしてください（Google ログインに使います）`;

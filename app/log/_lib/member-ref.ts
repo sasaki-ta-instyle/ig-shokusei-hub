@@ -2,13 +2,14 @@
  * authz の MemberRef（ログ承認・台帳の「誰の分か」）を DB から作る。段階 3 の画面・Action 共通。
  */
 import "server-only";
-import { inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { MemberRef } from "@/lib/authz";
+import { employeesOnly } from "@/lib/members/scope";
 
 export type MemberWithRef = { id: number; name: string; archived: boolean; ref: MemberRef };
 
-/** ids を省くと全メンバー。 */
+/** ids を省くと全メンバー。社員だけ（外部の人は台帳・目標シート・組織図・人のページの対象にしないので返さない）。 */
 export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWithRef[]> {
   if (ids && ids.length === 0) return [];
   const base = db
@@ -22,7 +23,7 @@ export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWit
       sortOrder: schema.members.sortOrder,
     })
     .from(schema.members);
-  const rows = ids ? await base.where(inArray(schema.members.id, [...ids])) : await base;
+  const rows = ids ? await base.where(and(employeesOnly(), inArray(schema.members.id, [...ids]))) : await base.where(employeesOnly());
   const extra = await db
     .select()
     .from(schema.memberShokusei)

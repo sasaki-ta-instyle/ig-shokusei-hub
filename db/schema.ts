@@ -350,6 +350,14 @@ export const members = pgTable(
    * 労務・総務のメンバー（入退社 /onoff・アカウント・貸与物を扱える）。管理者（管理者として見ているとき）はもともと扱える。オーナーの見え方では効かない（lib/authz の onoff.use）。
    */
   isBackoffice: boolean("is_backoffice").notNull().default(false),
+  /**
+   * 外部の人（外部コンサル・派遣・業務委託で、社内のアカウントを持たない人）。管理者が Gmail などのアドレスを登録し、Google ログインで入る。
+   * 見るだけで、見られるのは external_access で指定した職制DB・会社DB のうち本人が関わるプロジェクトとタスクだけ（lib/authz の EXTERNAL_RULES）。
+   * 社員の集計（メンバー一覧・360・目標・PL・台帳・通知・組織図・選択肢）には入れない（lib/members/scope.ts）。役割はメンバー・管理者などの印は持たない。
+   */
+  isExternal: boolean("is_external").notNull().default(false),
+  /** 外部の人の有効期限（この日まで入れる。日本時間）。null = 期限なし。社員には使わない。過ぎたら既存のセッションも次のリクエストで弾く。 */
+  externalExpiresOn: date("external_expires_on"),
   /** Slack のユーザー ID（毎朝の Slack DM の送り先。lib/notify）。null なら送るときにメールアドレスで Slack から引いて覚える。 */
   slackUserId: text("slack_user_id"),
   primaryShokuseiId: integer("primary_shokusei_id").references(() => shokusei.id),
@@ -371,7 +379,36 @@ export const members = pgTable(
   archivedAt: archivedAt(),
   },
   // Google ログインは lower(email) で照合するので、大文字・小文字違いの重複を DB で止める
-  (t) => [uniqueIndex("members_email_lower_uq").on(sql`lower(${t.email})`)],
+  (t) => [
+    uniqueIndex("members_email_lower_uq").on(sql`lower(${t.email})`),
+    // 外部の人は役割・管理者・オーナー・労務・作れる印を持たない（画面の検証が漏れても DB で止める）
+    check(
+      "members_external_plain",
+      sql`not ${t.isExternal} or (${t.role} = 'member' and not ${t.isAdmin} and not ${t.isOwner} and not ${t.isBackoffice} and not ${t.canCreateProject})`,
+    ),
+    check("members_external_expires", sql`${t.isExternal} or ${t.externalExpiresOn} is null`),
+  ],
+);
+
+/**
+ * 外部の人が見てよい範囲（1 行 = 職制DB 1 つか会社DB 1 つ）。この中でも、本人が関わるプロジェクトとタスクだけを見る（lib/authz の EXTERNAL_RULES）。
+ * 社員の行は置かない（保存処理が外部の人だけに書く）。
+ */
+export const externalAccess = pgTable(
+  "external_access",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    shokuseiId: integer("shokusei_id").references(() => shokusei.id, { onDelete: "cascade" }),
+    companyId: integer("company_id").references(() => companies.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    check("external_access_one_target", sql`(${t.shokuseiId} is null) <> (${t.companyId} is null)`),
+    uniqueIndex("external_access_shokusei_uq").on(t.memberId, t.shokuseiId).where(sql`${t.shokuseiId} is not null`),
+    uniqueIndex("external_access_company_uq").on(t.memberId, t.companyId).where(sql`${t.companyId} is not null`),
+  ],
 );
 
 /** 兼務。 */

@@ -37,7 +37,7 @@ export async function runNotify(opts: {
   const M = schema.members;
   const [rows, extra] = await Promise.all([
     db
-      .select({ id: M.id, name: M.name, email: M.email, slackUserId: M.slackUserId, role: M.role, isAdmin: M.isAdmin, isOwner: M.isOwner, isBackoffice: M.isBackoffice, primaryShokuseiId: M.primaryShokuseiId, leadMemberId: M.leadMemberId, archivedAt: M.archivedAt })
+      .select({ id: M.id, name: M.name, email: M.email, slackUserId: M.slackUserId, role: M.role, isAdmin: M.isAdmin, isOwner: M.isOwner, isBackoffice: M.isBackoffice, primaryShokuseiId: M.primaryShokuseiId, leadMemberId: M.leadMemberId, archivedAt: M.archivedAt, isExternal: M.isExternal })
       .from(M)
       .orderBy(asc(M.sortOrder), asc(M.id)),
     db.select().from(schema.memberShokusei),
@@ -45,7 +45,7 @@ export async function runNotify(opts: {
   const members: NotifyMember[] = rows.map((m) => {
     const sids = new Set(extra.filter((x) => x.memberId === m.id).map((x) => x.shokuseiId));
     if (m.primaryShokuseiId !== null) sids.add(m.primaryShokuseiId);
-    return { id: m.id, name: m.name, slackUserId: m.slackUserId, role: m.role, isAdmin: m.isAdmin, isOwner: m.isOwner, isBackoffice: m.isBackoffice, archived: m.archivedAt !== null, shokuseiIds: [...sids], leadMemberId: m.leadMemberId };
+    return { id: m.id, name: m.name, slackUserId: m.slackUserId, role: m.role, isAdmin: m.isAdmin, isOwner: m.isOwner, isBackoffice: m.isBackoffice, archived: m.archivedAt !== null, shokuseiIds: [...sids], leadMemberId: m.leadMemberId, isExternal: m.isExternal };
   });
   const ctx = { today: opts.today, isNotifyDay: (d: Date) => isNotifyDay(d, opts.rules), members, url: opts.url };
   const result: NotifyResult = { dryRun: opts.dryRun, today: isoDate(opts.today), sent: [], skipped: [], failed: [], errors: [] };

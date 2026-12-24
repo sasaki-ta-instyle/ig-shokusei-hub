@@ -30,6 +30,7 @@
           <li><a href="#ratios">会社 × 職制の比率</a></li>
           <li><a href="#assignments">担当表</a></li>
           <li><a href="#members">メンバー</a></li>
+          <li><a href="#external">外部の人を登録する</a></li>
           <li><a href="#member-csv">メンバーを CSV で入れる</a></li>
           <li><a href="#workrules">勤務ルール</a></li>
           <li><a href="#perhead">1 人あたりの費用</a></li>
@@ -339,6 +340,38 @@
         <li>直すときは、同じ欄のリンクから入退社の社員のページを開きます。雇用区分を変えるときは適用日も入れます。間違えた行は社員のページの右の <span class="ui">職制ハブの雇用区分</span> で消します</li>
         <li>記録が無い人は社員です。PL はその週の月曜（人件費の素は月末）に効いている区分で数えます</li>
         <li>入退社の <span class="ui">職制ハブに登録する</span> で作った人には、手続きの雇用区分から 1 行入ります</li>
+      </ul>
+    </section>
+
+    <section id="external">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">外部の人を登録する</h2>
+      <p class="section-lead">外部コンサル・派遣・業務委託など、会社のアカウントを持たない人に、関わっているプロジェクトとタスクだけを見てもらいます。</p>
+      <div class="step"><div class="step-num">1</div><div class="step-body">
+        <h3><span class="ui">メンバーを追加</span> で <span class="ui">外部</span> にチェックを入れる</h3>
+        <p>役割・主な職制・上長・兼務・印の欄が消え、外部の人の欄が出ます。</p>
+      </div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body">
+        <h3>名前・メール・有効期限・見てよい職制DB と会社DB を入れて <span class="ui">追加</span></h3>
+        <div class="table-wrap"><table>
+          <tr><th>欄</th><th>入れること</th></tr>
+          <tr><td>メール</td><td>その人がログインに使う Google アカウント（Gmail など。会社のアドレスでなくてよい）</td></tr>
+          <tr><td>有効期限（任意）</td><td>この日まで入れる。過ぎると、ログイン中でも次の操作から入れなくなる。空なら期限なし</td></tr>
+          <tr><td>見てよい職制DB</td><td>複数選べる。その職制DB のうち、本人がメンバーか担当になっているプロジェクトだけが見える。非公開のプロジェクトは見えない</td></tr>
+          <tr><td>見てよい会社DB</td><td>複数選べる。その会社DB のうち、本人が責任者・担当・作業に関わる人になっている行だけが見える</td></tr>
+          <tr><td>初期パスワード（任意）</td><td>Google でログインするので空でよい</td></tr>
+        </table></div>
+      </div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body">
+        <h3>プロジェクトのメンバーかタスクの担当に入れる</h3>
+        <p>見てよい職制DB に入れた職制のプロジェクトでは、メンバー・担当の候補に外部の人が「外部」の印つきで出ます。入れたプロジェクトとタスクが、その人に見えるようになります。</p>
+      </div></div>
+      <ul>
+        <li>外部の人が見られるのは、ホームと、見てよい職制DB・会社DB のうち自分が関わるプロジェクトとタスクだけです。見るだけで、書き換えはできません</li>
+        <li>お金（合意金額・コスト・予算）・時間・ログ・本文・議事録、PL・台帳・360度評価・目標シート・入退社・組織図・メンバー一覧・人のページは見えません</li>
+        <li>外部の人は職制長・上長・管理者などの役割や印を持てず、誰かの上長にもなれません</li>
+        <li>メンバー一覧・360度評価・目標シート・PL・台帳・組織図・毎朝の Slack の通知には入りません。入退社の社員にもなりません</li>
+        <li>仕事が終わったら、編集で <span class="ui">アーカイブ</span> にチェックを入れます。すぐにログインできなくなります</li>
       </ul>
     </section>
 

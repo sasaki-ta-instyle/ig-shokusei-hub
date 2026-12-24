@@ -4,8 +4,10 @@
  * 「誰が何をしてよいか」は lib/authz.ts、「今だれか」は lib/session.ts。
  */
 import crypto from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db, schema } from "@/db/client";
+import { todayIso } from "@/lib/dates";
+import { loginableMembers } from "@/lib/members/scope";
 
 export const SESSION_COOKIE = "igsh_session";
 export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 日
@@ -48,13 +50,13 @@ export function validateNewPassword(plain: unknown): string | null {
   return null;
 }
 
-/** メンバー id とパスワードを照合する。アーカイブ済みメンバーは通さない。 */
+/** メンバー id とパスワードを照合する。アーカイブ済みメンバーと、期限を過ぎた外部の人は通さない。 */
 export async function authenticateMember(memberId: number, plain: unknown): Promise<boolean> {
   if (!Number.isInteger(memberId) || memberId <= 0) return false;
   const [m] = await db
     .select({ passwordHash: schema.members.passwordHash })
     .from(schema.members)
-    .where(and(eq(schema.members.id, memberId), isNull(schema.members.archivedAt)))
+    .where(and(eq(schema.members.id, memberId), loginableMembers(todayIso())))
     .limit(1);
   if (!m) {
     // タイミング差で存在有無が分からないよう、ダミー照合を 1 回走らせる
@@ -87,7 +89,7 @@ export async function deleteSession(id: string): Promise<void> {
 
 /**
  * 有効なセッションならメンバー id を返し、last_seen_at を更新する。
- * 期限切れ・アーカイブ済みメンバーは null。
+ * 期限切れ・アーカイブ済みメンバー・期限を過ぎた外部の人は null。
  */
 export async function resolveSession(id: string | null | undefined): Promise<number | null> {
   if (!id || id.length > 100) return null;
@@ -99,7 +101,7 @@ export async function resolveSession(id: string | null | undefined): Promise<num
       and(
         eq(schema.sessions.id, id),
         gt(schema.sessions.expiresAt, new Date()),
-        isNull(schema.members.archivedAt),
+        loginableMembers(todayIso()),
       ),
     )
     .limit(1);

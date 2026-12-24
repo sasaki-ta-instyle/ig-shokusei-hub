@@ -26,7 +26,12 @@ export type NotifyMember = {
   shokuseiIds: readonly number[];
   /** 直属の上長（members.lead_member_id）。期限切れを上長にも知らせるときに使う。 */
   leadMemberId: number | null;
+  /** 外部の人（members.is_external）。通知はどの種類も送らない（buildDigests が落とす）。無い = 社員。 */
+  isExternal?: boolean;
 };
+
+/** 外部の人を落とすときの理由（dryRun の skipped に出る）。 */
+export const EXTERNAL_SKIP_REASON = "外部の人には送らない";
 
 export type DigestItem = {
   recipientMemberId: number;
@@ -158,6 +163,11 @@ export function buildDigests(
       if (!m) continue; // 宛先がメンバーにいない（消えた人）。送り先が無いので落とす
       if (m.archived) {
         skip(m, "アーカイブ済み");
+        continue;
+      }
+      // 外部の人には Slack の DM を送らない（宛先の決まりで当たっても、ここで落とす）
+      if (m.isExternal === true) {
+        skip(m, EXTERNAL_SKIP_REASON);
         continue;
       }
       const blocked = provider.blockReason?.(m) ?? null;

@@ -15,9 +15,11 @@ import { ActionForm, Badge, Card, Input, Table, Td, Th } from "@/components/ui";
 import { Gantt } from "@/components/gantt/Gantt";
 import { assertCan, can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
+import { loadExternalProject } from "@/lib/external-data";
+import { ExternalProject } from "@/app/_components/external/ExternalViews";
 import { todayIso } from "@/lib/dates";
 import { formatDateTime, formatHours, formatMan, formatPct } from "@/lib/format";
-import { idParam, loadMasters, loadMeetings, loadOrderRates, loadProject, loadProjectLogs, loadTasks, refOf } from "../_lib/data";
+import { idParam, loadMasters, loadMeetings, loadOrderRates, loadProject, loadProjectLogs, loadTasks, memberChoicesFor, refOf } from "../_lib/data";
 import { getCurrentPeriod, loadCompanies, loadShokuseiAgency, loadWageLookup } from "@/lib/pl/queries";
 import { loadProjectAgency } from "../_lib/agency";
 import { AgencySection } from "../_components/AgencySection";
@@ -38,8 +40,8 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = idParam((await params).id);
   const p = id ? await loadProject(id) : null;
-  // 非公開の名前を title に出さないよう、見られる人だけ名前を付ける
-  const actor = await requireActorPage();
+  // 非公開の名前を title に出さないよう、見られる人だけ名前を付ける（外部の人は can の EXTERNAL_RULES で決まる）
+  const actor = await requireActorPage({ allowExternal: true });
   const name = p && can(actor, "project.view", refOf(p)) ? p.name : "プロジェクト";
   return { title: `${name} | 職制ハブ`, openGraph: { title: `${name} | 職制ハブ` } };
 }
@@ -61,11 +63,18 @@ function nowJstLocal(): string {
 }
 
 export default async function ProjectPage({ params }: Props) {
-  const actor = await requireActorPage();
+  // 外部の人も入れる（関わるプロジェクトだけ。読むだけの ExternalProject を出し、編集の部品・お金・時間・本文は渡さない）
+  const actor = await requireActorPage({ allowExternal: true });
   const id = idParam((await params).id);
   if (!id) notFound();
   const p = await loadProject(id);
   if (!p) notFound();
+  if (actor.isExternal) {
+    // 見られないプロジェクトはあるかどうかも見せない（404）
+    const view = await loadExternalProject(actor, p);
+    if (!view) notFound();
+    return <ExternalProject p={view} today={todayIso()} />;
+  }
   assertCan(actor, "project.view", refOf(p));
 
   const ref = refOf(p);
@@ -200,7 +209,7 @@ export default async function ProjectPage({ params }: Props) {
           companies={masters.companies}
           brands={masters.brands}
           shokusei={masters.shokusei.filter((s) => s.id === p.shokuseiId || can(actor, "project.create", { shokuseiId: s.id }))}
-          members={masters.members}
+          members={memberChoicesFor(masters.members, p.shokuseiId, p.memberIds)}
           owners={ownerCandidates(masters.members, p.shokuseiId)}
         />
       </div>
@@ -351,7 +360,7 @@ export default async function ProjectPage({ params }: Props) {
             estimatedHours: sumHours(tasks.map((t) => t.estimatedHours)),
             actual: toActual(splitActuals(taskLogs, wageOf), showTotal),
           }}
-          members={masters.members.map((m) => ({ id: m.id, name: m.name, shokuseiIds: m.shokuseiIds }))}
+          members={memberChoicesFor(masters.members, p.shokuseiId, tasks.map((t) => t.assigneeMemberId).filter((x): x is number => x !== null))}
           shokusei={masters.shokusei.map((s) => ({ id: s.id, name: s.name }))}
           orderRates={orderRates}
           canAdd={canEditContent}

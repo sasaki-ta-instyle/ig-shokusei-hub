@@ -4,6 +4,7 @@
  */
 import "server-only";
 import { and, asc, eq, inArray, isNull, not, or, sql, type SQL } from "drizzle-orm";
+import { activeEmployees } from "@/lib/members/scope";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db/client";
 import { handleOf } from "@/lib/talent/handle";
@@ -86,7 +87,7 @@ export async function loadHubOptions(q: Q = db): Promise<HubOptions> {
   const S = schema.shokusei;
   const [shokusei, leads] = await Promise.all([
     q.select({ id: S.id, name: S.name }).from(S).where(isNull(S.archivedAt)).orderBy(asc(S.sortOrder), asc(S.id)),
-    q.select({ id: M.id, name: M.name }).from(M).where(and(isNull(M.archivedAt), not(M.isOwner))).orderBy(asc(M.sortOrder), asc(M.id)),
+    q.select({ id: M.id, name: M.name }).from(M).where(and(activeEmployees(), not(M.isOwner))).orderBy(asc(M.sortOrder), asc(M.id)),
   ]);
   return { shokusei, leads };
 }

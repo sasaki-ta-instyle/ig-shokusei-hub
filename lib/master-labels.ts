@@ -38,6 +38,8 @@ export const ROLE_OPTIONS = MEMBER_ROLES.map((r) => ({ value: r, label: ROLE_LAB
 export const ADMIN_LABEL = "管理者";
 /** オーナー（members.is_owner。評価面談で全員の人のページを見る。見るだけ）。 */
 export const OWNER_LABEL = "オーナー";
+/** 外部の人（members.is_external：外部コンサル・派遣・業務委託）の印。管理画面とプロジェクトのメンバー・担当の横に出す。 */
+export const EXTERNAL_LABEL = "外部";
 
 /** 一覧などの表示：「職制長・管理者」のように役割と管理者を並べる。 */
 export function memberRoleLabel(role: MemberRole, isAdmin: boolean): string {

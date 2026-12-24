@@ -4,6 +4,7 @@
  * すべての入口で requireActor → assertCan(actor, "master.edit") → 入力検証（lib/validate）の順に通す。
  * 返り値は ActionResult（画面の ActionForm が表示する）。
  */
+import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -14,7 +15,7 @@ import { requireActor } from "@/lib/session";
 import * as v from "@/lib/validate";
 import { applyGlobalOrder, withSortLock } from "./_lib/sorting";
 import { isAdminColumn, isAdminTable, nextAdminSort, parseSort } from "@/lib/table-sort";
-import { memberEmailError } from "@/lib/members/identity";
+import { externalEmailError, externalMemberError, memberEmailError } from "@/lib/members/identity";
 import { assertAdminRemains } from "@/lib/members/hub-member";
 import { ensureMemberPerson, syncMemberPair } from "@/lib/members/member-person";
 import { memberPersonViolationMessage } from "@/lib/onoff/person-owner";
@@ -494,6 +495,11 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       throw new v.ValidationError("Slack のユーザー ID は U から始まる英数字で入れてください");
     }
     const newPassword = v.optionalText(fd, "newPassword", "パスワード", { max: 200 });
+    // 外部の人（外部コンサル・派遣・業務委託）：Google ログインのメール・有効期限・見てよい職制DB と会社DB（docs/spec.md §3「外部」）
+    const isExternal = v.bool(fd, "isExternal");
+    const externalExpiresOn = isExternal && fd.get("externalExpiresOn") ? v.isoDate(fd, "externalExpiresOn", "有効期限") : null;
+    const externalShokuseiIds = isExternal ? v.idList(fd, "externalShokuseiIds", "見てよい職制DB") : [];
+    const externalCompanyIds = isExternal ? v.idList(fd, "externalCompanyIds", "見てよい会社DB") : [];
     const values = {
       name: v.text(fd, "name", "名前", { max: 40 }),
       // Google ログインはメールで本人を照合するので、小文字にそろえて保存する（DB も lower(email) で一意）
@@ -503,22 +509,34 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       isOwner,
       canCreateProject,
       isBackoffice,
-      slackUserId,
+      slackUserId: isExternal ? null : slackUserId, // 外部の人には Slack で知らせない
       primaryShokuseiId,
       leadMemberId,
       sortOrder: v.int(fd, "sortOrder", "並び順", { min: 0, max: 100000 }),
+      isExternal,
+      externalExpiresOn,
     };
     if (memberId && leadMemberId === memberId) throw new v.ValidationError("自分を上長にはできません");
-    // メールの形・人のページの URL（/<handle>）の重なり（lib/members/identity.ts。入退社からの登録と同じ決まり）
+    const others = await db
+      .select({ id: schema.members.id, name: schema.members.name, email: schema.members.email, isExternal: schema.members.isExternal, leadMemberId: schema.members.leadMemberId, archivedAt: schema.members.archivedAt })
+      .from(schema.members);
+    const externalError = externalMemberError(
+      { id: memberId, ...values, extraShokuseiIds: extraIds, externalShokuseiIds, externalCompanyIds },
+      others,
+    );
+    if (externalError) throw new v.ValidationError(externalError);
+    // メールの形・人のページの URL（/<handle>）の重なり（lib/members/identity.ts。入退社からの登録と同じ決まり）。
+    // 外部の人は人のページを持たないので、URL の重なりは社員どうしだけで見る（外部の人はメールの形と同じメールの人だけ）
     if (values.email) {
-      const others = await db.select({ id: schema.members.id, name: schema.members.name, email: schema.members.email }).from(schema.members);
-      const err = memberEmailError(values.email, others, memberId);
+      const err = isExternal
+        ? externalEmailError(values.email, others, memberId)
+        : memberEmailError(values.email, others.filter((o) => !o.isExternal), memberId);
       if (err) throw new v.ValidationError(err);
     }
     if (newPassword !== null) {
       const pwErr = validateNewPassword(newPassword);
       if (pwErr) throw new v.ValidationError(pwErr);
-    } else if (!memberId) {
+    } else if (!memberId && !isExternal) {
       throw new v.ValidationError("新しいメンバーには初期パスワードを入れてください");
     }
 
@@ -540,7 +558,8 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       } else {
         const [row] = await tx
           .insert(schema.members)
-          .values({ ...values, passwordHash: hashPassword(newPassword!), archivedAt: archived ? new Date() : null })
+          // 外部の人は Google でログインするので、パスワードを入れなければ誰も知らない値にしておく
+          .values({ ...values, passwordHash: hashPassword(newPassword ?? crypto.randomBytes(32).toString("base64url")), archivedAt: archived ? new Date() : null })
           .returning({ id: schema.members.id });
         mid = row.id;
       }
@@ -548,9 +567,17 @@ export async function saveMember(_prev: ActionResult, fd: FormData): Promise<Act
       if (extraIds.length > 0) {
         await tx.insert(schema.memberShokusei).values(extraIds.map((shokuseiId) => ({ memberId: mid, shokuseiId })));
       }
-      // 社員台帳（入退社）とそろえる：名前・メールはここが持ち主なので社員に写す。在籍中のメンバーには社員がいつも 1 人いる
-      // （新しい人・アーカイブを戻した人で社員がいなければ作る）。アーカイブしても社員の在籍状況は変えない（退職は入退社の手続きで）
-      if (archived) await syncMemberPair(tx, mid);
+      // 外部の人が見てよい職制DB・会社DB（社員なら空にする）
+      await tx.delete(schema.externalAccess).where(eq(schema.externalAccess.memberId, mid));
+      const access = [
+        ...externalShokuseiIds.map((shokuseiId) => ({ memberId: mid, shokuseiId, companyId: null })),
+        ...externalCompanyIds.map((companyId) => ({ memberId: mid, shokuseiId: null, companyId })),
+      ];
+      if (access.length > 0) await tx.insert(schema.externalAccess).values(access);
+      // 社員台帳（入退社）とそろえる：名前・メールはここが持ち主なので社員に写す。在籍中の社員のメンバーには社員がいつも 1 人いる
+      // （新しい人・アーカイブを戻した人で社員がいなければ作る）。アーカイブしても社員の在籍状況は変えない（退職は入退社の手続きで）。
+      // 外部の人は社員ではないので社員台帳に作らない（ひも付いていれば名前・メールだけそろえる）
+      if (archived || isExternal) await syncMemberPair(tx, mid);
       else await ensureMemberPerson(tx, mid, actor);
       // 管理者が 0 人になると誰もマスタを直せなくなるので止める
       await assertAdminRemains(tx, "管理者が 1 人もいなくなるため保存できません");

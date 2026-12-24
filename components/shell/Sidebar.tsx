@@ -3,7 +3,8 @@
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
  * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。member には在籍の職制と見られるプロジェクトがある職制だけ出す。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
  * 組織図（/org）はメンバーの次（org.view：ログインしている人は全員。オーナーも）。
- * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている人は全員。オーナーも）。
+ * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている社員は全員。オーナーも）。
+ * 外部の人（spec §3「外部」）はホームと、見てよい職制DB・会社DB だけ（ExternalSidebar）。マニュアル・管理・見え方の切り替えは出さない。
  */
 import { asc, isNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -19,10 +20,12 @@ import { showR360Nav } from "@/lib/talent/access";
 import { showGoalNav } from "@/lib/goals/access";
 import { manualLinksFor } from "@/lib/manual-links";
 import { companiesWithSheet } from "@/lib/sheets/queries";
-import { ADMIN_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
+import { ADMIN_LABEL, EXTERNAL_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
+import { loadExternalScope } from "@/lib/external-data";
 
 
 export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
+  if (actor.isExternal) return <ExternalSidebar actor={actor} authMode={authMode} />;
   const [shokuseiRows, memberRows, ownHandle, sheetCompanies] = await Promise.all([
     db
       .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name, color: schema.shokusei.color })
@@ -101,6 +104,44 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           actor={{ id: actor.id, name: actor.name, roleLabel: actor.role === "admin" ? ADMIN_LABEL : actor.isOwner ? OWNER_LABEL : ROLE_LABEL[actor.role] }}
           members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${memberRoleLabel(m.role, m.isAdmin)}）` }))}
           viewSwitch={actor.isAdmin ? { current: actor.viewMode ?? actor.role, baseRole: actor.baseRole } : null}
+        />
+      </div>
+    </aside>
+  );
+}
+
+/** 外部の人のサイドバー：ホームと、見てよい職制DB・会社DB だけ。 */
+async function ExternalSidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
+  const [scope, memberRows] = await Promise.all([
+    loadExternalScope(actor),
+    // AUTH_MODE=open（手元の確認用）は表示する人を選び直せるように一覧を出す
+    authMode === "open"
+      ? db
+          .select({ id: schema.members.id, name: schema.members.name, role: schema.members.role, isAdmin: schema.members.isAdmin })
+          .from(schema.members)
+          .where(isNull(schema.members.archivedAt))
+          .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
+      : Promise.resolve([]),
+  ]);
+  return (
+    <aside className="app-sidebar" aria-label="メニュー">
+      <div className="px-3">
+        <Logo className="sidebar-logo" />
+        <div className="mt-1 font-display text-lg font-semibold">職制ハブ</div>
+      </div>
+      <div className="app-sidebar-scroll">
+        <div className="flex flex-col gap-6">
+          <SidebarNav sections={[{ items: [{ href: "/", label: "ホーム", icon: "home" }] }]} />
+          {scope.shokusei.length > 0 ? <SidebarShokusei items={scope.shokusei} canEdit={false} /> : null}
+          {scope.companies.length > 0 ? (
+            <SidebarNav sections={[{ label: "会社 DB", items: scope.companies.map((c) => ({ href: `/company/${c.id}`, label: c.name, icon: "company" as const })) }]} />
+          ) : null}
+        </div>
+      </div>
+      <div>
+        <AccountBox authMode={authMode} actor={{ id: actor.id, name: actor.name, roleLabel: EXTERNAL_LABEL }}
+          members={memberRows.map((m) => ({ id: m.id, label: `${m.name}（${memberRoleLabel(m.role, m.isAdmin)}）` }))}
+          viewSwitch={null}
         />
       </div>
     </aside>
