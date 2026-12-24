@@ -50,6 +50,31 @@
   --color-badge-info-bg: #dbeafe;
   --color-badge-info-fg: #1d4ed8;
 
+  /*
+   * 職制の色（組織図のスプレッドシートの部門の色を取り込んだもの。キーの一覧は lib/org/colors.ts）。
+   * -fg はその色の上に載せる文字の色（明るい色には濃い文字、濃い色には白）。shokusei.color = "default" の職制には使わない
+   */
+  --color-org-keiri: #93c47d;
+  --color-org-keiri-fg: var(--color-text);
+  --color-org-jinji: #ff9900;
+  --color-org-jinji-fg: var(--color-text);
+  --color-org-system: #666666;
+  --color-org-system-fg: #ffffff;
+  --color-org-consulting: #0b5394;
+  --color-org-consulting-fg: #ffffff;
+  --color-org-creative: #45818e;
+  --color-org-creative-fg: #ffffff;
+  --color-org-pr: #ea9999;
+  --color-org-pr-fg: var(--color-text);
+  --color-org-ec: #3c78d8;
+  --color-org-ec-fg: #ffffff;
+  --color-org-marketing: #f1c232;
+  --color-org-marketing-fg: var(--color-text);
+  --color-org-cs: #cc4125;
+  --color-org-cs-fg: #ffffff;
+  --color-org-sales: #8e7cc3;
+  --color-org-sales-fg: #ffffff;
+
   /* フォーカスリング */
   --color-focus-ring: rgba(53, 54, 45, 0.12);
   /* モーダルの背面 */
@@ -579,3 +604,56 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 .r360-yn:disabled:not([aria-pressed="true"]) { opacity: 0.5; }
 .r360-tabs { display: flex; flex-wrap: wrap; }
 .r360-tabs .tab { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ─── 職制の色（lib/org/colors.ts の orgColorClass が org-c-<key> を付ける） ─── */
+.org-c-keiri { --org: var(--color-org-keiri); --org-fg: var(--color-org-keiri-fg); }
+.org-c-jinji { --org: var(--color-org-jinji); --org-fg: var(--color-org-jinji-fg); }
+.org-c-system { --org: var(--color-org-system); --org-fg: var(--color-org-system-fg); }
+.org-c-consulting { --org: var(--color-org-consulting); --org-fg: var(--color-org-consulting-fg); }
+.org-c-creative { --org: var(--color-org-creative); --org-fg: var(--color-org-creative-fg); }
+.org-c-pr { --org: var(--color-org-pr); --org-fg: var(--color-org-pr-fg); }
+.org-c-ec { --org: var(--color-org-ec); --org-fg: var(--color-org-ec-fg); }
+.org-c-marketing { --org: var(--color-org-marketing); --org-fg: var(--color-org-marketing-fg); }
+.org-c-cs { --org: var(--color-org-cs); --org-fg: var(--color-org-cs-fg); }
+.org-c-sales { --org: var(--color-org-sales); --org-fg: var(--color-org-sales-fg); }
+/* 小さい色の点（職制の名前の前）。色なしの職制には付けない */
+.org-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--org);
+}
+.org-dot-lg { width: 12px; height: 12px; }
+/* 色を付けたアイコン（サイドバーの職制 DB）。色なしの職制には付けない */
+.org-icon { flex-shrink: 0; color: var(--org); }
+/* 色の帯（組織図の部門の見出し）。色が無ければ段差の色 */
+.org-band {
+  background: var(--org, var(--color-surface-3));
+  color: var(--org-fg, var(--color-text));
+}
+
+/* ─── ツールチップ（components/ui/Tooltip） ─── */
+.tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  padding: 12px 16px;
+  border-radius: var(--r-sm);
+  background: var(--color-text);
+  color: var(--color-text-inverse);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.tooltip[hidden] { display: none; }
+.tooltip-trigger {
+  cursor: help;
+  text-decoration: underline dotted var(--color-text-light);
+  text-underline-offset: 4px;
+}

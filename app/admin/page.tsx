@@ -3,6 +3,7 @@
  * 勤務ルール（時給と残業の割増の元）は管理者だけ（master.edit）にタブを出す。
  * admin は編集、chief は閲覧のみ、それ以外は 403。保存は ./actions.ts（毎回 assertCan）。
  * タレント（指標の定義・CSV 取り込み）は人事のデータなので、編集できる人（lib/talent/access の canEditTalent）にだけタブを出す。保存は ./talent-actions.ts。
+ * 組織図（読み込み元の設定と読み直し）は管理者だけ（master.edit）にタブを出す。保存は ./org-actions.ts。
  * 360度評価（期の運用）は lib/talent/access の canAdminR360（r360.admin）の人にだけタブを出す。保存は ./r360-actions.ts。
  * タブ・期は URL（?tab= / ?period= / 360度評価の期は ?cycle=）に持つ。
  */
@@ -25,6 +26,7 @@ import { TalentTab } from "./tabs/TalentTab";
 import { WorkRulesTab } from "./tabs/WorkRulesTab";
 import { PerHeadCostsTab } from "./tabs/PerHeadCostsTab";
 import { R360Tab } from "./tabs/R360Tab";
+import { OrgChartTab } from "./tabs/OrgChartTab";
 import { canAdminR360, canEditTalent } from "@/lib/talent/access";
 import { loadMembersSorted, loadPeriodsSorted } from "./_lib/sorting";
 import { loadEmploymentRows } from "@/lib/members/employment";
@@ -43,6 +45,7 @@ const ALL_TABS = [
   { key: "perHead", label: "1 人あたりの費用" },
   { key: "talent", label: "タレント" },
   { key: "r360", label: "360度評価" },
+  { key: "org", label: "組織図" },
 ] as const;
 type TabKey = (typeof ALL_TABS)[number]["key"];
 // 業態比率は一般比率の入力なので、一般比率を出さない設定（lib/general-ratio.ts）のときはタブごと外す
@@ -67,7 +70,7 @@ export default async function AdminPage({
   const talentEditable = canEditTalent(actor);
   const r360Admin = canAdminR360(actor);
   const tabs = TABS.filter(
-    (t) => (t.key !== "talent" || talentEditable) && (t.key !== "r360" || r360Admin) && (t.key !== "workRules" || !readOnly),
+    (t) => (t.key !== "talent" || talentEditable) && (t.key !== "r360" || r360Admin) && (t.key !== "workRules" || !readOnly) && (t.key !== "org" || !readOnly),
   );
 
   const sp = await searchParams;
@@ -131,6 +134,7 @@ export default async function AdminPage({
       {tab === "assignments" && period ? <AssignmentsTab periodId={period.id} readOnly={readOnly} /> : null}
       {tab === "members" ? <MembersTabLoader readOnly={readOnly} canDelete={canDelete} selfId={actor.id} /> : null}
       {tab === "workRules" && !readOnly ? <WorkRulesTab /> : null}
+      {tab === "org" && !readOnly ? <OrgChartTab /> : null}
       {tab === "perHead" ? <PerHeadCostsTab readOnly={readOnly} /> : null}
       {tab === "talent" && talentEditable ? <TalentTab canDelete={canDelete} /> : null}
       {tab === "r360" && r360Admin ? (

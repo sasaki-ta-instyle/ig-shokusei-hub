@@ -1,0 +1,122 @@
+/* 組織図（/org）。色は var(--color-*) と職制の色（--org・--org-fg。globals.css の .org-c-*）だけ、区切りは背景の段差。 */
+
+.org-page { min-width: 0; }
+
+/* いちばん上（シートの黒い帯） */
+.org-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+  min-width: 240px;
+  padding: 16px 32px;
+  border-radius: var(--r);
+  background: var(--color-text);
+  color: var(--color-text-inverse);
+}
+.org-top-label { color: var(--color-text-light); }
+.org-top-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-family: var(--font-display); font-size: 1.125rem; }
+.org-top .org-person-name { color: inherit; }
+
+/* 部門：折り返して並べる（iPad 横 1366px でも横スクロールなし） */
+.org-divisions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+.org-division {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--r);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.org-division-head {
+  padding: 8px 16px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+/* クライアント（畳める） */
+.org-clients { padding: 8px 16px 0; }
+.org-clients > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.org-clients > summary::-webkit-details-marker { display: none; }
+.org-caret { transform: rotate(-90deg); transition: transform var(--transition-fast); }
+.org-clients[open] .org-caret { transform: none; }
+.org-clients > .org-tags { padding: 4px 0 4px; max-width: 432px; }
+
+/* 職制（部門の中で横に並ぶ） */
+.org-units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+}
+.org-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 208px;
+  padding: 12px 16px 16px;
+  border-radius: var(--r-sm);
+  background: var(--color-bg);
+}
+.org-unit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+.org-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.org-tags > li {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--color-surface-2);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+.org-unit .org-tags > li { background: var(--color-surface); }
+
+.org-people { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+
+/* 人 */
+.org-person {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.org-person-name { color: var(--color-text); }
+a.org-person-name { font-weight: 500; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--color-text-light); }
+a.org-person-name:hover { text-decoration-color: currentColor; }
+.org-suffix {
+  font-size: 0.6875rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
+.org-leader { padding: 0 8px; font-size: 0.6875rem; line-height: 1.6; }

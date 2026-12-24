@@ -6,12 +6,16 @@ import { payrollTotals } from "@/lib/pl";
 import { loadShokuseiSorted } from "../_lib/sorting";
 import { deleteArchivedShokusei } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
+import { ORG_COLOR_KEYS, ORG_COLOR_LABEL, SHOKUSEI_COLOR_DEFAULT, orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
+
+const COLOR_OPTIONS = [{ value: SHOKUSEI_COLOR_DEFAULT, label: "色なし" }, ...ORG_COLOR_KEYS.map((k) => ({ value: k, label: ORG_COLOR_LABEL[k] }))];
 
 /**
  * 職制と社内外注の単価（選んでいる期のもの）。単価は他の職制に頼むときの合意金額の初期値（見込み時間 × 単価）にだけ使う。
  * 人件費は単価ではなく、メンバーの実際の給与から出した時給で数える（勤務ルールのタブ）。
  * 給与の合計と手当・1 人あたりの費用の合計（予算を今の人件費から出すときに使う。design.md §4-8）は、主な職制がその職制のメンバーの報酬・手当から自動で出す（lib/pl/payroll.ts）。
  * 人数の少ない職制だと個人の給与が分かるので、管理者にだけ出す。
+ * 色は職制の色（組織図の部門の色。lib/org/colors.ts）。サイドバー・職制 DB の見出し・ガントの職制のまとまりに小さく出る。
  * canDelete（archive.delete）の人には、アーカイブした行に「削除」を出す（単価・業態比率・会社 × 職制の比率も一緒に消える）。
  */
 export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId: number; readOnly: boolean; canDelete: boolean }) {
@@ -28,6 +32,7 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
           <tr>
             <SortTh {...sp} column="code">コード</SortTh>
             <SortTh {...sp} column="name">名前</SortTh>
+            <Th>色</Th>
             <SortTh {...sp} column="hourlyRate" num>社内外注の単価（円/時）</SortTh>
             {readOnly ? null : <Th num>給与の合計（期・自動）</Th>}
             {readOnly ? null : <Th num>手当・ツール（期・自動）</Th>}
@@ -42,10 +47,20 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
           const totals = payrolls[i] ? payrollTotals(payrolls[i]) : null;
           return (
             <tr key={s.id}>
-              <Td><Input form={f} name="code" defaultValue={s.code} disabled={readOnly} className="w-24" /></Td>
-              <Td><Input form={f} name="name" defaultValue={s.name} disabled={readOnly} className="w-40" /></Td>
+              <Td><Input form={f} name="code" defaultValue={s.code} disabled={readOnly} className="w-24 min-w-24" /></Td>
+              <Td><Input form={f} name="name" defaultValue={s.name} disabled={readOnly} className="w-40 min-w-36" /></Td>
+              <Td>
+                <span className="flex items-center gap-2">
+                  <span className={`org-dot ${orgColorClass(shokuseiColorKey(s.color))}`} aria-hidden style={shokuseiColorKey(s.color) ? undefined : { visibility: "hidden" }} />
+                  <select form={f} name="color" defaultValue={shokuseiColorKey(s.color) ?? SHOKUSEI_COLOR_DEFAULT} disabled={readOnly} className="select w-44 min-w-44 shrink-0" aria-label={`${s.name} の色`}>
+                    {COLOR_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </span>
+              </Td>
               <Td num>
-                <Input form={f} name="hourlyRate" type="number" min={0} step={1} defaultValue={s.hourlyRate ?? ""} placeholder="未登録" disabled={readOnly} className="w-32 text-right" />
+                <Input form={f} name="hourlyRate" type="number" min={0} step={1} defaultValue={s.hourlyRate ?? ""} placeholder="未登録" disabled={readOnly} className="w-32 min-w-28 text-right" />
               </Td>
               {readOnly ? null : (
                 <Td num className={totals ? undefined : "text-muted"}>{totals ? formatYen(totals.salary) : "未登録"}</Td>
@@ -53,7 +68,7 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
               {readOnly ? null : (
                 <Td num className={totals ? undefined : "text-muted"}>{totals ? formatYen(totals.allowance + totals.unwelfared) : "—"}</Td>
               )}
-              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={s.sortOrder} disabled={readOnly} className="w-20 text-right" /></Td>
+              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={s.sortOrder} disabled={readOnly} className="w-20 min-w-20 text-right" /></Td>
               <Td>
                 <input form={f} type="checkbox" name="archived" defaultChecked={s.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>

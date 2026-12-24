@@ -9,7 +9,7 @@ export { ganttSortGetters } from "./gantt-sort";
 export function ganttRowsFor(
   actor: Actor,
   input: {
-    groups: { id: number; name: string; code: string }[] | null;
+    groups: { id: number; name: string; code: string; color?: string }[] | null;
     projects: ProjectWithMembers[];
     tasks: TaskRow[];
     memberName: (id: number | null) => string | null;
@@ -18,7 +18,7 @@ export function ganttRowsFor(
   },
 ): GanttRow[] {
   return buildGanttRows({
-    groups: input.groups?.map((g) => ({ id: g.id, name: g.name, href: `/db/${g.code}` })) ?? null,
+    groups: input.groups?.map((g) => ({ id: g.id, name: g.name, href: `/db/${g.code}`, color: g.color })) ?? null,
     projects: input.projects.map((p) => ({
       id: p.id,
       name: p.name,

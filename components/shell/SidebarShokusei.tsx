@@ -9,9 +9,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { Archive, Database, PencilSimple, Plus } from "@phosphor-icons/react";
 import { addShokusei, archiveShokusei, renameShokusei } from "@/lib/actions/shokusei";
 import { Button, Input, Modal } from "@/components/ui";
+import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 import { isActive } from "./SidebarNav";
 
-export type SidebarShokuseiItem = { id: number; code: string; name: string };
+/** color：shokusei.color（"default" は色なし。色があればアイコンをその色にする。lib/org/colors.ts）。 */
+export type SidebarShokuseiItem = { id: number; code: string; name: string; color?: string };
 
 export function SidebarShokusei({ items, canEdit }: { items: SidebarShokuseiItem[]; canEdit: boolean }) {
   const pathname = usePathname();
@@ -130,7 +132,7 @@ export function SidebarShokusei({ items, canEdit }: { items: SidebarShokuseiItem
               className="nav-link"
               aria-current={isActive(pathname, `/db/${item.code}`) ? "page" : undefined}
             >
-              <Database size={20} />
+              <Database size={20} className={shokuseiColorKey(item.color) ? `org-icon ${orgColorClass(shokuseiColorKey(item.color))}` : undefined} />
               <span className="truncate">{item.name}</span>
             </Link>
             {canEdit ? (
