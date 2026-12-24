@@ -7,7 +7,6 @@
 import "./org.css";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { assertCan, can, type Actor } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
@@ -18,6 +17,7 @@ import { loadOrgChart } from "@/lib/org/sync";
 import { orgColorClass } from "@/lib/org/colors";
 import type { OrgPerson } from "@/lib/org/chart";
 import { OrgPersonName, type OrgPersonView } from "./_components/OrgPersonName";
+import { OrgTreeFrame } from "./_components/OrgTreeFrame";
 
 export const metadata: Metadata = { title: "組織図 | 職制ハブ", openGraph: { title: "組織図 | 職制ハブ" } };
 
@@ -45,7 +45,7 @@ export default async function OrgPage() {
       <PageHeader
         eyebrow="ORGANIZATION"
         title="組織図"
-        description="グループの部門と職制、そこにいる人です。名前にマウスを乗せると（キーボードでは選ぶと）担当が出ます。"
+        description="グループのいちばん上から部門・職制・人までを、線でつないだ組織図です。名前にマウスを乗せると（キーボードでは選ぶと）担当が出ます。"
       />
 
       {org ? <SyncStatus org={org} isManager={isManager} /> : null}
@@ -103,73 +103,80 @@ function OrgChartView({
   chart: NonNullable<NonNullable<Awaited<ReturnType<typeof loadOrgChart>>>["chart"]>;
   toView: (p: OrgPerson) => OrgPersonView;
 }) {
+  const hasExtras = chart.divisions.some((d) => d.clients.length > 0 || d.units.some((u) => u.services.length > 0));
   return (
-    <div className="flex flex-col gap-6">
-      <section className="org-top" aria-label={chart.top.label}>
-        <div className="eyebrow org-top-label">{chart.top.label}</div>
-        <div className="org-top-people">
-          {chart.top.people.map((p, i) => (
-            <OrgPersonName key={i} person={toView(p)} />
-          ))}
-        </div>
-      </section>
+    <OrgTreeFrame hasExtras={hasExtras}>
+      {/* いちばん上 → 部門 → 職制 を ul/li の入れ子で組み、つなぐ線は org.css の疑似要素で描く */}
+      <ul className="org-lv org-lv-root">
+        <li className="org-node">
+          <section className="org-top" aria-label={chart.top.label}>
+            <div className="eyebrow org-top-label">{chart.top.label}</div>
+            <div className="org-top-people">
+              {chart.top.people.map((p, i) => (
+                <OrgPersonName key={i} person={toView(p)} />
+              ))}
+            </div>
+          </section>
 
-      <div className="org-divisions">
-        {chart.divisions.map((d, di) => (
-          <section key={`${di}-${d.name}`} className={`org-division ${orgColorClass(d.color)}`} aria-labelledby={`org-d-${di}`}>
-            <h3 id={`org-d-${di}`} className="org-division-head org-band">
-              {d.name}
-            </h3>
-            {d.clients.length > 0 ? (
-              <details className="org-clients">
-                <summary>
-                  <CaretDown size={16} className="org-caret" />
-                  クライアント <span className="num text-muted">{d.clients.length}</span>
-                </summary>
-                <ul className="org-tags">
-                  {d.clients.map((c, i) => (
-                    <li key={i}>{c}</li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-            <div className="org-units">
-              {d.units.map((u, ui) => (
-                <div key={`${ui}-${u.label}`} className="org-unit">
-                  <h4 className="org-unit-head">
-                    <span className="org-dot" aria-hidden />
-                    {u.label}
-                  </h4>
-                  {u.services.length > 0 ? (
-                    <div>
-                      <div className="eyebrow mb-1">サービス</div>
+          <ul className="org-lv">
+            {chart.divisions.map((d, di) => (
+              <li key={`${di}-${d.name}`} className={`org-node org-node-division ${orgColorClass(d.color)}`}>
+                <section className="org-division" aria-labelledby={`org-d-${di}`}>
+                  <h3 id={`org-d-${di}`} className="org-division-head org-band">
+                    {d.name}
+                  </h3>
+                  {d.clients.length > 0 ? (
+                    <div className="org-extras">
+                      <div className="eyebrow">
+                        クライアント <span className="num">{d.clients.length}</span>
+                      </div>
                       <ul className="org-tags">
-                        {u.services.map((s, i) => (
-                          <li key={i}>{s}</li>
+                        {d.clients.map((c, i) => (
+                          <li key={i}>{c}</li>
                         ))}
                       </ul>
                     </div>
                   ) : null}
-                  <div>
-                    <div className="eyebrow mb-1">メンバー</div>
-                    {u.people.length > 0 ? (
-                      <ul className="org-people">
-                        {u.people.map((p, i) => (
-                          <li key={i}>
-                            <OrgPersonName person={toView(p)} />
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-sm text-muted">—</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
+                </section>
+
+                <ul className="org-lv org-lv-unit">
+                  {d.units.map((u, ui) => (
+                    <li key={`${ui}-${u.label}`} className="org-node">
+                      <section className="org-unit" aria-label={`${d.name} ${u.label}`}>
+                        <h4 className="org-unit-head">
+                          <span className="org-dot" aria-hidden />
+                          {u.label}
+                        </h4>
+                        {u.services.length > 0 ? (
+                          <div className="org-extras">
+                            <div className="eyebrow">サービス</div>
+                            <ul className="org-tags">
+                              {u.services.map((s, i) => (
+                                <li key={i}>{s}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {u.people.length > 0 ? (
+                          <ul className="org-people" aria-label="メンバー">
+                            {u.people.map((p, i) => (
+                              <li key={i}>
+                                <OrgPersonName person={toView(p)} />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="org-people text-muted">—</p>
+                        )}
+                      </section>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </li>
+      </ul>
+    </OrgTreeFrame>
   );
 }

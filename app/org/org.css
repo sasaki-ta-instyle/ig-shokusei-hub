@@ -1,14 +1,103 @@
-/* 組織図（/org）。色は var(--color-*) と職制の色（--org・--org-fg。globals.css の .org-c-*）だけ、区切りは背景の段差。 */
+/* 組織図（/org）。色は var(--color-*) と職制の色（--org・--org-fg。globals.css の .org-c-*）だけ、区切りは背景の段差。
+ * ツリーは ul.org-lv > li.org-node の入れ子。つなぐ線は疑似要素の border で描く（座標の計算はしない）:
+ *   ul.org-lv::before   … 親から下りる縦線（ul の真ん中 = 親のカードの真ん中）
+ *   li.org-node::before … 兄弟をつなぐ横線（先頭は真ん中から右へ、最後は左から真ん中まで、1 つだけなら無し）
+ *   li.org-node::after  … 横線から自分のカードへ下りる縦線
+ * 横のすき間は li の左右の padding で取る（横線が途切れないように）。 */
 
 .org-page { min-width: 0; }
 
-/* いちばん上（シートの黒い帯） */
+/* ─── 枠（横スクロールはこの中だけ）と切り替え ─── */
+.org-frame { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.org-frame-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  align-self: flex-end;
+  padding: 4px;
+  border-radius: var(--r-sm);
+  background: var(--color-surface);
+}
+.org-tree-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 24px 16px 32px;
+  border-radius: var(--r);
+  background: var(--color-bg);
+  overscroll-behavior-x: contain;
+}
+.org-tree-scroll:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
+/* 中身の幅のまま。狭いときは左端から、広いときは真ん中に */
+.org-tree {
+  --org-stub: 16px;
+  --org-w: 2px;
+  --org-line: var(--color-border);
+  width: max-content;
+  margin-inline: auto;
+}
+/* 全体を表示：枠の横幅に収まるよう縮める（倍率は OrgTreeFrame が --org-fit に入れる） */
+.org-tree-scroll.is-fit { overflow-x: hidden; }
+.is-fit .org-tree { zoom: var(--org-fit, 1); }
+/* zoom の中のツールチップは文字・位置とも等倍に戻す（position: fixed は zoom の影響を受けるため） */
+.is-fit .org-tree .tooltip { zoom: calc(1 / var(--org-fit, 1)); }
+
+/* ─── 線 ─── */
+.org-lv {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--org-stub);
+}
+.org-lv::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--org-w) / 2);
+  height: var(--org-stub);
+  border-left: var(--org-w) solid var(--org-line);
+}
+.org-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--org-stub) 8px 0;
+}
+.org-node::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-top: var(--org-w) solid var(--org-line);
+}
+.org-node:first-child::before { left: calc(50% - var(--org-w) / 2); }
+.org-node:last-child::before { right: calc(50% - var(--org-w) / 2); }
+.org-node:only-child::before { display: none; }
+.org-node::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--org-w) / 2);
+  height: var(--org-stub);
+  border-left: var(--org-w) solid var(--org-line);
+}
+/* いちばん上には親がいない */
+.org-lv-root { padding-top: 0; }
+.org-lv-root::before,
+.org-lv-root > .org-node::before,
+.org-lv-root > .org-node::after { display: none; }
+.org-lv-root > .org-node { padding: 0; }
+/* 部門より下の線は部門の色を薄く（色の無い部門は灰色のまま） */
+.org-lv-unit { --org-line: color-mix(in srgb, var(--org, var(--color-border)) 55%, var(--color-bg)); }
+
+/* ─── いちばん上（シートの黒い帯） ─── */
 .org-top {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  align-self: center;
   min-width: 240px;
   padding: 16px 32px;
   border-radius: var(--r);
@@ -19,96 +108,85 @@
 .org-top-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-family: var(--font-display); font-size: 1.125rem; }
 .org-top .org-person-name { color: inherit; }
 
-/* 部門：折り返して並べる（iPad 横 1366px でも横スクロールなし） */
-.org-divisions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-}
+/* ─── 部門（色の帯。下の職制の列をまたぐ幅） ─── */
+.org-node-division > .org-division { align-self: stretch; }
 .org-division {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-width: 100%;
-  border-radius: var(--r);
+  border-radius: var(--r-sm);
   background: var(--color-surface);
   overflow: hidden;
 }
 .org-division-head {
-  padding: 8px 16px;
-  font-size: 1rem;
+  padding: 8px 12px;
+  font-size: 0.9375rem;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.4;
   letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
 }
 
-/* クライアント（畳める） */
-.org-clients { padding: 8px 16px 0; }
-.org-clients > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 0;
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  list-style: none;
-}
-.org-clients > summary::-webkit-details-marker { display: none; }
-.org-caret { transform: rotate(-90deg); transition: transform var(--transition-fast); }
-.org-clients[open] .org-caret { transform: none; }
-.org-clients > .org-tags { padding: 4px 0 4px; max-width: 432px; }
-
-/* 職制（部門の中で横に並ぶ） */
-.org-units {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px;
-}
+/* ─── 職制（1 列。下に人が縦に並ぶ） ─── */
 .org-unit {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  width: 208px;
-  padding: 12px 16px 16px;
+  gap: 8px;
+  width: 168px;
+  padding: 8px 12px 12px;
   border-radius: var(--r-sm);
-  background: var(--color-bg);
+  background: var(--color-surface);
 }
 .org-unit-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.875rem;
+  justify-content: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  font-size: 0.8125rem;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.4;
   letter-spacing: 0;
+  text-align: center;
+  box-shadow: 0 1px 0 var(--color-surface-2);
 }
 
+/* ─── クライアント・サービス（「クライアント・サービスも出す」のときだけ） ─── */
+.org-extras { display: none; }
+.is-extras .org-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* 中身で列の幅を広げない（列・帯の幅の中で折り返す） */
+  width: 0;
+  min-width: 100%;
+}
+.org-division > .org-extras { padding: 8px 12px 12px; }
+.org-extras .eyebrow { font-size: 0.625rem; }
 .org-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 .org-tags > li {
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: var(--r-pill);
   background: var(--color-surface-2);
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   line-height: 1.6;
   color: var(--color-text);
 }
-.org-unit .org-tags > li { background: var(--color-surface); }
+.org-unit .org-tags > li { background: var(--color-bg); }
 
-.org-people { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+.org-people { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; line-height: 1.5; }
 
-/* 人 */
+/* ─── 人 ─── */
 .org-person {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 2px 6px;
   min-width: 0;
 }
 .org-person-name { color: var(--color-text); }
@@ -119,4 +197,11 @@ a.org-person-name:hover { text-decoration-color: currentColor; }
   line-height: 1;
   color: var(--color-text-muted);
 }
-.org-leader { padding: 0 8px; font-size: 0.6875rem; line-height: 1.6; }
+.org-leader { padding: 0 6px; font-size: 0.625rem; line-height: 1.6; }
+
+/* ─── 印刷：枠で切らず、色の帯と線をそのまま出す ─── */
+@media print {
+  .org-frame-tools { display: none; }
+  .org-tree-scroll { overflow: visible; padding: 0; }
+  .org-tree { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; }
+}
