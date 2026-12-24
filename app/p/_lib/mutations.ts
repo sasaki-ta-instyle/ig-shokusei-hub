@@ -6,6 +6,7 @@ import "server-only";
 import { and, asc, eq, isNull, max, ne, sql } from "drizzle-orm";
 import { forbidden, notFound } from "next/navigation";
 import { db, schema } from "@/db/client";
+import { syncProjectMembers } from "@/lib/projects/sync-members";
 import { assertCan, can, type Actor } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { PROJECT_STATUSES } from "@/lib/status";
@@ -92,18 +93,6 @@ function assertRange(start: string | null, end: string | null, label = "終了�
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/**
- * プロジェクトのメンバーに足す（もういれば何もしない）。主とタスクの担当はプロジェクトに紐づく：
- * 主を決めたとき・自職制のタスクに担当を付けたときに呼び、担当が自分のタスクを進められる（参加＝編集）ようにする。
- */
-async function joinProject(tx: Tx | typeof db, projectId: number, memberIds: readonly (number | null)[]) {
-  const ids = [...new Set(memberIds.filter((x): x is number => x !== null))];
-  if (ids.length === 0) return;
-  await tx
-    .insert(schema.projectMembers)
-    .values(ids.map((memberId) => ({ projectId, memberId })))
-    .onConflictDoNothing();
-}
 
 export async function createProject(
   actor: Actor,
@@ -145,8 +134,6 @@ export async function createProject(
       endDate: agency?.endDate ?? null,
       createdBy: actor.id,
       ownerMemberId,
-      // メンバーが作ったときは作った人もアサインする（主を上長にしても、自分の作ったプロジェクトを見て直せるように）
-      memberIds: actor.role === "member" && actor.id !== ownerMemberId ? [ownerMemberId, actor.id] : [ownerMemberId],
     });
     if (agency) await insertAgencyTemplate(tx, { projectId: id, shokuseiId: input.shokuseiId, template: agency, actorId: actor.id });
     return id;
@@ -155,7 +142,7 @@ export async function createProject(
 
 /**
  * プロジェクトの行を作る（職制 DB の新規作成と、提案を「始める」の両方がここを通る）。権限・入力の確認は呼ぶ側で済ませる。
- * 並び順は職制の最後。memberIds（主を含める）をプロジェクトのメンバーにする。
+ * 並び順は職制の最後。メンバーは決まり（主・担当。会社DB から受けたものは会社DB の担当も）で決まる（lib/projects/sync-members.ts）。
  */
 export async function insertProject(
   tx: Tx,
@@ -172,19 +159,19 @@ export async function insertProject(
     endDate: string | null;
     createdBy: number;
     ownerMemberId: number;
-    memberIds: readonly number[];
+    /** 会社DB の PJ ID（会社DB から受けた仮想プロジェクトだけ。spec §11「職制DB とつなぐ」）。 */
+    sheetPjId?: string | null;
   },
 ): Promise<number> {
   const [{ m }] = await tx
     .select({ m: max(schema.projects.sortOrder) })
     .from(schema.projects)
     .where(eq(schema.projects.shokuseiId, row.shokuseiId));
-  const { memberIds, ...values } = row;
   const [inserted] = await tx
     .insert(schema.projects)
-    .values({ ...values, sortOrder: (m ?? 0) + 10 })
+    .values({ ...row, sortOrder: (m ?? 0) + 10 })
     .returning({ id: schema.projects.id });
-  await joinProject(tx, inserted.id, [row.ownerMemberId, ...memberIds]);
+  await syncProjectMembers(tx, inserted.id);
   return inserted.id;
 }
 
@@ -207,7 +194,6 @@ const PROJECT_KEYS = new Set([
   "companyId",
   "brandId",
   "shokuseiId",
-  "memberIds",
   "startDate",
   "endDate",
   "kgi",
@@ -231,6 +217,23 @@ function itemIcon(src: Record<string, unknown>): string | null {
   return x;
 }
 
+/** 会社DB とつながっている仮想プロジェクトか（spec §11「職制DB とつなぐ」）。 */
+const isSheetLinked = (p: { sheetPjId: string | null; sheetUnlinkedAt: string | null; archivedAt: Date | null }) =>
+  p.sheetPjId !== null && p.sheetUnlinkedAt === null && p.archivedAt === null;
+/** つながっている間は会社DB に合わせる項目。 */
+const SHEET_OWNED_PROJECT_KEYS = ["name", "startDate", "endDate", "companyId", "shokuseiId"] as const;
+/** 同じ値の送り直し（フォームが全部送るとき）は止めない。 */
+function sameProjectValue(p: ProjectWithMembers, k: (typeof SHEET_OWNED_PROJECT_KEYS)[number], raw: unknown): boolean {
+  const cur = p[k];
+  if (cur === null) return raw === null || raw === "";
+  return String(cur) === String(raw);
+}
+
+/** 会社DB から来て、いま追いかけているオーダーか（担当・件名・開始・期日・受け手は会社DB に合わせる）。 */
+const isSheetOrder = (t: { sheetTaskNo: string | null; sheetChangedAt: string | null }) => t.sheetTaskNo !== null && t.sheetChangedAt === null;
+const SHEET_OWNED_TASK_KEYS = ["title", "assigneeMemberId", "startDate", "dueDate"] as const;
+const SHEET_ORDER_MESSAGE = "会社DB から来たオーダーの担当・件名・開始・期日は会社DB に合わせます（直すのはスプレッドシート）";
+
 /** プロパティの部分更新（来た項目だけ）。 */
 export async function patchProject(actor: Actor, projectId: number, src: Record<string, unknown>) {
   const p = await projectOr404(projectId);
@@ -243,6 +246,11 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
     assertCan(actor, "project.editProps", refOf(p));
   }
   const has = (k: string) => Object.hasOwn(src, k);
+  // 会社DB とつながっている間は、名前・期間・会社・職制は会社DB に合わせる（毎回の読み込みで上書きされ、職制・会社を変えると線が切れるため）
+  if (isSheetLinked(p)) {
+    const owned = SHEET_OWNED_PROJECT_KEYS.filter((k) => has(k) && !sameProjectValue(p, k, src[k]));
+    if (owned.length > 0) throw new v.ValidationError("会社DB とつながっている間は、名前・期間・会社・職制は会社DB に合わせます（直すのはスプレッドシート）");
+  }
 
   const set: Partial<typeof schema.projects.$inferInsert> = {};
   if (has("name")) set.name = v.text(src, "name", "プロジェクト名", { max: 200 });
@@ -252,6 +260,8 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
     if (status === "archived" || p.status === "archived") assertCan(actor, "project.archive", refOf(p));
     set.status = status;
     set.archivedAt = status === "archived" ? (p.archivedAt ?? new Date()) : null;
+    // つながっている仮想プロジェクトをアーカイブしたら線も外す（戻しても線は戻らない。会社DB から受け直す）
+    if (status === "archived" && isSheetLinked(p)) set.sheetUnlinkedAt = todayIso();
   }
   // 代行の相手はプロジェクトの会社。代行のあいだは会社を空にできず、職制も移せない（代行売上が職制と会社から外れないように）
   const agency = has("companyId") || has("shokuseiId") ? await isAgencyProject(db, projectId) : false;
@@ -316,42 +326,13 @@ export async function patchProject(actor: Actor, projectId: number, src: Record<
     if (ownerMemberId !== null) await assertActiveMembers([ownerMemberId]);
     set.ownerMemberId = ownerMemberId;
   }
-  const memberIds = has("memberIds") ? idArray(src, "memberIds", "メンバー", { max: 100 }) : null;
-  // 外部の人は、見てよい職制DB にこのプロジェクトの職制（移すなら移す先）がある人だけ
-  if (memberIds) await assertActiveMembers(memberIds, { externalShokuseiId: set.shokuseiId ?? p.shokuseiId });
-
   await db.transaction(async (tx) => {
     if (Object.keys(set).length > 0) {
       await tx.update(schema.projects).set({ ...set, updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
     }
-    if (memberIds) {
-      await tx.delete(schema.projectMembers).where(eq(schema.projectMembers.projectId, projectId));
-      if (memberIds.length > 0) {
-        await tx.insert(schema.projectMembers).values(memberIds.map((memberId) => ({ projectId, memberId })));
-      }
-    }
-    // 主と自職制のタスクの担当は、いつもプロジェクトのメンバー（メンバーを選び直しても外れない）。
-    // 主はトランザクションの中で読み直す（同時に主が変わっても、今の主を残す）
-    if (memberIds || set.ownerMemberId !== undefined) {
-      const [cur] = await tx
-        .select({ owner: schema.projects.ownerMemberId })
-        .from(schema.projects)
-        .where(eq(schema.projects.id, projectId))
-        .for("update");
-      const assignees = memberIds
-        ? await tx
-            .select({ id: schema.tasks.assigneeMemberId })
-            .from(schema.tasks)
-            .where(
-              and(
-                eq(schema.tasks.projectId, projectId),
-                isNull(schema.tasks.parentTaskId),
-                isNull(schema.tasks.receiverShokuseiId),
-                ne(schema.tasks.status, "canceled"),
-              ),
-            )
-        : [];
-      await joinProject(tx, projectId, [cur?.owner ?? null, ...assignees.map((a) => a.id)]);
+    // メンバーは主と担当で決まる（手では足し外ししない）。主・職制・線（アーカイブで外れる）が変わったら決め直す
+    if (set.ownerMemberId !== undefined || set.shokuseiId !== undefined || set.sheetUnlinkedAt !== undefined) {
+      await syncProjectMembers(tx, projectId);
     }
   });
   return { ok: true };
@@ -430,7 +411,7 @@ async function insertTasks(projectId: number, items: NewTask[]): Promise<number[
         .returning({ id: schema.tasks.id });
       ids.push(row.id);
     }
-    await joinProject(tx, projectId, items.map((i) => i.assigneeMemberId));
+    await syncProjectMembers(tx, projectId);
     await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
     return ids;
   });
@@ -492,6 +473,9 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
     assertKnownKeys(src, RECEIVED_TASK_KEYS);
   }
   const has = (k: string) => Object.hasOwn(src, k);
+  if (isSheetOrder(task) && SHEET_OWNED_TASK_KEYS.some((k) => has(k) && String(src[k] ?? "") !== String(task[k] ?? ""))) {
+    throw new v.ValidationError(SHEET_ORDER_MESSAGE);
+  }
   const set: Partial<typeof schema.tasks.$inferInsert> = {};
   if (has("title")) set.title = v.text(src, "title", "タイトル", { max: 200 });
   if (has("icon")) set.icon = itemIcon(src);
@@ -547,10 +531,8 @@ export async function patchTask(actor: Actor, taskId: number, src: Record<string
   }
   await db.transaction(async (tx) => {
     await tx.update(schema.tasks).set({ ...set, updatedAt: new Date() }).where(eq(schema.tasks.id, taskId));
-    // 自職制のタスク（依頼でも再依頼でもない）の担当はプロジェクトのメンバーになる。依頼の担当は受け手の職制なので足さない
-    if (set.assigneeMemberId && task.receiverShokuseiId === null && task.parentTaskId === null) {
-      await joinProject(tx, project.id, [set.assigneeMemberId]);
-    }
+    // 自職制のタスクの担当はプロジェクトのメンバー（担当・状態の変更で決め直す。依頼の担当は受け手の職制なので入らない）
+    await syncProjectMembers(tx, project.id);
   });
   return { ok: true };
 }
@@ -559,10 +541,15 @@ export async function deleteTask(actor: Actor, taskId: number) {
   const { task, project, parent } = await taskOr404(taskId);
   if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
   if (task.acceptedAt) throw new v.ValidationError("検収済みのタスクは消せません");
+  // 消しても次の読み込みでまた作られるので、やめるときは中止にする（中止したものは作り直さない）
+  if (isSheetOrder(task)) throw new v.ValidationError("会社DB から来たオーダーは消せません。やめるときは状態を「中止」にしてください");
   if (await hasReorders(taskId)) throw new v.ValidationError("受け手が別の職制に再依頼しています。先に再依頼を消してもらってください");
   const [log] = await db.select({ id: schema.workLogs.id }).from(schema.workLogs).where(eq(schema.workLogs.taskId, taskId)).limit(1);
   if (log) throw new v.ValidationError("このタスクにはログがあるため消せません（状態を変えてください）");
-  await db.delete(schema.tasks).where(eq(schema.tasks.id, taskId));
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.tasks).where(eq(schema.tasks.id, taskId));
+    await syncProjectMembers(tx, project.id);
+  });
   return { ok: true };
 }
 
@@ -587,6 +574,8 @@ export async function setTaskOrder(actor: Actor, taskId: number, src: Record<str
   assertKnownKeys(src, new Set(["receiverShokuseiId", "orderAmount"]));
   if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は変えられません");
   const receiverShokuseiId = v.id(src, "receiverShokuseiId", "受け手の職制");
+  // 会社DB から来たオーダーは金額だけを決める（受け手は担当の職制で、会社DB に合わせる）
+  if (isSheetOrder(task) && receiverShokuseiId !== task.receiverShokuseiId) throw new v.ValidationError(SHEET_ORDER_MESSAGE);
   if (receiverShokuseiId === requester) throw new v.ValidationError("受け手は依頼元と別の職制にしてください");
   if (receiverShokuseiId !== task.receiverShokuseiId && (await hasReorders(taskId))) {
     throw new v.ValidationError("受け手が別の職制に再依頼しているため、受け手は変えられません");
@@ -597,10 +586,14 @@ export async function setTaskOrder(actor: Actor, taskId: number, src: Record<str
   const orderAmount = v.int(src, "orderAmount", "合意金額", { min: 0, max: 2_000_000_000 });
   // 初めて頼んだとき・受け手か金額が変わったときは、受け手の返事を取り消して返事待ちにする（同じ中身の保存なら返事はそのまま）
   const reset = resetsOrderResponse(task, { receiverShokuseiId, orderAmount, dueDate: task.dueDate });
-  await db
-    .update(schema.tasks)
-    .set({ receiverShokuseiId, assigneeMemberId, orderAmount, ...(reset ? pendingFields(todayIso()) : {}), updatedAt: new Date() })
-    .where(eq(schema.tasks.id, taskId));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.tasks)
+      .set({ receiverShokuseiId, assigneeMemberId, orderAmount, ...(reset ? pendingFields(todayIso()) : {}), updatedAt: new Date() })
+      .where(eq(schema.tasks.id, taskId));
+    // 自職制のタスクを頼んだら、その担当はメンバーから外れる（オーダーの担当は受け手の職制）
+    await syncProjectMembers(tx, project.id);
+  });
   return { ok: true };
 }
 
@@ -679,11 +672,15 @@ export async function cancelTaskOrder(actor: Actor, taskId: number) {
   if (!taskPerms(actor, refOf(project), task, parent).own) forbidden();
   if (task.acceptedAt) throw new v.ValidationError("検収済みのため依頼は取り消せません");
   if (parent) throw new v.ValidationError("再依頼は取り消しではなく、行ごと消してください");
+  if (isSheetOrder(task)) throw new v.ValidationError("会社DB から来たオーダーは取り消せません。やめるときは状態を「中止」にしてください");
   if (await hasReorders(taskId)) throw new v.ValidationError("受け手が別の職制に再依頼しています。先に再依頼を消してもらってください");
-  await db
-    .update(schema.tasks)
-    .set({ receiverShokuseiId: null, orderAmount: null, assigneeMemberId: null, ...NO_ORDER_FIELDS, updatedAt: new Date() })
-    .where(eq(schema.tasks.id, taskId));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.tasks)
+      .set({ receiverShokuseiId: null, orderAmount: null, assigneeMemberId: null, ...NO_ORDER_FIELDS, updatedAt: new Date() })
+      .where(eq(schema.tasks.id, taskId));
+    await syncProjectMembers(tx, project.id);
+  });
   return { ok: true };
 }
 

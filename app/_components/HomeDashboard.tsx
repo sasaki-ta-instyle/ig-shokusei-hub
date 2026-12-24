@@ -572,13 +572,23 @@ function MyProjects({ stats, showYen, title, shokuseiName }: { stats: MyProjectS
 }
 
 /** 会社のプロジェクト（会社DB の写し。読み取り専用）。 */
-function CompanyProjects({ rows, memberId, today, self }: { rows: MemberCompanyProject[]; memberId: number; today: string; self: boolean }) {
+function CompanyProjects({
+  rows,
+  memberId,
+  today,
+  self,
+}: {
+  rows: (MemberCompanyProject & { linkedProjectId: number | null })[];
+  memberId: number;
+  today: string;
+  self: boolean;
+}) {
   const mine = self ? "自分" : "本人";
   return (
     <section className="mb-12">
       <div className="mb-3 flex items-baseline gap-3">
         <h3>会社のプロジェクト</h3>
-        <span className="text-sm text-muted">会社DB（スプレッドシートの写し）で責任者か、終わっていないタスクの担当・関わる人のもの。数は{mine}の担当で終わっていないタスク。押すと会社DB のタスクを開きます</span>
+        <span className="text-sm text-muted">会社DB（スプレッドシートの写し）で責任者か、終わっていないタスクの担当・関わる人のもの。数は{mine}の担当で終わっていないタスク。押すと会社DB のタスクを開きます（職制で受けたものは職制のプロジェクトを開きます）</span>
       </div>
       <Table
         head={
@@ -599,7 +609,10 @@ function CompanyProjects({ rows, memberId, today, self }: { rows: MemberCompanyP
             <Td className="whitespace-nowrap">{r.companyName}</Td>
             <Td className="whitespace-nowrap tabular-nums">{r.pjId ?? "—"}</Td>
             <Td className="min-w-48">
-              <Link href={memberCompanyProjectHref(r, memberId)}>{r.name || "（名前なし）"}</Link>
+              <Link href={r.linkedProjectId !== null ? `/p/${r.linkedProjectId}` : memberCompanyProjectHref(r, memberId)}>{r.name || "（名前なし）"}</Link>
+              {r.linkedProjectId !== null ? (
+                <span className="ml-2 align-middle"><Badge tone="info">職制で受けた</Badge></span>
+              ) : null}
             </Td>
             <Td className="whitespace-nowrap">
               <span className="flex flex-wrap gap-1">

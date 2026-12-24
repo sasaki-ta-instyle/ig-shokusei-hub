@@ -6,6 +6,8 @@
  * 一覧に出すのは can(actor, "project.view") が true のものだけ（非公開を漏らさない）。新規作成は project.create の人だけ。
  * 表には時間と予算（予算時間・使った時間（承認済み）・消化率・残業比率・KPI 達成）も出す。円は出さない。
  * 表の見出しで並べ替えられる。並びは人ごとに覚え（lib/user-sort.ts）、同じ並びをボード・ガントにも使う。
+ * 表のタブの上に「会社DB から（まだ受けていない）」：この職制が一致した会社DB のプロジェクトのうち、まだ受けていないもの（spec §11「職制DB とつなぐ」）。
+ * 受けるのは company.linkProject の人だけ。受けたプロジェクトは一覧に「会社DB」の印が付く。
  */
 import "@/app/p/_components/hub.css";
 import type { Metadata } from "next";
@@ -50,6 +52,8 @@ import { countPendingProposals, loadProposals } from "@/app/db/_lib/proposals";
 import { DecideProposalActions, NewProposalButton, OwnProposalActions } from "./_components/ProposalForms";
 import { PROPOSAL_STATUS_LABEL, proposalTone } from "@/lib/proposals";
 import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
+import { loadSheetDrafts } from "@/lib/sheets/queries";
+import { ReceiveForm } from "@/app/company/_components/ReceiveForm";
 
 const TABS = [
   { key: "table", label: "表" },
@@ -216,6 +220,8 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
         </div>
       </div>
 
+      {tab === "table" ? <SheetDrafts actor={actor} shokuseiId={s.id} masters={masters} /> : null}
+
       {tab === "table" ? (
         projects.length === 0 ? (
           <EmptyState title="プロジェクトがありません" description={canCreate ? "右上の「新規プロジェクト」から作れます。" : "絞り込みを変えると出てくるかもしれません。"} />
@@ -248,6 +254,9 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
                     <ItemIcon icon={p.icon} className="mr-1 inline align-[-2px]" />
                     {p.name}
                   </Link>
+                  {p.sheetPjId !== null && p.sheetUnlinkedAt === null ? (
+                    <span className="ml-2 align-middle"><Badge tone="info">会社DB {p.sheetPjId}</Badge></span>
+                  ) : null}
                 </Td>
                 <Td>
                   <Badge status={p.status} />
@@ -315,6 +324,53 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
 
       {tab === "members" ? <MembersTab actor={actor} shokuseiId={s.id} today={today} /> : null}
     </div>
+  );
+}
+
+/** 会社DB から（まだ受けていない）：畳める節。受ける人には主を選んで受けるボタン、ほかの人には一覧だけ。 */
+async function SheetDrafts({ actor, shokuseiId, masters }: { actor: Actor; shokuseiId: number; masters: Awaited<ReturnType<typeof loadMasters>> }) {
+  const drafts = await loadSheetDrafts(shokuseiId);
+  if (drafts.length === 0) return null;
+  const canReceive = can(actor, "company.linkProject", { shokuseiId });
+  const owners = ownerCandidates(masters.members.filter((m) => !m.isExternal), shokuseiId);
+  return (
+    <details className="rounded-[var(--r)] bg-surface px-4 py-3">
+      <summary className="cursor-pointer text-sm font-semibold">
+        会社DB から（まだ受けていない）{drafts.length} 件
+        <span className="ml-2 text-xs font-normal text-muted">会社DB でこの職制になっているプロジェクトです。受けると職制DB のプロジェクトになり、ログ・予算時間・KGI を付けられます</span>
+      </summary>
+      <div className="mt-3">
+        <Table
+          head={
+            <tr>
+              <Th>会社</Th>
+              <Th>PJ ID</Th>
+              <Th>プロジェクト</Th>
+              <Th>大分類</Th>
+              <Th>状態</Th>
+              <Th>{canReceive ? "受ける" : ""}</Th>
+            </tr>
+          }
+        >
+          {drafts.map((d) => (
+            <tr key={`${d.companyId}:${d.pjId}`}>
+              <Td className="whitespace-nowrap">
+                <Link href={`/company/${d.companyId}`} className="underline underline-offset-4">{d.companyName}</Link>
+              </Td>
+              <Td className="whitespace-nowrap tabular-nums">{d.pjId}</Td>
+              <Td className="min-w-48">{d.name || "（名前なし）"}</Td>
+              <Td className="whitespace-nowrap text-xs">{d.division ?? "—"}</Td>
+              <Td className="whitespace-nowrap text-xs">{d.status ?? "—"}</Td>
+              <Td>
+                {canReceive ? (
+                  <ReceiveForm companyId={d.companyId} pjId={d.pjId} owners={owners} defaultOwnerId={defaultOwnerId(owners.leads, actor.id)} />
+                ) : null}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      </div>
+    </details>
   );
 }
 

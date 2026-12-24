@@ -17,6 +17,8 @@ export type VisibleProject = {
   shokuseiId: number;
   status: (typeof schema.projectStatusEnum.enumValues)[number];
   memberIds: number[];
+  /** 会社DB とつながっている仮想プロジェクトなら PJ ID（ログで会社DB のタスクを選べる）。 */
+  sheetPjId: string | null;
 };
 
 /** アーカイブしていない、actor が見られるプロジェクト。 */
@@ -31,6 +33,8 @@ export async function getVisibleProjects(actor: Actor): Promise<VisibleProject[]
         shokuseiId: schema.projects.shokuseiId,
         isPrivate: schema.projects.isPrivate,
         status: schema.projects.status,
+        sheetPjId: schema.projects.sheetPjId,
+        sheetUnlinkedAt: schema.projects.sheetUnlinkedAt,
       })
       .from(schema.projects)
       .where(and(isNull(schema.projects.archivedAt), ne(schema.projects.status, "archived")))
@@ -46,7 +50,16 @@ export async function getVisibleProjects(actor: Actor): Promise<VisibleProject[]
       orderReceiverShokuseiIds: (receivers.get(p.id) ?? []).filter((sid) => sid !== p.shokuseiId),
     }))
     .filter((p) => can(actor, "project.view", p))
-    .map((p) => ({ id: p.id, name: p.name, icon: p.icon, companyId: p.companyId, shokuseiId: p.shokuseiId, status: p.status, memberIds: p.memberIds }));
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      icon: p.icon,
+      companyId: p.companyId,
+      shokuseiId: p.shokuseiId,
+      status: p.status,
+      memberIds: p.memberIds,
+      sheetPjId: p.sheetUnlinkedAt === null ? p.sheetPjId : null,
+    }));
 }
 
 export type PendingLog = {
@@ -119,4 +132,22 @@ export async function getMyWeekLogs(memberId: number, weekStart: string) {
     .where(and(eq(schema.workLogs.memberId, memberId), eq(schema.workLogs.weekStart, weekStart)))
     .orderBy(asc(schema.workLogs.id));
   return rows.map((r) => ({ ...r, hours: Number(r.hours), overtimeHours: Number(r.overtimeHours) }));
+}
+
+/** 仮想プロジェクトのログで選べる会社DB のタスク（その PJ ID のタスク。閉じたものも、過去の週に付けるため出す）。 */
+export async function getSheetTaskOptions(projects: readonly { id: number; companyId: number | null; sheetPjId: string | null }[]) {
+  const linked = projects.filter((p): p is { id: number; companyId: number; sheetPjId: string } => p.companyId !== null && p.sheetPjId !== null);
+  if (linked.length === 0) return [];
+  const rows = await db
+    .select({ companyId: schema.sheetTasks.companyId, pjId: schema.sheetTasks.pjId, taskNo: schema.sheetTasks.taskNo, title: schema.sheetTasks.title })
+    .from(schema.sheetTasks)
+    .where(inArray(schema.sheetTasks.companyId, [...new Set(linked.map((p) => p.companyId))]))
+    .orderBy(asc(schema.sheetTasks.sortOrder));
+  const out: { projectId: number; taskNo: string; label: string }[] = [];
+  for (const p of linked) {
+    for (const r of rows) {
+      if (r.companyId === p.companyId && r.pjId === p.sheetPjId && r.taskNo) out.push({ projectId: p.id, taskNo: r.taskNo, label: `${r.taskNo} ${r.title}` });
+    }
+  }
+  return out;
 }

@@ -594,6 +594,7 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 }
 .notice-success { background: var(--color-badge-success-bg); color: var(--color-badge-success-fg); }
 .notice-error { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }
+.notice-warning { background: var(--color-badge-warning-bg); color: var(--color-badge-warning-fg); }
 
 /* プロジェクト・タスクのアイコン（components/ui/ItemIcon.tsx） */
 .item-icon-picker { position: relative; display: inline-flex; flex-shrink: 0; }
@@ -704,3 +705,7 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
   text-decoration: underline dotted var(--color-text-light);
   text-underline-offset: 4px;
 }
+
+/* 表の中の「受ける」：縞の行（地の色・surface）のどちらにも溶けないよう、ボタンは一段濃い面にする */
+.receive-form .btn-secondary { background: var(--color-surface-2); }
+.receive-form .btn-secondary:hover:not(:disabled) { opacity: 0.82; }

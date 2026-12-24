@@ -94,6 +94,26 @@ async function parseLog(actor: Actor, fd: FormData) {
     if (!t || t.projectId !== projectId) throw new v.ValidationError("タスクが選んだ仕事のものではありません");
   }
 
+  // 会社DB のタスク（任意）：会社DB とつながっている仮想プロジェクトの、その PJ ID のタスクだけ
+  const sheetTaskNo = v.optionalText(fd, "sheetTaskNo", "会社DB のタスク", { max: 100 });
+  if (sheetTaskNo !== null) {
+    if (projectId === null) throw new v.ValidationError("会社DB のタスクを選ぶときは仕事も選んでください");
+    const [hit] = await db
+      .select({ id: schema.sheetTasks.id })
+      .from(schema.sheetTasks)
+      .innerJoin(
+        schema.projects,
+        and(
+          eq(schema.projects.companyId, schema.sheetTasks.companyId),
+          eq(schema.projects.sheetPjId, schema.sheetTasks.pjId),
+          isNull(schema.projects.sheetUnlinkedAt),
+        ),
+      )
+      .where(and(eq(schema.projects.id, projectId), eq(schema.sheetTasks.taskNo, sheetTaskNo)))
+      .limit(1);
+    if (!hit) throw new v.ValidationError("会社DB のタスクが選んだ仕事のものではありません");
+  }
+
   const hours = v.decimal(fd, "hours", "時間", { min: 0.5, max: 80, scale: 1 });
   if ((Number(hours) * 2) % 1 !== 0) throw new v.ValidationError("時間は 0.5 刻みで入力してください");
   // うち残業：空欄は 0。その行の時間以下・0.5 刻み（DB の check 制約と同じ決まりを先に言葉で返す）
@@ -119,7 +139,7 @@ async function parseLog(actor: Actor, fd: FormData) {
   }
   const resultNote = v.optionalText(fd, "resultNote", "結果の数字", { max: 200 });
 
-  return { weekStart, shokuseiId, companyId, projectId, taskId, hours, overtimeHours, description, deliverableUrl, noDeliverableReason, resultNote };
+  return { weekStart, shokuseiId, companyId, projectId, taskId, sheetTaskNo, hours, overtimeHours, description, deliverableUrl, noDeliverableReason, resultNote };
 }
 
 /** 自分が直せる行：未承認の行。職制長は、自分で承認した（＝承認なしで入れた）行も。 */

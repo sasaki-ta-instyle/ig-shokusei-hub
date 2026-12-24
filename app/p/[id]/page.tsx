@@ -4,6 +4,8 @@
  * 円は実際の給与の時給で数える。合計の円は cost.viewTotal（管理者・その職制の職制長と上長・主）、人ごとの円は cost.viewByMember（管理者・本人）だけに出す。
  * 閲覧は project.view、プロパティは project.editProps、本文・タスクの追加・議事録は project.editContent、
  * タスク 1 行ごとの編集・依頼・検収・再依頼は app/p/_lib/task-perms.ts。
+ * 会社DB から受けた仮想プロジェクト（projects.sheet_pj_id。spec §11「職制DB とつなぐ」）は、会社DB への印とリンク・会社DB のタスクの一覧（読むだけ）を出す。
+ * 線が外れたら「会社DB から外れました」。
  */
 import { ownerCandidates } from "@/app/p/_lib/owners";
 import "../_components/hub.css";
@@ -34,6 +36,9 @@ import { ProjectProps, ProjectTitle } from "../_components/ProjectProps";
 import { ProjectBody } from "../_components/ProjectBody";
 import { TaskTable, type TaskActual } from "../_components/TaskTable";
 import { OrderFlow } from "../_components/OrderFlow";
+import { loadSheetTasksOfProject } from "@/lib/sheets/queries";
+import { isClosed, isOverdue, taskStatusTone } from "@/lib/sheets/view";
+import { formatDate, formatYen } from "@/lib/format";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -160,6 +165,8 @@ export default async function ProjectPage({ params }: Props) {
   const edgeOf = new Map(flow.edges.map((e) => [e.taskId, e]));
   const taskById = new Map(tasks.map((t) => [t.id, t]));
 
+  const sheetTasks = p.sheetPjId !== null && p.companyId !== null ? await loadSheetTasksOfProject(p.companyId, p.sheetPjId) : [];
+  const sheetLinked = p.sheetPjId !== null && p.sheetUnlinkedAt === null && p.archivedAt === null;
   const ganttRows = ganttRowsFor(actor, { groups: null, projects: [p], tasks, memberName, companyName, today });
 
   return (
@@ -173,7 +180,7 @@ export default async function ProjectPage({ params }: Props) {
           <span>プロジェクト</span>
         </nav>
         <header className="flex items-start gap-3">
-          <ProjectTitle id={p.id} name={p.name} icon={p.icon} canEdit={canEditProps} />
+          <ProjectTitle id={p.id} name={p.name} icon={p.icon} canEdit={canEditProps && !sheetLinked} />
           <div className="flex shrink-0 items-center gap-2 pt-2">
             {p.isPrivate ? (
               <Badge tone="warning">
@@ -184,6 +191,15 @@ export default async function ProjectPage({ params }: Props) {
             {canDelete ? <DeleteProjectButton id={p.id} name={p.name} backHref={`/db/${shokuseiOf?.code ?? ""}`} /> : null}
           </div>
         </header>
+        {p.sheetPjId !== null && p.companyId !== null ? (
+          <SheetLinkNote
+            companyId={p.companyId}
+            companyName={companyName(p.companyId) ?? "会社"}
+            pjId={p.sheetPjId}
+            linked={sheetLinked}
+            unlinkedAt={p.sheetUnlinkedAt}
+          />
+        ) : null}
         <ProjectProps
           p={{
             id: p.id,
@@ -211,6 +227,7 @@ export default async function ProjectPage({ params }: Props) {
           shokusei={masters.shokusei.filter((s) => s.id === p.shokuseiId || can(actor, "project.create", { shokuseiId: s.id }))}
           members={memberChoicesFor(masters.members, p.shokuseiId, p.memberIds)}
           owners={ownerCandidates(masters.members, p.shokuseiId)}
+          sheetLocked={sheetLinked}
         />
       </div>
 
@@ -355,6 +372,7 @@ export default async function ProjectPage({ params }: Props) {
             response: orderResponseOf(t),
             returnNote: t.returnNote,
             canRespond: t.receiverShokuseiId !== null && can(actor, "task.respondOrder", { receiverShokuseiId: t.receiverShokuseiId }),
+            sheetOrder: t.sheetTaskNo !== null && t.sheetChangedAt === null,
           }))}
           totals={{
             estimatedHours: sumHours(tasks.map((t) => t.estimatedHours)),
@@ -367,6 +385,58 @@ export default async function ProjectPage({ params }: Props) {
           today={today}
         />
       </section>
+
+      {p.sheetPjId !== null && sheetLinked ? (
+        <section className="hub-section" aria-label="会社DB のタスク">
+          <h3>会社DB のタスク</h3>
+          <p className="text-xs text-muted">
+            会社DB（スプレッドシート）のこのプロジェクトのタスクです。読むだけで、直すのはスプレッドシート。ほかの職制の人が担当のタスクは、上のタスクにオーダー（金額未定）として入ります。
+          </p>
+          {sheetTasks.length === 0 ? (
+            <p className="text-sm text-muted">会社DB にタスクはありません</p>
+          ) : (
+            <Table
+              head={
+                <tr>
+                  <Th>No.</Th>
+                  <Th>タスク</Th>
+                  <Th>担当</Th>
+                  <Th>期日</Th>
+                  <Th>状態</Th>
+                  <Th>オーダー</Th>
+                </tr>
+              }
+            >
+              {sheetTasks.map((t) => {
+                const order = t.taskNo ? tasks.find((x) => x.sheetTaskNo === t.taskNo && x.sheetChangedAt === null) : undefined;
+                return (
+                  <tr key={t.id}>
+                    <Td className="whitespace-nowrap tabular-nums">{t.taskNo || "—"}</Td>
+                    <Td className="min-w-56">{t.title || "—"}</Td>
+                    <Td className="whitespace-nowrap">{(t.assigneeMemberId !== null ? memberName(t.assigneeMemberId) : null) ?? t.assigneeName ?? "—"}</Td>
+                    <Td className={`num text-left ${isOverdue(t, today) ? "font-semibold text-error" : ""}`}>{formatDate(t.dueDate, { withYear: true })}</Td>
+                    <Td className="whitespace-nowrap">
+                      {t.status ? <Badge tone={taskStatusTone(t.status)}>{t.status}</Badge> : <span className="text-muted">—</span>}
+                      {isClosed(t) && t.inArchiveTab ? <div className="text-xs text-muted">完了・停止のタブ</div> : null}
+                    </Td>
+                    <Td className="whitespace-nowrap text-xs">
+                      {order ? (
+                        <>
+                          {masters.shokusei.find((x) => x.id === order.receiverShokuseiId)?.name ?? "—"}へ・
+                          {order.orderAmount === null ? <span className="text-warning">金額未定</span> : formatYen(order.orderAmount)}
+                          {order.status === "canceled" ? "・中止" : ""}
+                        </>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </Td>
+                  </tr>
+                );
+              })}
+            </Table>
+          )}
+        </section>
+      ) : null}
 
       {flow.edges.length > 0 ? (
         <section className="hub-section" aria-label="お金の流れ">
@@ -422,5 +492,42 @@ export default async function ProjectPage({ params }: Props) {
       </section>
 
     </div>
+  );
+}
+
+/** 会社DB の印：つながっている間は会社DB へのリンク、外れたら「会社DB から外れました」。 */
+function SheetLinkNote({
+  companyId,
+  companyName,
+  pjId,
+  linked,
+  unlinkedAt,
+}: {
+  companyId: number;
+  companyName: string;
+  pjId: string;
+  linked: boolean;
+  unlinkedAt: string | null;
+}) {
+  const href = `/company/${companyId}?tab=tasks&pj=${encodeURIComponent(pjId)}`;
+  if (linked) {
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge tone="info">会社DB</Badge>
+        <Link href={href} className="underline underline-offset-4">
+          {companyName} {pjId}
+        </Link>
+        <span className="text-xs text-muted">名前・期間は会社DB に合わせます。主・予算時間・KGI はここで決めます</span>
+      </p>
+    );
+  }
+  return (
+    <p className="notice">
+      会社DB から外れました{unlinkedAt ? `（${formatDate(unlinkedAt, { withYear: true })}）` : ""}。元は{" "}
+      <Link href={href} className="underline underline-offset-4">
+        {companyName} {pjId}
+      </Link>
+      。ログとお金はこのプロジェクトに残ります。
+    </p>
   );
 }

@@ -81,9 +81,12 @@ export function ProjectProps({
   shokusei,
   members,
   owners,
+  sheetLocked = false,
 }: {
   p: ProjectPropsData;
   canEdit: boolean;
+  /** 会社DB とつながっている（名前・期間・会社・職制は会社DB に合わせるので、ここでは直さない）。 */
+  sheetLocked?: boolean;
   /** KGI・測る時期・結果だけを直せる（project.editKgi。主）。canEdit なら全部直せる。 */
   canEditKgi?: boolean;
   companies: Opt[];
@@ -101,7 +104,9 @@ export function ProjectProps({
   // 今付いているブランドは、アーカイブ済みでも選択肢に残す（表示が「なし」に化けないように）
   const brandOptions = brands.filter((b) => b.companyId === p.companyId && (!b.archived || b.id === p.brandId));
 
-  const editable = (key: string) => canEdit || (canEditKgi && (key === "kgi" || key === "kgiResult" || key === "kgiMeasureAt"));
+  const editable = (key: string) =>
+    (canEdit && !(sheetLocked && (key === "startDate" || key === "endDate"))) ||
+    (canEditKgi && (key === "kgi" || key === "kgiResult" || key === "kgiMeasureAt"));
   const textField = (key: "kgi" | "kgiResult" | "url" | "progressNote", label: string, multiline = false) => {
     const current = p[key] ?? "";
     if (!editable(key)) {
@@ -176,7 +181,7 @@ export function ProjectProps({
     },
     {
       label: "会社",
-      node: canEdit ? (
+      node: canEdit && !sheetLocked ? (
         <SavedSelect
           aria-label="会社"
           className="select"
@@ -218,7 +223,7 @@ export function ProjectProps({
     },
     {
       label: "職制",
-      node: canEdit ? (
+      node: canEdit && !sheetLocked ? (
         <SavedSelect
           aria-label="職制"
           className="select"
@@ -289,7 +294,7 @@ export function ProjectProps({
     },
     {
       label: "メンバー",
-      node: <MemberPicker value={p.memberIds} members={members} canEdit={canEdit} onSave={(ids) => void save({ memberIds: ids })} />,
+      node: <MemberList value={p.memberIds} members={members} />,
     },
     {
       label: "期間",
@@ -349,48 +354,23 @@ export function ProjectProps({
   );
 }
 
-function MemberPicker({
-  value,
-  members,
-  canEdit,
-  onSave,
-}: {
-  value: number[];
-  members: Opt[];
-  canEdit: boolean;
-  onSave: (ids: number[]) => void;
-}) {
+/** メンバー：主とタスクの担当で決まる（見るだけ。lib/projects/members.ts）。 */
+function MemberList({ value, members }: { value: number[]; members: Opt[] }) {
   const chosen = members.filter((m) => value.includes(m.id));
-  const chips = (
-    <span className="flex flex-wrap gap-1">
-      {chosen.length === 0 ? (
-        <span className="text-muted">—</span>
-      ) : (
-        chosen.map((m) => (
-          <Badge key={m.id} tone={m.external ? "warning" : undefined}>
-            {m.external ? `${m.name}（${EXTERNAL_LABEL}）` : m.name}
-          </Badge>
-        ))
-      )}
-    </span>
-  );
-  if (!canEdit) return chips;
   return (
-    <details className="hub-picker">
-      <summary className="cursor-pointer list-none">{chips}</summary>
-      <div className="hub-picker-pop">
-        {members.map((m) => (
-          <label key={m.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={value.includes(m.id)}
-              onChange={(e) => onSave(e.target.checked ? [...value, m.id] : value.filter((x) => x !== m.id))}
-            />
-            {m.name}
-            {m.external ? <Badge tone="warning">{EXTERNAL_LABEL}</Badge> : null}
-          </label>
-        ))}
-      </div>
-    </details>
+    <div>
+      <span className="flex flex-wrap gap-1">
+        {chosen.length === 0 ? (
+          <span className="text-muted">—</span>
+        ) : (
+          chosen.map((m) => (
+            <Badge key={m.id} tone={m.external ? "warning" : undefined}>
+              {m.external ? `${m.name}（${EXTERNAL_LABEL}）` : m.name}
+            </Badge>
+          ))
+        )}
+      </span>
+      <span className="mt-1 block text-xs text-muted">主とタスクの担当がメンバーになります。手伝ってもらうときはタスクを振ってください</span>
+    </div>
   );
 }

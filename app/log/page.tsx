@@ -19,7 +19,7 @@ import { isTaskClosed } from "@/lib/status";
 import { can } from "@/lib/authz";
 import { requireActorPage } from "@/lib/session";
 import { parseDeliverable } from "./_lib/deliverable";
-import { getMyWeekLogs, getPendingForApprover, getVisibleProjects, loadNames } from "./_lib/queries";
+import { getMyWeekLogs, getPendingForApprover, getSheetTaskOptions, getVisibleProjects, loadNames } from "./_lib/queries";
 import { loadWorkRules } from "@/lib/pl/queries";
 import { ApproveList, type PendingRow } from "./ApproveList";
 import { LogEditor, type CopySource, type LogRowData, type Suggestion } from "./LogEditor";
@@ -74,6 +74,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         .orderBy(asc(schema.tasks.projectId), asc(schema.tasks.sortOrder), asc(schema.tasks.id))
     : [];
   const visibleTasks = taskRows;
+  const sheetTaskOptions = await getSheetTaskOptions(projects);
 
   // 自分の職制（primary を先頭に）
   const myShokusei = shokuseiRows
@@ -105,6 +106,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       companyId: l.companyId,
       projectId: l.projectId,
       taskId: l.taskId,
+      sheetTaskNo: l.sheetTaskNo ?? "",
       hours: String(l.hours),
       overtimeHours: l.overtimeHours > 0 ? String(l.overtimeHours) : "",
       description: l.description,
@@ -238,6 +240,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
               companies,
               projects: projects.map((p) => ({ id: p.id, name: p.name, companyId: p.companyId })),
               tasks: visibleTasks.map((t) => ({ id: t.id, name: t.title, projectId: t.projectId })),
+              sheetTasks: sheetTaskOptions,
             }}
             defaultShokuseiId={myShokusei[0].id}
             suggestions={suggestions}

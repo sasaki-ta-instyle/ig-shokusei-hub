@@ -13,6 +13,8 @@ import { deleteLog, saveLog } from "./actions";
 export type Opt = { id: number; name: string };
 export type ProjectOpt = Opt & { companyId: number | null };
 export type TaskOpt = Opt & { projectId: number };
+/** 仮想プロジェクト（会社DB とつないだプロジェクト）で選べる会社DB のタスク。 */
+export type SheetTaskOpt = { projectId: number; taskNo: string; label: string };
 
 export type LogRowData = {
   id: number | null;
@@ -20,6 +22,8 @@ export type LogRowData = {
   companyId: number | null;
   projectId: number | null;
   taskId: number | null;
+  /** 会社DB のタスクの No.（任意。仮想プロジェクトのときだけ）。空 = 選んでいない。 */
+  sheetTaskNo: string;
   hours: string;
   /** うち残業（時間）。空欄 = 0。 */
   overtimeHours: string;
@@ -33,7 +37,7 @@ export type LogRowData = {
 /** shokuseiId = 時間を付ける職制（タスクを持つ職制。自分がそこに所属していなければ null で既定の職制）。 */
 export type Suggestion = { taskId: number; projectId: number; companyId: number | null; title: string; shokuseiId: number | null };
 
-type Options = { shokusei: Opt[]; companies: Opt[]; projects: ProjectOpt[]; tasks: TaskOpt[] };
+type Options = { shokusei: Opt[]; companies: Opt[]; projects: ProjectOpt[]; tasks: TaskOpt[]; sheetTasks: SheetTaskOpt[] };
 
 /** 先週の行（コピーの元）。label は「会社 / 仕事 / タスク ・ やったこと」。 */
 export type CopySource = { id: number; label: string; hours: string; data: LogRowData };
@@ -50,6 +54,8 @@ function copyOf(src: LogRowData, options: Options, defaultShokuseiId: number): P
     companyId: has(options.companies, src.companyId) ? src.companyId : null,
     projectId,
     taskId: projectId !== null && has(options.tasks, src.taskId) ? src.taskId : null,
+    sheetTaskNo:
+      projectId !== null && options.sheetTasks.some((t) => t.projectId === projectId && t.taskNo === src.sheetTaskNo) ? src.sheetTaskNo : "",
     hours: src.hours,
     overtimeHours: "",
     description: src.description,
@@ -89,6 +95,7 @@ export function LogEditor({
       companyId: null,
       projectId: null,
       taskId: null,
+      sheetTaskNo: "",
       hours: "",
       overtimeHours: "",
       description: "",
@@ -201,6 +208,7 @@ function LogRow({
   const [companyId, setCompanyId] = useState<string>(data.companyId?.toString() ?? "");
   const [projectId, setProjectId] = useState<string>(data.projectId?.toString() ?? "");
   const [taskId, setTaskId] = useState<string>(data.taskId?.toString() ?? "");
+  const [sheetTaskNo, setSheetTaskNo] = useState<string>(data.sheetTaskNo);
   const [noLink, setNoLink] = useState(data.noDeliverable);
   const [state, formAction, pending] = useActionState(saveLog, null);
   const [delState, delAction, deleting] = useActionState(deleteLog, null);
@@ -218,6 +226,7 @@ function LogRow({
     [options.projects, companyId],
   );
   const tasks = useMemo(() => options.tasks.filter((t) => String(t.projectId) === projectId), [options.tasks, projectId]);
+  const sheetTasks = useMemo(() => options.sheetTasks.filter((t) => String(t.projectId) === projectId), [options.sheetTasks, projectId]);
   const formId = data.id ? `log-${data.id}` : undefined;
   const isDraft = data.id === null;
   const result: ActionFormResult = delState ?? state;
@@ -259,6 +268,7 @@ function LogRow({
               setCompanyId(e.target.value);
               setProjectId("");
               setTaskId("");
+              setSheetTaskNo("");
             }}
           >
             <option value="">（会社なし）</option>
@@ -276,6 +286,7 @@ function LogRow({
               const p = options.projects.find((x) => String(x.id) === e.target.value);
               setProjectId(e.target.value);
               setTaskId("");
+              setSheetTaskNo("");
               if (p?.companyId) setCompanyId(String(p.companyId));
             }}
           >
@@ -320,6 +331,20 @@ function LogRow({
           />
         </Labeled>
       </div>
+      {sheetTasks.length > 0 ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,3.2fr)_96px_96px] gap-3">
+          <div />
+          <div />
+          <Labeled label="会社DB のタスク（任意）">
+            <select name="sheetTaskNo" className="select" value={sheetTaskNo} onChange={(e) => setSheetTaskNo(e.target.value)}>
+              <option value="">（選ばない）</option>
+              {sheetTasks.map((t) => (
+                <option key={t.taskNo} value={t.taskNo}>{t.label}</option>
+              ))}
+            </select>
+          </Labeled>
+        </div>
+      ) : null}
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_minmax(0,1fr)] gap-3">
         <Labeled label="やったこと（1 行）">
           <input name="description" defaultValue={data.description} required maxLength={200} className="input" />

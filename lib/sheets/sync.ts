@@ -6,11 +6,13 @@
  * - fail-closed：取得の失敗・見出しが無い・プロジェクトが 0 件・書き込みの失敗のときは、写しに触れず
  *   company_sheet_syncs に ok = false と error だけを書く（dryRun のときは何も書かない）
  * - 名前・職制の照合は lib/sheets/names.ts。メンバーは作らない
- * - 職制の projects / tasks・PL・通知には書かない
+ * - 写しの入れ替えが成功したら、続けて職制DB への反映（仮想プロジェクトとオーダーの追いかけ。lib/sheets/link-apply.ts）を
+ *   別のトランザクションで流す。反映が失敗・保留でも写しの入れ替えは成功のまま（結果は company_sheet_syncs.link_* と返り値の links）
  */
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db as defaultDb, schema, type DbClient } from "@/db/client";
 import type { SheetFetcher } from "./google-sheets";
+import { reconcileCompanyLinks, type LinkOutcome } from "./link-apply";
 import { makeNameMatcher, makeShokuseiMatcher, splitPeople, stripAnnotations } from "./names";
 import { parseSheet, SHEET_RANGES, type ParsedSheet } from "./task-sheet";
 
@@ -31,7 +33,7 @@ export type SyncCounts = {
 };
 
 export type SyncResult =
-  | { companyId: number; ok: true; dryRun: boolean; counts: SyncCounts }
+  | { companyId: number; ok: true; dryRun: boolean; counts: SyncCounts; links?: LinkOutcome }
   | { companyId: number; ok: false; dryRun: boolean; error: string };
 
 type ProjectRow = Omit<typeof schema.sheetProjects.$inferInsert, "id">;
@@ -131,11 +133,14 @@ async function recordFailure(q: DbClient, companyId: number, error: string, now:
 
 const CHUNK = 500;
 
-/** 1 社を読み込む。dryRun は読むだけで何も書かない。 */
+/**
+ * 1 社を読み込む。dryRun は読むだけで何も書かない。
+ * forceLinks は職制DB への反映の守り（大きく崩れた日に止める）を越える（管理者の「今すぐ読み込む」）。
+ */
 export async function syncCompanySheet(
   companyId: number,
   fetcher: SheetFetcher,
-  opts: { dryRun?: boolean; now?: Date } = {},
+  opts: { dryRun?: boolean; now?: Date; forceLinks?: boolean } = {},
   q: DbClient = defaultDb,
 ): Promise<SyncResult> {
   const dryRun = opts.dryRun === true;
@@ -191,7 +196,8 @@ export async function syncCompanySheet(
     console.error(`[sheet-sync] company ${companyId}: 書き込みに失敗`, err);
     return fail(`取り込みの書き込みに失敗しました（${err instanceof Error ? err.message.slice(0, 200) : "不明なエラー"}）`);
   }
-  return { companyId, ok: true, dryRun, counts: resolved.counts };
+  const links = await reconcileCompanyLinks(companyId, { force: opts.forceLinks === true, now }, q);
+  return { companyId, ok: true, dryRun, counts: resolved.counts, links };
 }
 
 /** タスク表のスプレッドシート ID が入っている（アーカイブしていない）会社。 */

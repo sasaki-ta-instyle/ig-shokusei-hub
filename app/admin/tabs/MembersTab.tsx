@@ -323,7 +323,7 @@ function MemberForm({
         <input type="checkbox" name="canCreateProject" defaultChecked={member?.canCreateProject ?? false} className="mt-1" />
         <span>
           プロジェクトを作れる（役割がメンバーの人）
-          <span className="block text-xs text-muted">在籍する職制に新規プロジェクトを作れる。作った人はそのプロジェクトにアサインされる。見られる範囲はメンバーのまま。職制長・上長はもともと作れる</span>
+          <span className="block text-xs text-muted">在籍する職制に新規プロジェクトを作れる。作ったプロジェクトは、主かタスクの担当になっていれば直せる。見られる範囲はメンバーのまま。職制長・上長はもともと作れる</span>
         </span>
       </label>
       <label className="flex items-start gap-2 text-sm">

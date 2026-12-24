@@ -462,6 +462,13 @@ export const projects = pgTable("projects", {
   ownerMemberId: integer("owner_member_id").references(() => members.id),
   /** 予算時間（時間で持つ。円は時給から後ろで出す）。null = 未設定。 */
   budgetHours: numeric("budget_hours", { precision: 7, scale: 1 }),
+  /**
+   * 会社DB とつなぐ線（仮想プロジェクト。spec §11「職制DB とつなぐ」）：company_id の会社の会社DB の PJ ID。null = つないでいない。
+   * 名前・開始・終了は毎回の読み込みで会社DB に合わせる（lib/sheets/link-plan.ts）。主・予算時間・KGI は職制DB のもの。
+   */
+  sheetPjId: text("sheet_pj_id"),
+  /** 会社DB から外れた日（PJ ID が消えた・職制が変わった・アーカイブした）。入っていれば線は切れていて、履歴として残る。 */
+  sheetUnlinkedAt: date("sheet_unlinked_at"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdBy: integer("created_by")
     .notNull()
@@ -472,6 +479,11 @@ export const projects = pgTable("projects", {
 }, (t) => [
   index("projects_shokusei_idx").on(t.shokuseiId),
   check("projects_budget_hours_nonneg", sql`${t.budgetHours} is null or ${t.budgetHours} >= 0`),
+  check("projects_sheet_company", sql`${t.sheetPjId} is null or ${t.companyId} is not null`),
+  // 同じ会社の同じ PJ ID につながる有効な仮想プロジェクトは 1 つだけ
+  uniqueIndex("projects_sheet_link_uq")
+    .on(t.companyId, t.sheetPjId)
+    .where(sql`${t.sheetPjId} is not null and ${t.sheetUnlinkedAt} is null and ${t.archivedAt} is null`),
 ]);
 
 export const projectMembers = pgTable(
@@ -564,6 +576,13 @@ export const tasks = pgTable(
     returnNote: text("return_note"),
     /** 返事待ちになった日（頼んだ日・頼み直した日）。返事の期限（3 営業日）はここから数える。依頼でなければ null。 */
     orderSentAt: date("order_sent_at"),
+    /**
+     * 会社DB のタスクから自動で作ったオーダーの No.（仮想プロジェクトの会社DB のタスク。lib/sheets/link-plan.ts）。null = 人が作ったタスク。
+     * 担当・件名・開始・期日は会社DB に合わせる。
+     */
+    sheetTaskNo: text("sheet_task_no"),
+    /** 会社DB で担当が変わった・タスクが消えたため、会社DB から切り離した日（検収済み・中止で残したもの）。入っていれば追いかけない。 */
+    sheetChangedAt: date("sheet_changed_at"),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -578,6 +597,10 @@ export const tasks = pgTable(
     check("tasks_received_or_returned", sql`${t.receivedAt} is null or ${t.returnedAt} is null`),
     check("tasks_accepted_received", sql`${t.acceptedAt} is null or ${t.receivedAt} is not null`),
     check("tasks_order_sent", sql`(${t.receiverShokuseiId} is null) = (${t.orderSentAt} is null)`),
+    // 会社DB から来たオーダーは、追いかけている間（切り離していない）はプロジェクト × No. で 1 つだけ
+    uniqueIndex("tasks_sheet_order_uq")
+      .on(t.projectId, t.sheetTaskNo)
+      .where(sql`${t.sheetTaskNo} is not null and ${t.sheetChangedAt} is null`),
   ],
 );
 
@@ -664,6 +687,8 @@ export const workLogs = pgTable(
     /** 成果物リンクが無いときの理由（design.md §6：リンク必須、無いときは理由）。URL と同時には入らない。 */
     noDeliverableReason: text("no_deliverable_reason"),
     resultNote: text("result_note"),
+    /** 仮想プロジェクト（会社DB とつないだプロジェクト）のログで選んだ会社DB のタスクの No.（任意）。project_id があるときだけ。 */
+    sheetTaskNo: text("sheet_task_no"),
     approvedBy: integer("approved_by").references(() => members.id),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -679,6 +704,7 @@ export const workLogs = pgTable(
     ),
     check("work_logs_week_monday", sql`extract(isodow from ${t.weekStart}) = 1`),
     check("work_logs_deliverable_xor", sql`${t.deliverableUrl} is null or ${t.noDeliverableReason} is null`),
+    check("work_logs_sheet_task_project", sql`${t.sheetTaskNo} is null or ${t.projectId} is not null`),
   ],
 );
 
@@ -1584,7 +1610,16 @@ export const companySheetSyncs = pgTable("company_sheet_syncs", {
   lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
   /** 件数・名前の未一致・警告（lib/sheets/sync.ts の SyncCounts）。 */
   counts: jsonb("counts").notNull().default(sql`'{}'::jsonb`),
-});
+  /** 職制DB への反映（仮想プロジェクトとオーダーの追いかけ。lib/sheets/link-apply.ts）を最後に試した日時。 */
+  linkSyncedAt: timestamp("link_synced_at", { withTimezone: true }),
+  /** applied = 反映した / held = 大きく変わったので止めた / failed = 失敗した（写しの入れ替えは成功のまま）。 */
+  linkStatus: text("link_status"),
+  /** その回に外す・アーカイブ・削除・中止になる件数（止めたときは止めた件数）。 */
+  linkAffected: integer("link_affected"),
+  /** その回の時点でつながっていた件数（仮想プロジェクト ＋ 会社DB から来たオーダー）。 */
+  linkLinked: integer("link_linked"),
+  linkError: text("link_error"),
+}, (t) => [check("company_sheet_syncs_link_status", sql`${t.linkStatus} is null or ${t.linkStatus} in ('applied', 'held', 'failed')`)]);
 
 /** スプレッドシート「プロジェクト一覧」の行。 */
 export const sheetProjects = pgTable(

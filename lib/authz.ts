@@ -53,7 +53,7 @@ export type Actor = {
 export type ProjectRef = {
   shokuseiId: number;
   isPrivate: boolean;
-  /** project_members のメンバー id（アサイン＝編集できる人）。 */
+  /** project_members のメンバー id（主と自職制のタスクの担当。参加＝編集できる人。決まりは lib/projects/members.ts）。 */
   memberIds: readonly number[];
   /** このプロジェクトのタスクの担当者 id（受けたオーダーの担当など）。member でも閲覧はできる（ログを付けるため）。 */
   taskAssigneeIds: readonly number[];
@@ -204,6 +204,12 @@ export type Resources = {
    */
   "company.view": { companyId: number } | null;
   /**
+   * 会社DB のプロジェクトを職制DB で「受ける」（仮想プロジェクトを作ってつなぐ。spec §11「職制DB とつなぐ」）。
+   * shokuseiId は会社DB のそのプロジェクトの職制（スプレッドシートの「職制」が一致した職制）。その職制の職制長と、管理者として見ている管理者。
+   * 上長・メンバー・オーナー・外部の人は受けない（会社の計画を職制の仕事にするかの判断なので）。
+   */
+  "company.linkProject": { shokuseiId: number };
+  /**
    * 組織図（/org。スプレッドシート「組織図」の写し）を見る。ログインしている社員は全員（オーナーも）。
    * 読み取り専用。読み込み元の設定と読み直しはマスタの編集（master.edit）。
    */
@@ -301,12 +307,12 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "master.view": (a) => a.role === "admin" || a.role === "chief",
   "master.edit": (a) => a.role === "admin",
 
-  // メンバーは管理者が許可した人だけ（作った人はアサインされる）。見る範囲はメンバーのまま
+  // メンバーは管理者が許可した人だけ。見る範囲はメンバーのまま（作ったプロジェクトに参加するのは、主かタスクの担当のとき。lib/projects/members.ts）
   "project.create": (a, r) =>
     a.role === "admin" ||
     ((a.role === "chief" || a.role === "lead" || (a.role === "member" && a.canCreateProject === true)) &&
       inOwnShokusei(a, r.shokuseiId)),
-  // 作れるメンバーは、自職制でアサインされているプロジェクトのプロパティも直せる（作ったものを自分で整えられるように）。
+  // 作れるメンバーは、自職制で参加している（主かタスクの担当）プロジェクトのプロパティも直せる。
   // アーカイブ・削除は職制長・上長のまま
   "project.editProps": (a, r) =>
     a.role === "admin" ||
@@ -451,6 +457,8 @@ export const RULES: { [A in Action]: Rule<A> } = {
   // 会社DB は会社で共有しているスプレッドシートの写しなので、ログインしている社員は全員見られる（未ログインは can が先に拒否）。
   // 外部の人は EXTERNAL_RULES が判定する（ここには来ない。来ても通さない）
   "company.view": (a) => !isExternalActor(a),
+  // 受けるのは、会社DB のそのプロジェクトの職制の職制長と管理者だけ（オーナーは見るだけ。外部の人は EXTERNAL_RULES に無いので拒否）
+  "company.linkProject": (a, r) => !isOwner(a) && (a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId))),
   // 組織図は社内の全員に共有している表の写しなので、ログインしている社員は全員見られる。外部の人には出さない
   "org.view": (a) => !isExternalActor(a),
 

@@ -5,7 +5,8 @@
  * 絞り込み（タスク・ガント）：状態（既定は完了・停止を隠す）・担当（自分も）・PJ。URL に持ち、タブを行き来しても保つ。
  * 表は見出しで、ガントは「並び」で並べ替えられる。並びは人ごとに覚える（lib/user-sort.ts。キーは companyProjects / companyTasks / companyGantt）。
  * プロジェクトの表とガントは大分類のまとまりの中で並ぶ（大分類の順はスプレッドシートの順）。部品と置き方は職制 DB（app/db/[code]）にそろえる。
- * 権限は company.view（ログインしている人は全員）。職制のプロジェクト・タスク・PL とはつながない。
+ * 権限は company.view（ログインしている人は全員）。会社DB には書かない。
+ * プロジェクトの表の「職制で」は職制DB とのつながり（spec §11「職制DB とつなぐ」）：受けた（仮想プロジェクトへのリンク）／受ける（company.linkProject の人だけ）／まだ／—（職制が一致しない）。
  * メンバーに一致した人は人のページへのリンクで出し、一致しない名前はシートの文字のまま出す。
  */
 import "@/app/p/_components/hub.css";
@@ -32,7 +33,10 @@ import { ExternalCompanyDb } from "@/app/_components/external/ExternalViews";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { loadPageHandles } from "@/lib/talent/queries";
-import { loadCompanyDb } from "@/lib/sheets/queries";
+import { linkKey, loadActiveLinks, loadCompanyDb } from "@/lib/sheets/queries";
+import { loadMasters } from "@/app/p/_lib/data";
+import { defaultOwnerId, ownerCandidates } from "@/app/p/_lib/owners";
+import { ReceiveForm } from "../_components/ReceiveForm";
 import { spreadsheetUrl } from "@/lib/sheets/sheet-id";
 import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 import { makeNameMatcher, splitPeople } from "@/lib/sheets/names";
@@ -113,7 +117,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
   const tab: TabKey = tabRaw && TAB_KEYS.has(tabRaw) ? (tabRaw as TabKey) : "projects";
   const today = todayIso();
 
-  const [shokuseiRows, memberRows, handles] = await Promise.all([
+  const [shokuseiRows, memberRows, handles, links, masters] = await Promise.all([
     db
       .select({ id: schema.shokusei.id, name: schema.shokusei.name, color: schema.shokusei.color, sortOrder: schema.shokusei.sortOrder })
       .from(schema.shokusei)
@@ -124,7 +128,18 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
       .where(isNull(schema.members.archivedAt))
       .orderBy(asc(schema.members.sortOrder), asc(schema.members.id)),
     loadPageHandles(),
+    loadActiveLinks([company.id]),
+    tab === "projects" ? loadMasters() : Promise.resolve(null),
   ]);
+  /** 「職制で」の列（プロジェクトの表だけ）。 */
+  const linkCell = (p: SheetProject) => {
+    const link = links.get(linkKey(company.id, p.pjId));
+    if (link) return <LinkedMark projectId={link.projectId} />;
+    if (p.shokuseiId === null) return <span className="text-muted">—</span>;
+    if (!masters || !can(actor, "company.linkProject", { shokuseiId: p.shokuseiId })) return <span className="text-xs text-muted">まだ</span>;
+    const owners = ownerCandidates(masters.members.filter((m) => !m.isExternal), p.shokuseiId);
+    return <ReceiveForm companyId={company.id} pjId={p.pjId} owners={owners} defaultOwnerId={defaultOwnerId(owners.leads, actor.id)} />;
+  };
   const people = new Map<number, Person>(memberRows.map((m) => [m.id, { ...m, handle: handles.get(m.id) ?? null }]));
   const shokuseiById = new Map<number, ShokuseiInfo>(shokuseiRows.map((s, i) => [s.id, { name: s.name, color: s.color, rank: i }]));
   const personLabel: PersonLabel = (memberId, raw) => (memberId === null ? null : people.get(memberId)?.name) ?? raw;
@@ -164,7 +179,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
           }
         />
         <div className="flex flex-col gap-4">
-          <SyncStatus sync={sync} canSeeDetail={canSeeDetail} />
+          <SyncStatus sync={sync} canSeeDetail={canSeeDetail} isAdmin={canResync} />
           <Tabs ariaLabel="表示の切り替え" active={tab} items={TABS.map((t) => ({ key: t.key, label: t.label, href: keep({ tab: t.key }) }))} />
           {tab === "projects" ? null : <TaskFilters projects={projects} tasks={tasks} people={people} />}
         </div>
@@ -179,6 +194,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
           personLabel={personLabel}
           today={today}
           keep={keep}
+          linkCell={linkCell}
           sort={await getUserSort("companyProjects", actor.id)}
         />
       ) : null}
@@ -253,9 +269,12 @@ function TaskFilters({ projects, tasks, people }: { projects: SheetProject[]; ta
 function SyncStatus({
   sync,
   canSeeDetail,
+  isAdmin,
 }: {
   sync: NonNullable<Awaited<ReturnType<typeof loadCompanyDb>>>["sync"];
   canSeeDetail: boolean;
+  /** 管理者（master.edit）。職制DB への反映を止めた・失敗した知らせは管理者に出す。 */
+  isAdmin: boolean;
 }) {
   if (!sync) return <p className="text-sm text-muted">まだ読み込んでいません。次の朝 8:00 に読み込みます。</p>;
   const notes = [...(sync.counts.warnings ?? [])];
@@ -270,6 +289,17 @@ function SyncStatus({
           {canSeeDetail && sync.error ? <span className="mt-1 block text-xs">{sync.error}</span> : null}
         </p>
       )}
+      {isAdmin && sync.linkStatus === "held" ? (
+        <p className="notice notice-warning">
+          今日は会社DB が大きく変わったので、職制DB への反映を止めました（{sync.linkAffected ?? 0} 件）。中身を確かめてから「今すぐ読み込む」を押すと反映します。
+        </p>
+      ) : null}
+      {isAdmin && sync.linkStatus === "failed" ? (
+        <p className="notice notice-error">
+          職制DB への反映に失敗しました（{sync.linkSyncedAt ? formatDateTime(sync.linkSyncedAt) : "—"}）。会社DB の表示は最新です。
+          {sync.linkError ? <span className="mt-1 block text-xs">{sync.linkError}</span> : null}
+        </p>
+      ) : null}
       {sync.lastOkAt ? <p className="text-sm text-muted">最後に読み込んだ日時：{formatDateTime(sync.lastOkAt)}</p> : null}
       {canSeeDetail && (notes.length > 0 || unmatched.length > 0 || unmatchedShokusei.length > 0) ? (
         <details className="text-sm">
@@ -299,6 +329,7 @@ function ProjectsTab({
   personLabel,
   today,
   keep,
+  linkCell,
   sort,
 }: {
   projects: SheetProject[];
@@ -308,6 +339,7 @@ function ProjectsTab({
   personLabel: PersonLabel;
   today: string;
   keep: (extra: Record<string, string>) => string;
+  linkCell: (p: SheetProject) => React.ReactNode;
   sort: SortSpec;
 }) {
   if (projects.length === 0) return <EmptyState title="プロジェクトがありません" description="スプレッドシートを読み込むとここに並びます。" />;
@@ -333,6 +365,7 @@ function ProjectsTab({
                 <Th>ゴール</Th>
                 <SortTh {...sth} column="owner">責任者</SortTh>
                 <SortTh {...sth} column="shokusei">職制</SortTh>
+                <Th>職制で</Th>
                 <SortTh {...sth} column="open" num>未完了</SortTh>
                 <SortTh {...sth} column="overdue" num>期日切れ</SortTh>
                 <SortTh {...sth} column="noDue" num>期日なし</SortTh>
@@ -362,6 +395,7 @@ function ProjectsTab({
                   <Td className="whitespace-nowrap">
                     <ShokuseiTag info={p.shokuseiId === null ? undefined : shokuseiById.get(p.shokuseiId)} raw={p.shokuseiLabel} />
                   </Td>
+                  <Td className="whitespace-nowrap">{linkCell(p)}</Td>
                   <Td num>{c.open}</Td>
                   {/* 色は中の span に付ける（.table td の文字色に上書きされないように） */}
                   <Td num>{c.overdue > 0 ? <span className="font-semibold text-error">{c.overdue}</span> : c.overdue}</Td>
@@ -586,5 +620,14 @@ function ShokuseiTag({ info, raw }: { info: ShokuseiInfo | undefined; raw: strin
       {key ? <span className="org-dot" aria-hidden /> : null}
       {info.name}
     </span>
+  );
+}
+
+/** 受けた：職制DB の仮想プロジェクトへのリンク（行のリンクより上に重ねる）。 */
+function LinkedMark({ projectId }: { projectId: number }) {
+  return (
+    <Link href={`/p/${projectId}`} className="relative z-10 text-sm font-medium underline underline-offset-4">
+      受けた
+    </Link>
   );
 }

@@ -61,7 +61,6 @@ export function projectFromProposal<F extends { name: string }>(
   endDate: null;
   createdBy: number;
   ownerMemberId: number;
-  memberIds: number[];
 } {
   return {
     ...fields,
@@ -71,7 +70,6 @@ export function projectFromProposal<F extends { name: string }>(
     endDate: null,
     createdBy: proposal.proposedBy,
     ownerMemberId: proposal.proposedBy,
-    memberIds: [proposal.proposedBy],
   };
 }
 

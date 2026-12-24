@@ -13,6 +13,7 @@ import { onoffBlockReason, onoffItems, onoffProvider, type OnoffStep } from "@/l
 import { projectItems, projectsProvider, type DueProject } from "@/lib/notify/providers/projects";
 import { taskItems, tasksProvider, type DueTask } from "@/lib/notify/providers/tasks";
 import { companyTaskItems, companyTasksPath, companyTasksProvider, type DueCompanyTask } from "@/lib/notify/providers/company-tasks";
+import { companyLinksProvider } from "@/lib/notify/providers/company-links";
 import { ordersInProvider, ordersOutProvider } from "@/lib/notify/providers/orders";
 import { proposalsInProvider, proposalsOutProvider } from "@/lib/notify/providers/proposals";
 import { directLead, LOG_ESCALATE_BUSINESS_DAYS } from "@/lib/notify/recipients";
@@ -65,12 +66,13 @@ describe("送る日", () => {
 });
 
 describe("registry", () => {
-  it("種類の key は重ならない。節はプロジェクト → タスク → 会社DB の担当 → 頼まれた依頼 → 頼んだ依頼 → 返事待ちの提案 → 提案の返事 → 入退社 → ログ → 目標シートの順", () => {
-    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "company_tasks", "orders_in", "orders_out", "proposals_in", "proposals_out", "onoff", "logs", "goals"]);
+  it("種類の key は重ならない。節はプロジェクト → タスク → 会社DB の担当 → 会社DB の反映を止めた → 頼まれた依頼 → 頼んだ依頼 → 返事待ちの提案 → 提案の返事 → 入退社 → ログ → 目標シートの順", () => {
+    expect(PROVIDERS.map((p) => p.key)).toEqual(["projects", "tasks", "company_tasks", "company_links", "orders_in", "orders_out", "proposals_in", "proposals_out", "onoff", "logs", "goals"]);
     expect(PROVIDERS).toEqual([
       projectsProvider,
       tasksProvider,
       companyTasksProvider,
+      companyLinksProvider,
       ordersInProvider,
       ordersOutProvider,
       proposalsInProvider,

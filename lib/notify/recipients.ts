@@ -100,3 +100,11 @@ export function proposalDeciderRecipients(shokuseiId: number, members: readonly 
 export function companyTaskRecipients(t: { assigneeMemberId: number | null }): number[] {
   return uniq([t.assigneeMemberId]);
 }
+
+/**
+ * 会社DB から職制DB への反映を止めた知らせ（company_links）は管理者（members.is_admin）だけ。
+ * 中身を確かめて「今すぐ読み込む」を押せるのが管理者なので。外部・アーカイブ済みは buildDigests が落とす。
+ */
+export function companyLinkRecipients(members: readonly NotifyMember[]): number[] {
+  return uniq(members.filter((m) => m.isAdmin).map((m) => m.id));
+}

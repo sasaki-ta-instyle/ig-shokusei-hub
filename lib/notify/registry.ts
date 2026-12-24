@@ -3,6 +3,7 @@
  * 種類を足すとき：lib/notify/providers/ に DigestProvider を 1 ファイル置き、ここに 1 行足す。
  */
 import type { DigestProvider } from "./digest";
+import { companyLinksProvider } from "./providers/company-links";
 import { companyTasksProvider } from "./providers/company-tasks";
 import { goalsProvider } from "./providers/goals";
 import { logsProvider } from "./providers/logs";
@@ -16,6 +17,7 @@ export const PROVIDERS: readonly DigestProvider[] = [
   projectsProvider,
   tasksProvider,
   companyTasksProvider,
+  companyLinksProvider,
   ordersInProvider,
   ordersOutProvider,
   proposalsInProvider,

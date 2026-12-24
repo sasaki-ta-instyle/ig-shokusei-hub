@@ -43,6 +43,7 @@ describe("authz", () => {
       "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt", "goal.closePeriod", "goal.exportCsv",
       "onoff.use", "onoff.admin", "onoff.registerMember",
       "company.view",
+      "company.linkProject",
       "org.view",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());

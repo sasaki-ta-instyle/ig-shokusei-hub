@@ -67,6 +67,8 @@ export type TaskRowData = {
   returnNote: string | null;
   /** 受け手として返事ができる（task.respondOrder）。 */
   canRespond: boolean;
+  /** 会社DB から来て追いかけているオーダー（担当・件名・開始・期日は会社DB に合わせるので直せない・消せない）。 */
+  sheetOrder?: boolean;
 };
 
 export type TaskPerms = { own: boolean; work: boolean; accept: boolean; reorder: boolean; assign: boolean };
@@ -194,7 +196,7 @@ export function TaskTable({
                           ) : t.icon ? (
                             <span className="mt-2 shrink-0"><ItemIcon icon={t.icon} /></span>
                           ) : null}
-                          {t.perms.own ? (
+                          {t.perms.own && !t.sheetOrder ? (
                             <input
                               key={`${t.id}-${t.updatedAt}`}
                               aria-label="タイトル"
@@ -207,10 +209,15 @@ export function TaskTable({
                           ) : (
                             <span className="py-1">{t.title}</span>
                           )}
+                          {t.sheetOrder ? (
+                            <span className="mt-1 shrink-0" title="会社DB のタスクから来たオーダー。担当・件名・開始・期日は会社DB に合わせます">
+                              <Badge tone="info">会社DB</Badge>
+                            </span>
+                          ) : null}
                           </div>
                         </td>
                         <td>
-                          {t.perms.assign ? (
+                          {t.perms.assign && !t.sheetOrder ? (
                             <SavedSelect
                               aria-label="担当"
                               className="select min-w-28"
@@ -239,8 +246,8 @@ export function TaskTable({
                           ) : null}
                         </td>
                         <td className={`hub-dates ${!isTaskClosed(t.status) && t.dueDate && t.dueDate < today ? "hub-overdue" : ""}`}>
-                          <DateCell canEdit={t.perms.work} value={t.startDate} label="開始日" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { startDate: v })} />
-                          <DateCell canEdit={t.perms.work} value={t.dueDate} label="締め切り" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { dueDate: v })} />
+                          <DateCell canEdit={t.perms.work && !t.sheetOrder} value={t.startDate} label="開始日" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { startDate: v })} />
+                          <DateCell canEdit={t.perms.work && !t.sheetOrder} value={t.dueDate} label="締め切り" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { dueDate: v })} />
                           {t.completedAt ? <div className="text-xs text-muted">完了 {formatDate(t.completedAt)}</div> : null}
                         </td>
                         <td>
@@ -344,7 +351,7 @@ export function TaskTable({
                           />
                         </td>
                         <td>
-                          {t.perms.own && !t.acceptedAt ? (
+                          {t.perms.own && !t.acceptedAt && !t.sheetOrder ? (
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"

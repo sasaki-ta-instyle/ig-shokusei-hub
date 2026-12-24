@@ -60,7 +60,7 @@ describe("提案の権限", () => {
 });
 
 describe("「始める」で作るプロジェクト（projectFromProposal）", () => {
-  it("creates the project with owner, creator and member = proposer, status todo, in the proposal's 職制", () => {
+  it("creates the project with owner and creator = proposer (メンバーは主として決まりで入る), status todo, in the proposal's 職制", () => {
     const fields = { name: "新しい LP", icon: null, companyId: 3, brandId: null, kgi: "CVR 2%", budgetHours: "40.0" };
     expect(projectFromProposal({ shokuseiId: PR, proposedBy: 42 }, fields)).toEqual({
       ...fields,
@@ -70,7 +70,6 @@ describe("「始める」で作るプロジェクト（projectFromProposal）", 
       endDate: null,
       createdBy: 42,
       ownerMemberId: 42,
-      memberIds: [42],
     });
   });
   it("職制長が整えた中身（fields）をそのまま使う", () => {
