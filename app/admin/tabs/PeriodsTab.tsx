@@ -41,8 +41,8 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
           const f = `period-${p.id}`;
           return (
             <tr key={p.id}>
-              <Td><Input form={f} name="code" defaultValue={p.code} disabled={readOnly} className="w-28" /></Td>
-              <Td><Input form={f} name="label" defaultValue={p.label} disabled={readOnly} className="w-36" /></Td>
+              <Td><Input form={f} name="code" defaultValue={p.code} disabled={readOnly} /></Td>
+              <Td><Input form={f} name="label" defaultValue={p.label} disabled={readOnly} /></Td>
               <Td><Input form={f} name="startDate" type="date" defaultValue={p.startDate} disabled={readOnly} /></Td>
               <Td><Input form={f} name="endDate" type="date" defaultValue={p.endDate} disabled={readOnly} /></Td>
               <Td>
@@ -62,10 +62,10 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
                 <Select form={f} name="budgetBasis" options={showGeneralRatio(p.budgetBasis) ? BASIS_OPTIONS : BASIS_OPTIONS.filter((o) => o.value !== "ratio")} defaultValue={p.budgetBasis} disabled={readOnly} aria-label="予算の出し方" />
               </Td>
               <Td num>
-                <Input form={f} name="welfarePct" type="number" min={0} max={100} step={0.01} defaultValue={Number(p.welfarePct)} disabled={readOnly} className="w-20 text-right" aria-label="法定福利費の率" />
+                <Input form={f} name="welfarePct" type="number" min={0} max={100} step={0.01} defaultValue={Number(p.welfarePct)} disabled={readOnly} className="text-right" aria-label="法定福利費の率" />
               </Td>
               <Td num>
-                <Input form={f} name="laborSharePct" type="number" min={0.01} max={100} step={0.01} defaultValue={Number(p.laborSharePct)} disabled={readOnly} className="w-20 text-right" aria-label="人件費の割合" />
+                <Input form={f} name="laborSharePct" type="number" min={0.01} max={100} step={0.01} defaultValue={Number(p.laborSharePct)} disabled={readOnly} className="text-right" aria-label="人件費の割合" />
               </Td>
               <Td>
                 {readOnly ? null : (
@@ -89,8 +89,8 @@ export function PeriodsTab({ periods, sort, readOnly }: { periods: Period[]; sor
         <section className="card">
           <h4 className="mb-4">期を追加</h4>
           <ActionForm action={savePeriod} submitLabel="追加" className="flex-wrap">
-            <Input label="コード" name="code" placeholder="2027H1" required className="w-28" />
-            <Input label="表示名" name="label" placeholder="2027 上期" required className="w-36" />
+            <Input label="コード" name="code" placeholder="2027H1" required />
+            <Input label="表示名" name="label" placeholder="2027 上期" required />
             <Input label="開始日" name="startDate" type="date" required />
             <Input label="終了日" name="endDate" type="date" required />
             <Input label="目標シートの入力期限" name="goalDueDate" type="date" />

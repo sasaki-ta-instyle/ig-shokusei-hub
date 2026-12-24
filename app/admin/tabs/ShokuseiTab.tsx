@@ -47,12 +47,12 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
           const totals = payrolls[i] ? payrollTotals(payrolls[i]) : null;
           return (
             <tr key={s.id}>
-              <Td><Input form={f} name="code" defaultValue={s.code} disabled={readOnly} className="w-24 min-w-24" /></Td>
-              <Td><Input form={f} name="name" defaultValue={s.name} disabled={readOnly} className="w-40 min-w-36" /></Td>
+              <Td><Input form={f} name="code" defaultValue={s.code} disabled={readOnly} className="min-w-24" /></Td>
+              <Td><Input form={f} name="name" defaultValue={s.name} disabled={readOnly} className="min-w-36" /></Td>
               <Td>
                 <span className="flex items-center gap-2">
                   <span className={`org-dot ${orgColorClass(shokuseiColorKey(s.color))}`} aria-hidden style={shokuseiColorKey(s.color) ? undefined : { visibility: "hidden" }} />
-                  <select form={f} name="color" defaultValue={shokuseiColorKey(s.color) ?? SHOKUSEI_COLOR_DEFAULT} disabled={readOnly} className="select w-44 min-w-44 shrink-0" aria-label={`${s.name} の色`}>
+                  <select form={f} name="color" defaultValue={shokuseiColorKey(s.color) ?? SHOKUSEI_COLOR_DEFAULT} disabled={readOnly} className="select min-w-44 shrink-0" aria-label={`${s.name} の色`}>
                     {COLOR_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
@@ -60,7 +60,7 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
                 </span>
               </Td>
               <Td num>
-                <Input form={f} name="hourlyRate" type="number" min={0} step={1} defaultValue={s.hourlyRate ?? ""} placeholder="未登録" disabled={readOnly} className="w-32 min-w-28 text-right" />
+                <Input form={f} name="hourlyRate" type="number" min={0} step={1} defaultValue={s.hourlyRate ?? ""} placeholder="未登録" disabled={readOnly} className="min-w-28 text-right" />
               </Td>
               {readOnly ? null : (
                 <Td num className={totals ? undefined : "text-muted"}>{totals ? formatYen(totals.salary) : "未登録"}</Td>
@@ -68,7 +68,7 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
               {readOnly ? null : (
                 <Td num className={totals ? undefined : "text-muted"}>{totals ? formatYen(totals.allowance + totals.unwelfared) : "—"}</Td>
               )}
-              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={s.sortOrder} disabled={readOnly} className="w-20 min-w-20 text-right" /></Td>
+              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={s.sortOrder} disabled={readOnly} className="min-w-20 text-right" /></Td>
               <Td>
                 <input form={f} type="checkbox" name="archived" defaultChecked={s.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
@@ -100,10 +100,10 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
           <h4 className="mb-4">職制を追加</h4>
           <ActionForm action={saveShokusei} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="periodId" value={periodId} />
-            <Input label="コード" name="code" placeholder="pr" required className="w-24" />
-            <Input label="名前" name="name" required className="w-40" />
-            <Input label="社内外注の単価（円/時）" name="hourlyRate" type="number" min={0} defaultValue={5000} required className="w-32" />
-            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...list.map((x) => x.sortOrder)) + 10)} required className="w-20" />
+            <Input label="コード" name="code" placeholder="pr" required />
+            <Input label="名前" name="name" required />
+            <Input label="社内外注の単価（円/時）" name="hourlyRate" type="number" min={0} defaultValue={5000} required />
+            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...list.map((x) => x.sortOrder)) + 10)} required />
           </ActionForm>
         </section>
       )}

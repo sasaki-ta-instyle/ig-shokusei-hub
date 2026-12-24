@@ -676,37 +676,37 @@ export default async function PlPage({
               <input type="hidden" name="shokuseiId" value={shokusei.id} />
               <input type="hidden" name="periodId" value={period.id} />
               <Labeled label="日付">
-                <input name="spentOn" type="date" required min={period.startDate} max={period.endDate} className="input w-40" />
+                <input name="spentOn" type="date" required min={period.startDate} max={period.endDate} className="input" />
               </Labeled>
               <Labeled label="種類">
-                <select name="kind" required className="select w-44" defaultValue="">
+                <select name="kind" required className="select" defaultValue="">
                   <option value="" disabled>選ぶ</option>
                   {EXPENSE_KINDS.map((k) => <option key={k} value={k}>{EXPENSE_KIND_LABEL[k]}</option>)}
                 </select>
               </Labeled>
               <Labeled label="状態">
-                <select name="status" required className="select w-48" defaultValue="">
+                <select name="status" required className="select" defaultValue="">
                   <option value="" disabled>選ぶ</option>
                   {EXPENSE_STATUSES.map((s) => <option key={s} value={s}>{EXPENSE_STATUS_LABEL[s]}</option>)}
                 </select>
               </Labeled>
               <Labeled label="金額（円）">
-                <input name="amount" type="number" min={1} step={1} required className="input num w-36 text-right" />
+                <input name="amount" type="number" min={1} step={1} required className="input num text-right" />
               </Labeled>
               <Labeled label="会社">
-                <select name="companyId" className="select w-36" defaultValue="">
+                <select name="companyId" className="select" defaultValue="">
                   <option value="">会社なし</option>
                   {companies.filter((c) => c.archivedAt === null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </Labeled>
               <Labeled label="仕事（任意）">
-                <select name="projectId" className="select w-48" defaultValue="">
+                <select name="projectId" className="select" defaultValue="">
                   <option value="">なし</option>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </Labeled>
               <Labeled label="メモ">
-                <input name="note" maxLength={200} className="input w-56" />
+                <input name="note" maxLength={200} className="input" />
               </Labeled>
             </ActionForm>
           </Card>
@@ -801,7 +801,7 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
             <input type="hidden" name="shokuseiId" value={shokuseiId} />
             <ToolNameAmountFields idPrefix="shokusei-tool" namePlaceholder="Figma チームプラン" />
             <Labeled label="適用日">
-              <input name="effectiveOn" type="date" max={DATE_INPUT_MAX} required defaultValue={today} className="input w-40" />
+              <input name="effectiveOn" type="date" max={DATE_INPUT_MAX} required defaultValue={today} className="input" />
             </Labeled>
           </ActionForm>
           <p className="mt-2 text-xs text-muted">名前ごとに、適用日から次の行の前日まで効きます。額を変えるときは新しい適用日で足し、やめるときは「やめる」（今日で 0 円の行を足す）。</p>

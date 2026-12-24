@@ -38,14 +38,14 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
           const f = `company-${c.id}`;
           return (
             <tr key={c.id}>
-              <Td><Input form={f} name="name" defaultValue={c.name} disabled={readOnly} className="w-40" /></Td>
+              <Td><Input form={f} name="name" defaultValue={c.name} disabled={readOnly} /></Td>
               <Td>
-                <Select form={f} name="businessType" defaultValue={c.businessType} options={BUSINESS_TYPE_OPTIONS} disabled={readOnly} className="w-44" />
+                <Select form={f} name="businessType" defaultValue={c.businessType} options={BUSINESS_TYPE_OPTIONS} disabled={readOnly} />
               </Td>
               <Td num>
-                <Input form={f} name="salesBudget" type="number" min={0} step={1} defaultValue={c.salesBudget} disabled={readOnly} className="w-44 text-right" />
+                <Input form={f} name="salesBudget" type="number" min={0} step={1} defaultValue={c.salesBudget} disabled={readOnly} className="text-right" />
               </Td>
-              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={c.sortOrder} disabled={readOnly} className="w-20 text-right" /></Td>
+              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={c.sortOrder} disabled={readOnly} className="text-right" /></Td>
               <Td>
                 <Input
                   form={f}
@@ -53,7 +53,7 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
                   defaultValue={c.taskSheetId ?? ""}
                   disabled={readOnly}
                   placeholder="URL か ID を貼る"
-                  className="w-64"
+                 
                   aria-label={`${c.name} のタスク表のスプレッドシート ID`}
                 />
               </Td>
@@ -81,11 +81,11 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
           <h4 className="mb-4">会社を追加</h4>
           <ActionForm action={saveCompany} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="periodId" value={periodId} />
-            <Input label="会社" name="name" required className="w-40" />
-            <Select label="業態" name="businessType" options={BUSINESS_TYPE_OPTIONS} defaultValue="other" className="w-44" />
-            <Input label="半期の売上予算（円）" name="salesBudget" type="number" min={0} defaultValue={0} required className="w-44" />
-            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...companies.map((x) => x.sortOrder)) + 10)} required className="w-20" />
-            <Input label="タスク表のスプレッドシート ID（任意）" name="taskSheetId" placeholder="URL か ID を貼る" className="w-64" />
+            <Input label="会社" name="name" required />
+            <Select label="業態" name="businessType" options={BUSINESS_TYPE_OPTIONS} defaultValue="other" />
+            <Input label="半期の売上予算（円）" name="salesBudget" type="number" min={0} defaultValue={0} required />
+            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={(Math.max(0, ...companies.map((x) => x.sortOrder)) + 10)} required />
+            <Input label="タスク表のスプレッドシート ID（任意）" name="taskSheetId" placeholder="URL か ID を貼る" />
           </ActionForm>
         </section>
       )}
@@ -138,10 +138,10 @@ function BrandsSection({
           return (
             <tr key={b.id}>
               <Td>
-                <Select form={f} name="companyId" defaultValue={b.companyId} options={companyOptions(b.companyId)} disabled={readOnly} className="w-56" aria-label="会社" />
+                <Select form={f} name="companyId" defaultValue={b.companyId} options={companyOptions(b.companyId)} disabled={readOnly} aria-label="会社" />
               </Td>
-              <Td><Input form={f} name="name" defaultValue={b.name} disabled={readOnly} className="w-56" aria-label="ブランド・プロジェクト" /></Td>
-              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={b.sortOrder} disabled={readOnly} className="w-20 text-right" aria-label="並び順" /></Td>
+              <Td><Input form={f} name="name" defaultValue={b.name} disabled={readOnly} aria-label="ブランド・プロジェクト" /></Td>
+              <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={b.sortOrder} disabled={readOnly} className="text-right" aria-label="並び順" /></Td>
               <Td>
                 <input form={f} type="checkbox" name="archived" defaultChecked={b.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
@@ -164,9 +164,9 @@ function BrandsSection({
         <section className="card">
           <h4 className="mb-4">ブランド・プロジェクトを追加</h4>
           <ActionForm action={saveBrand} submitLabel="追加" className="flex-wrap">
-            <Select label="会社" name="companyId" options={activeCompanies.map((c) => ({ value: c.id, label: c.name }))} placeholder="選んでください" required className="w-56" />
-            <Input label="ブランド・プロジェクト" name="name" required className="w-56" />
-            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={10} required className="w-20" />
+            <Select label="会社" name="companyId" options={activeCompanies.map((c) => ({ value: c.id, label: c.name }))} placeholder="選んでください" required />
+            <Input label="ブランド・プロジェクト" name="name" required />
+            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={10} required />
           </ActionForm>
         </section>
       )}
@@ -234,7 +234,7 @@ async function SalesActualsSection({
                     step={1}
                     defaultValue={amountOf(c.id, m) ?? ""}
                     disabled={readOnly}
-                    className="w-32 text-right"
+                    className="text-right"
                     aria-label={`${c.name} ${monthLabel(m)}の売上の実績`}
                   />
                 </Td>

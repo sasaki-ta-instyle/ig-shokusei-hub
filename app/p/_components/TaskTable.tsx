@@ -269,7 +269,7 @@ export function TaskTable({
                             <input
                               key={`${t.id}-${t.updatedAt}`}
                               aria-label="見込み時間"
-                              className="input w-20 text-right"
+                              className="input text-right"
                               type="number"
                               min={0}
                               step={0.5}
@@ -872,7 +872,7 @@ function SplitForm({
             <td>{receiverName}</td>
             <td className="text-muted">{parent.kpi ?? ""}</td>
             <td className="num">
-              <input aria-label={`${receiverName}の見込み時間`} className="input w-20 text-right" type="number" min={0} step={0.5} value={selfHours} onChange={(e) => setSelfHours(e.target.value)} />
+              <input aria-label={`${receiverName}の見込み時間`} className="input text-right" type="number" min={0} step={0.5} value={selfHours} onChange={(e) => setSelfHours(e.target.value)} />
             </td>
             <td className="num">{split ? formatYen(split[0]) : "—"}</td>
             <td />
@@ -910,7 +910,7 @@ function SplitForm({
                 {l.locked ? (
                   l.hours ? formatHours(Number(l.hours)) : "—"
                 ) : (
-                  <input aria-label="見込み時間" className="input w-20 text-right" type="number" min={0} step={0.5} value={l.hours} onChange={(e) => update(l.key, { hours: e.target.value })} />
+                  <input aria-label="見込み時間" className="input text-right" type="number" min={0} step={0.5} value={l.hours} onChange={(e) => update(l.key, { hours: e.target.value })} />
                 )}
               </td>
               <td className="num">

@@ -188,7 +188,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             <Badge tone="info">今週</Badge>
           )}
           <form action="/log" method="get" className="ml-2 flex items-center gap-2">
-            <input type="date" max={DATE_INPUT_MAX} name="week" defaultValue={week} className="input w-40" aria-label="週を日付で選ぶ" />
+            <input type="date" max={DATE_INPUT_MAX} name="week" defaultValue={week} className="input" aria-label="週を日付で選ぶ" />
             <button type="submit" className="btn btn-ghost btn-sm">
               移動
             </button>

@@ -16,7 +16,7 @@ export function MemberPicker({
     <label className="flex items-center gap-2 text-sm">
       <span className="text-muted">対象メンバー</span>
       <select
-        className="select w-56"
+        className="select"
         value={value}
         onChange={(e) => router.push(`/ledger?period=${periodId}&member=${e.target.value}`)}
       >

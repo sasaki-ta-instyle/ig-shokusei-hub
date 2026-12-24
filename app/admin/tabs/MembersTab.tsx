@@ -373,7 +373,7 @@ function ExternalFields({
         type="date"
         defaultValue={member?.externalExpiresOn ?? ""}
         hint="この日まで入れます。過ぎるとログイン中でも次の操作から入れなくなります。空なら期限なし"
-        className="w-56"
+       
       />
       <fieldset>
         <legend className="field-label">見てよい職制DB</legend>

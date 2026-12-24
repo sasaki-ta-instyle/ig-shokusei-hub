@@ -92,7 +92,7 @@ export default async function OnoffAssetsPage({ searchParams }: { searchParams: 
         <form className="flex items-center gap-2" action={withBasePath("/onoff/assets")}>
           {category ? <input type="hidden" name="c" value={category} /> : null}
           {view !== "lent" ? <input type="hidden" name="v" value={view} /> : null}
-          <input name="q" className="input w-72" defaultValue={q} placeholder="管理番号・利用者・デバイス名で探す" aria-label="管理番号・利用者などで探す" />
+          <input name="q" className="input" defaultValue={q} placeholder="管理番号・利用者・デバイス名で探す" aria-label="管理番号・利用者などで探す" />
           <button className="btn btn-secondary btn-sm" type="submit">
             探す
           </button>

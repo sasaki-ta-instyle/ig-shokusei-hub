@@ -56,7 +56,7 @@ export function GradeChangeForm({ memberId, today, currentGrade }: { memberId: n
       <input type="hidden" name="memberId" value={memberId} />
       <Select id="grade-grade" label="グレード" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)} options={options} placeholder="選んでください" required />
       <Input id="grade-effectiveOn" label="適用日" name="effectiveOn" type="date" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} required />
-      <Input id="grade-note" label="メモ（任意）" name="note" className="w-56" />
+      <Input id="grade-note" label="メモ（任意）" name="note" />
       <span className="form-note text-xs text-muted">{!grade ? "" : ref ? `目安の月収 ${guideLabel(ref)}（[] 内は年収）` : "目安の月収なし"}</span>
     </ActionForm>
   );
@@ -95,7 +95,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
           if (!annualTouched && /^\d+$/.test(e.target.value)) setAnnual(String(Number(e.target.value) * 12));
         }}
         required
-        className="w-36 text-right"
+        className="text-right"
       />
       <Input
         id="comp-annualSalary"
@@ -110,9 +110,9 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
           setAnnualTouched(true);
         }}
         required
-        className="w-40 text-right"
+        className="text-right"
       />
-      <Input id="comp-lastBonus" label="前回ボーナス（円・任意）" name="lastBonus" type="number" min={0} step={1} placeholder="なしなら空" className="w-40 text-right" />
+      <Input id="comp-lastBonus" label="前回ボーナス（円・任意）" name="lastBonus" type="number" min={0} step={1} placeholder="なしなら空" className="text-right" />
       <Input
         id="comp-effectiveOn"
         label="適用日"
@@ -130,7 +130,7 @@ function CompensationFields({ memberId, today, currentGrade }: { memberId: numbe
         }}
         required
       />
-      <Input id="comp-note" label="メモ（任意）" name="note" className="w-48" />
+      <Input id="comp-note" label="メモ（任意）" name="note" />
       <span className="form-note text-xs text-muted">ボーナスは適用日の直前に終わった期のもの（12 月なら上期）として出します。{ref !== null ? `現グレード ${currentGrade} の適用日の目安は月収 ${guideLabel(ref)}（[] 内は年収。グレード表）` : "現グレードの目安がありません"}</span>
     </ActionForm>
   );
@@ -187,10 +187,10 @@ function CompensationHistoryRow({ memberId, row, editable }: { memberId: number;
               <input type="hidden" name="memberId" value={memberId} />
               <input type="hidden" name="id" value={row.id} />
               <Input id={`${f}-effectiveOn`} label="適用日" name="effectiveOn" type="date" defaultValue={row.effectiveOn} required />
-              <Input id={`${f}-monthlySalary`} label="月収（円）" name="monthlySalary" type="number" min={0} step={1} defaultValue={row.monthlySalary} required className="w-32 text-right" />
-              <Input id={`${f}-annualSalary`} label="年収（円）" name="annualSalary" type="number" min={0} step={1} defaultValue={row.annualSalary} required className="w-36 text-right" />
-              <Input id={`${f}-lastBonus`} label="前回ボーナス（任意）" name="lastBonus" type="number" min={0} step={1} defaultValue={row.lastBonus ?? ""} placeholder="なしなら空" className="w-32 text-right" />
-              <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={row.note ?? ""} className="w-40" />
+              <Input id={`${f}-monthlySalary`} label="月収（円）" name="monthlySalary" type="number" min={0} step={1} defaultValue={row.monthlySalary} required className="text-right" />
+              <Input id={`${f}-annualSalary`} label="年収（円）" name="annualSalary" type="number" min={0} step={1} defaultValue={row.annualSalary} required className="text-right" />
+              <Input id={`${f}-lastBonus`} label="前回ボーナス（任意）" name="lastBonus" type="number" min={0} step={1} defaultValue={row.lastBonus ?? ""} placeholder="なしなら空" className="text-right" />
+              <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={row.note ?? ""} />
             </ActionForm>
           </Td>
         </tr>
@@ -204,9 +204,9 @@ export function AllowanceForm({ memberId, today }: { memberId: number; today: st
   return (
     <ActionForm action={addAllowance} submitLabel="手当を記録" className="flex-wrap">
       <input type="hidden" name="memberId" value={memberId} />
-      <Input id="allowance-dcMonthly" label="確定拠出（会社負担・円/月）" name="dcMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
-      <Input id="allowance-housingMonthly" label="家賃補助（円/月）" name="housingMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
-      <Input id="allowance-commuteMonthly" label="交通費（円/月）" name="commuteMonthly" type="number" min={0} step={1} defaultValue={0} required className="w-36 text-right" />
+      <Input id="allowance-dcMonthly" label="確定拠出（会社負担・円/月）" name="dcMonthly" type="number" min={0} step={1} defaultValue={0} required className="text-right" />
+      <Input id="allowance-housingMonthly" label="家賃補助（円/月）" name="housingMonthly" type="number" min={0} step={1} defaultValue={0} required className="text-right" />
+      <Input id="allowance-commuteMonthly" label="交通費（円/月）" name="commuteMonthly" type="number" min={0} step={1} defaultValue={0} required className="text-right" />
       <Input id="allowance-effectiveOn" label="適用日" name="effectiveOn" type="date" defaultValue={today} required />
     </ActionForm>
   );
@@ -343,9 +343,9 @@ export function MetricValueItem({
               defaultValue={metric.unit === "ratio" && value.total !== null ? `${value.value}/${value.total}` : String(value.value)}
               placeholder={metric.unit === "ratio" ? RATIO_EXAMPLE : undefined}
               required
-              className="w-24 text-right"
+              className="text-right"
             />
-            <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={value.note ?? ""} className="w-36" />
+            <Input id={`${f}-note`} label="メモ（任意）" name="note" defaultValue={value.note ?? ""} />
           </ActionForm>
           <ActionForm action={deleteMetricValue} submitLabel="この値を消す" submitVariant="danger" confirmMessage={`${periodLabel(value.periodKey)}の値を消します。よろしいですか？`}>
             <input type="hidden" name="memberId" value={memberId} />
@@ -385,11 +385,11 @@ export function MetricValueForm({ memberId, metrics }: { memberId: number; metri
         defaultValue={m.currentKey}
         placeholder={PERIOD_EXAMPLE[m.granularity]}
         required
-        className="w-28"
+       
       />
-      <Input key={`${m.id}-value`} id="metric-value" label={`値（${UNIT_LABEL[m.unit]}）`} name="value" inputMode="decimal" placeholder={m.unit === "ratio" ? RATIO_EXAMPLE : undefined} required className="w-28 text-right" />
+      <Input key={`${m.id}-value`} id="metric-value" label={`値（${UNIT_LABEL[m.unit]}）`} name="value" inputMode="decimal" placeholder={m.unit === "ratio" ? RATIO_EXAMPLE : undefined} required className="text-right" />
       {/* 指標を切り替えたら前の指標のメモを持ち越さない */}
-      <Input key={`${m.id}-note`} id="metric-note" label="メモ（任意）" name="note" className="w-48" />
+      <Input key={`${m.id}-note`} id="metric-note" label="メモ（任意）" name="note" />
     </ActionForm>
   );
 }

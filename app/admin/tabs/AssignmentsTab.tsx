@@ -32,10 +32,10 @@ export async function AssignmentsTab({ periodId, readOnly }: { periodId: number;
             const f = `assignment-${a.id}`;
             return (
               <tr key={a.id}>
-                <Td><Select form={f} name="shokuseiId" defaultValue={a.shokuseiId} options={shokuseiOptions} disabled={readOnly} className="w-40" /></Td>
-                <Td><Select form={f} name="companyId" defaultValue={a.companyId} options={companyOptions} disabled={readOnly} className="w-40" /></Td>
-                <Td><Select form={f} name="startMonth" defaultValue={a.startMonth} options={MONTH_OPTIONS} disabled={readOnly} className="w-32" /></Td>
-                <Td><Select form={f} name="endMonth" defaultValue={a.endMonth} options={MONTH_OPTIONS} disabled={readOnly} className="w-32" /></Td>
+                <Td><Select form={f} name="shokuseiId" defaultValue={a.shokuseiId} options={shokuseiOptions} disabled={readOnly} /></Td>
+                <Td><Select form={f} name="companyId" defaultValue={a.companyId} options={companyOptions} disabled={readOnly} /></Td>
+                <Td><Select form={f} name="startMonth" defaultValue={a.startMonth} options={MONTH_OPTIONS} disabled={readOnly} /></Td>
+                <Td><Select form={f} name="endMonth" defaultValue={a.endMonth} options={MONTH_OPTIONS} disabled={readOnly} /></Td>
                 <Td>
                   {readOnly ? null : (
                     <div className="flex items-center gap-2">
@@ -60,10 +60,10 @@ export async function AssignmentsTab({ periodId, readOnly }: { periodId: number;
           <h4 className="mb-4">担当を追加</h4>
           <ActionForm action={saveAssignment} submitLabel="追加" className="flex-wrap">
             <input type="hidden" name="periodId" value={periodId} />
-            <Select label="職制" name="shokuseiId" options={shokuseiOptions} required className="w-40" />
-            <Select label="会社" name="companyId" options={companyOptions} required className="w-40" />
-            <Select label="開始" name="startMonth" options={MONTH_OPTIONS} defaultValue={1} className="w-32" />
-            <Select label="終了" name="endMonth" options={MONTH_OPTIONS} defaultValue={6} className="w-32" />
+            <Select label="職制" name="shokuseiId" options={shokuseiOptions} required />
+            <Select label="会社" name="companyId" options={companyOptions} required />
+            <Select label="開始" name="startMonth" options={MONTH_OPTIONS} defaultValue={1} />
+            <Select label="終了" name="endMonth" options={MONTH_OPTIONS} defaultValue={6} />
           </ActionForm>
         </section>
       )}

@@ -40,13 +40,13 @@ export async function PerHeadCostsTab({ readOnly }: { readOnly: boolean }) {
             return (
               <tr key={r.id}>
                 <Td>
-                  <Input form={f} name="name" defaultValue={r.name} required maxLength={40} disabled={readOnly} className="w-48" aria-label="名前" />
+                  <Input form={f} name="name" defaultValue={r.name} required maxLength={40} disabled={readOnly} aria-label="名前" />
                 </Td>
                 <Td>
                   <Input form={f} name="effectiveOn" type="date" defaultValue={r.effectiveOn} required disabled={readOnly} aria-label="適用開始日" />
                 </Td>
                 <Td num>
-                  <Input form={f} name="monthlyAmount" type="number" min={0} step={1} defaultValue={r.monthlyAmount} required disabled={readOnly} className="w-32 text-right" aria-label="月額" />
+                  <Input form={f} name="monthlyAmount" type="number" min={0} step={1} defaultValue={r.monthlyAmount} required disabled={readOnly} className="text-right" aria-label="月額" />
                 </Td>
                 {readOnly ? null : (
                   <Td>
@@ -75,9 +75,9 @@ export async function PerHeadCostsTab({ readOnly }: { readOnly: boolean }) {
         <section className="card">
           <h4 className="mb-4">1 人あたりの費用を追加</h4>
           <ActionForm action={savePerHeadCost} submitLabel="追加" className="flex-wrap">
-            <Input label="名前" name="name" required maxLength={40} placeholder="Google Workspace" className="w-48" />
+            <Input label="名前" name="name" required maxLength={40} placeholder="Google Workspace" />
             <Input label="適用開始日" name="effectiveOn" type="date" defaultValue={today} required />
-            <Input label="月額（円/人）" name="monthlyAmount" type="number" min={0} step={1} required className="w-32 text-right" />
+            <Input label="月額（円/人）" name="monthlyAmount" type="number" min={0} step={1} required className="text-right" />
           </ActionForm>
         </section>
       )}

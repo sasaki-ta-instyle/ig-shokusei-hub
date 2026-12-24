@@ -93,13 +93,13 @@ export default async function OnoffContractsPage({ searchParams }: { searchParam
                   <input type="date" name={`c.${r.s.id}.renewalDate`} className="input" defaultValue={isoDate(r.s.renewalDate)} aria-label={`${r.s.name} の更新日`} />
                 </Td>
                 <Td>
-                  <input type="number" min={0} name={`c.${r.s.id}.seatLimit`} className="input w-24" defaultValue={r.s.seatLimit ?? ""} aria-label={`${r.s.name} の契約数`} />
+                  <input type="number" min={0} name={`c.${r.s.id}.seatLimit`} className="input" defaultValue={r.s.seatLimit ?? ""} aria-label={`${r.s.name} の契約数`} />
                 </Td>
                 <Td>
-                  <input type="number" min={0} name={`c.${r.s.id}.unitPrice`} className="input w-32" defaultValue={r.s.unitPrice ?? ""} aria-label={`${r.s.name} の 1アカウントの月額`} />
+                  <input type="number" min={0} name={`c.${r.s.id}.unitPrice`} className="input" defaultValue={r.s.unitPrice ?? ""} aria-label={`${r.s.name} の 1アカウントの月額`} />
                 </Td>
                 <Td>
-                  <input type="number" min={0} name={`c.${r.s.id}.fixedPrice`} className="input w-32" defaultValue={r.s.fixedPrice ?? ""} aria-label={`${r.s.name} の固定の月額`} />
+                  <input type="number" min={0} name={`c.${r.s.id}.fixedPrice`} className="input" defaultValue={r.s.fixedPrice ?? ""} aria-label={`${r.s.name} の固定の月額`} />
                 </Td>
                 <Td>
                   <input type="date" name={`c.${r.s.id}.checkedAt`} className="input" defaultValue={isoDate(r.s.checkedAt)} aria-label={`${r.s.name} の棚卸し日`} />

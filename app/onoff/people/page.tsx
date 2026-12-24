@@ -109,7 +109,7 @@ export default async function OnoffPeoplePage({ searchParams }: { searchParams: 
           {status !== "ACTIVE" ? <input type="hidden" name="status" value={status} /> : null}
           {one(sp, "sort") ? <input type="hidden" name="sort" value={one(sp, "sort")} /> : null}
           {one(sp, "dir") ? <input type="hidden" name="dir" value={one(sp, "dir")} /> : null}
-          <input name="q" className="input w-64" defaultValue={q} placeholder="名前・会社・アドレスで探す" aria-label="名前・会社などで探す" />
+          <input name="q" className="input" defaultValue={q} placeholder="名前・会社・アドレスで探す" aria-label="名前・会社などで探す" />
           <button className="btn btn-secondary btn-sm" type="submit">
             探す
           </button>

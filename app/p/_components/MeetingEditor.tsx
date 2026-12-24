@@ -200,7 +200,7 @@ export function MeetingEditor({
                     onChange={(e) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
                   />
                   <select
-                    className="select w-28"
+                    className="select"
                     aria-label="担当"
                     value={c.assignee}
                     onChange={(e) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, assignee: e.target.value } : x)))}
@@ -213,7 +213,7 @@ export function MeetingEditor({
                     ))}
                   </select>
                   <input
-                    className="input w-36"
+                    className="input"
                     type="date" max={DATE_INPUT_MAX}
                     aria-label="締め切り"
                     value={c.due}

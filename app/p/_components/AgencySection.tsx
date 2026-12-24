@@ -123,10 +123,10 @@ export function AgencySection({
           <ActionForm action={saveAgencyRateAction} submitLabel="率を足す" className="flex-wrap">
             <input type="hidden" name="projectId" value={projectId} />
             {isShare ? (
-              <Select label="負担するメンバー" name="memberId" required placeholder="選ぶ" options={members.map((m) => ({ value: m.id, label: m.name }))} className="w-44" />
+              <Select label="負担するメンバー" name="memberId" required placeholder="選ぶ" options={members.map((m) => ({ value: m.id, label: m.name }))} />
             ) : null}
-            <Input label="適用日" name="effectiveOn" type="date" required defaultValue={`${today.slice(0, 7)}-01`} className="w-44" />
-            <Input label="率（%）" name="ratePct" type="number" min={0} max={100} step={0.01} required className="w-28 text-right" />
+            <Input label="適用日" name="effectiveOn" type="date" required defaultValue={`${today.slice(0, 7)}-01`} />
+            <Input label="率（%）" name="ratePct" type="number" min={0} max={100} step={0.01} required className="text-right" />
           </ActionForm>
           <p className="text-xs text-muted">率を変えるときは新しい適用日の行を足します（同じ適用日の行は上書き）。やめるときは 0 % の行を足します。過去の月の額は、その月に効いていた率のまま変わりません。</p>
         </>

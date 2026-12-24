@@ -167,7 +167,7 @@ export default async function OnoffServicePage({ params, searchParams }: { param
           <Tabs ariaLabel="状態" active={filter} items={FILTERS.map((f) => ({ key: f.key, label: f.label, href: href({ f: f.key === "active" ? "" : f.key }) }))} />
           <form className="flex items-center gap-2" action={withBasePath(`/onoff/services/${s.id}`)}>
             {filter !== "active" ? <input type="hidden" name="f" value={filter} /> : null}
-            <input name="q" className="input w-64" defaultValue={q} placeholder="名前・アドレスで探す" aria-label="名前・アドレスで探す" />
+            <input name="q" className="input" defaultValue={q} placeholder="名前・アドレスで探す" aria-label="名前・アドレスで探す" />
             <button className="btn btn-secondary btn-sm" type="submit">
               探す
             </button>
@@ -264,7 +264,7 @@ export default async function OnoffServicePage({ params, searchParams }: { param
             <ActionForm action={markServiceChecked} submitLabel="棚卸しした">
               <input type="hidden" name="id" value={s.id} />
               <span className="text-sm">台帳を直し終えたら</span>
-              <input type="date" name="checkedAt" className="input w-44" defaultValue={isoDate(today)} aria-label="棚卸しした日" />
+              <input type="date" name="checkedAt" className="input" defaultValue={isoDate(today)} aria-label="棚卸しした日" />
             </ActionForm>
           </div>
         </Fold>

@@ -8,7 +8,7 @@ export function WhoPicker({ members, current }: { members: { id: number; name: s
     <label className="flex items-center gap-2 text-sm">
       <span className="text-muted">担当者で絞る</span>
       <select
-        className="select w-48"
+        className="select"
         value={current ?? ""}
         onChange={(e) => router.push(e.target.value ? `/onoff?who=member-${e.target.value}` : "/onoff")}
         aria-label="担当者で絞る"

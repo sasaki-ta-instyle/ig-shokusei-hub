@@ -22,7 +22,7 @@ export function ToolNameAmountFields({ idPrefix, namePlaceholder }: { idPrefix: 
       <Field label="よく使うツール" htmlFor={`${idPrefix}-preset`}>
         <select
           id={`${idPrefix}-preset`}
-          className="select w-72"
+          className="select"
           value={picked === -1 ? FREE : String(picked)}
           onChange={(e) => {
             if (e.target.value === FREE) return;
@@ -46,7 +46,7 @@ export function ToolNameAmountFields({ idPrefix, namePlaceholder }: { idPrefix: 
           required
           maxLength={40}
           placeholder={namePlaceholder}
-          className="input w-64"
+          className="input"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -59,7 +59,7 @@ export function ToolNameAmountFields({ idPrefix, namePlaceholder }: { idPrefix: 
           min={0}
           step={1}
           required
-          className="input num w-36 text-right"
+          className="input num text-right"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />

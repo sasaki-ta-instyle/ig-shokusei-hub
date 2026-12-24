@@ -83,7 +83,7 @@ function ProjectFields({ draft, companies, brands, withReason }: { draft: Propos
         type="number"
         min={0}
         step={0.5}
-        className="w-32 text-right"
+        className="text-right"
         defaultValue={draft?.budgetHours ? Number(draft.budgetHours) : ""}
         hint="このプロジェクトに使ってよいと思う時間（0.5 刻み）"
       />

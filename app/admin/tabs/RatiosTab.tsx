@@ -42,7 +42,7 @@ export async function RatiosTab({ periodId, readOnly }: { periodId: number; read
                       form={FORM_ID}
                       name={`r_${t}_${s.id}`}
                       aria-label={`${s.name} ${BUSINESS_TYPE_LABEL[t]} 比率`}
-                      className="input w-20 text-right"
+                      className="input text-right"
                       type="number"
                       min={0}
                       max={100}
@@ -54,7 +54,7 @@ export async function RatiosTab({ periodId, readOnly }: { periodId: number; read
                       form={FORM_ID}
                       name={`m_${t}_${s.id}`}
                       aria-label={`${s.name} ${BUSINESS_TYPE_LABEL[t]} 媒体費`}
-                      className="input w-20 text-right text-xs"
+                      className="input text-right text-xs"
                       type="number"
                       min={0}
                       max={100}

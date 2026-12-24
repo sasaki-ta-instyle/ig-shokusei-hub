@@ -126,7 +126,7 @@ export function NewProjectButton({
                   max={100}
                   step={0.01}
                   required
-                  className="w-32 text-right"
+                  className="text-right"
                   hint="毎月、会社の売上の実績 × 率が代行売上になります"
                 />
               ) : (
@@ -135,16 +135,16 @@ export function NewProjectButton({
                     {agencyMembers.map((m) => (
                       <label key={m.id} className="flex items-center gap-3 text-sm">
                         <span className="w-32">{m.name}</span>
-                        <input name={agencyShareField(m.id)} type="number" min={0.01} max={100} step={0.01} className="input num w-28 text-right" aria-label={`${m.name}の負担の率`} />
+                        <input name={agencyShareField(m.id)} type="number" min={0.01} max={100} step={0.01} className="input num text-right" aria-label={`${m.name}の負担の率`} />
                       </label>
                     ))}
                   </div>
                 </Field>
               )}
-              <Input label="率の適用日" name="agencyEffectiveOn" type="date" required defaultValue={`${today.slice(0, 7)}-01`} className="w-44" hint="この日から率が効きます。率を変えるときはプロジェクトのページで新しい適用日の行を足します" />
+              <Input label="率の適用日" name="agencyEffectiveOn" type="date" required defaultValue={`${today.slice(0, 7)}-01`} hint="この日から率が効きます。率を変えるときはプロジェクトのページで新しい適用日の行を足します" />
               <div className="flex flex-wrap gap-4">
-                <Input label="開始日（任意）" name="agencyStartDate" type="date" className="w-44" />
-                <Input label="終了日（任意）" name="agencyEndDate" type="date" className="w-44" hint="この期間にかかる月だけ数えます" />
+                <Input label="開始日（任意）" name="agencyStartDate" type="date" />
+                <Input label="終了日（任意）" name="agencyEndDate" type="date" hint="この期間にかかる月だけ数えます" />
               </div>
             </div>
           ) : null}

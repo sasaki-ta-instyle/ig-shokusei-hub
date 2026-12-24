@@ -275,7 +275,7 @@ export function ProjectProps({
           type="number"
           min={0}
           step={0.5}
-          className="input num w-32 text-right"
+          className="input num text-right"
           defaultValue={p.budgetHours ?? ""}
           placeholder="未設定"
           onBlur={(e) => {

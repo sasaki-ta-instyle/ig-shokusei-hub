@@ -43,12 +43,12 @@ export async function TalentTab({ canDelete }: { canDelete: boolean }) {
             return (
               <tr key={m.id}>
                 <Td className="font-mono text-xs">{m.key}</Td>
-                <Td><Input form={f} name="label" defaultValue={m.label} className="w-64" /></Td>
+                <Td><Input form={f} name="label" defaultValue={m.label} /></Td>
                 <Td className="whitespace-nowrap">{UNIT_LABEL[m.unit]}</Td>
                 <Td className="whitespace-nowrap">{GRANULARITY_LABEL[m.granularity]}</Td>
                 <Td><Select form={f} name="visibility" defaultValue={m.visibility} options={VISIBILITY_OPTIONS} /></Td>
                 <Td><input form={f} type="checkbox" name="comparePrevious" defaultChecked={m.comparePrevious} aria-label="前期と比べる" /></Td>
-                <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={m.sortOrder} className="w-20 text-right" /></Td>
+                <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={m.sortOrder} className="text-right" /></Td>
                 <Td num>{counts.get(m.id) ?? 0}</Td>
                 <Td><input form={f} type="checkbox" name="archived" defaultChecked={m.archivedAt !== null} aria-label="アーカイブ" /></Td>
                 <Td>
@@ -74,8 +74,8 @@ export async function TalentTab({ canDelete }: { canDelete: boolean }) {
         <div className="card mt-6">
           <h4 className="mb-4">指標を追加</h4>
           <ActionForm action={saveTalentMetric} submitLabel="追加" className="flex-wrap">
-            <Input label="キー（英小文字・数字・_）" name="key" placeholder="late_count" required className="w-48" />
-            <Input label="表示名" name="label" required className="w-56" />
+            <Input label="キー（英小文字・数字・_）" name="key" placeholder="late_count" required />
+            <Input label="表示名" name="label" required />
             <Select label="単位" name="unit" options={talentUnitEnum.enumValues.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} />
             <Select label="区切り" name="granularity" options={talentGranularityEnum.enumValues.map((g) => ({ value: g, label: GRANULARITY_LABEL[g] }))} />
             <Select label="見られる範囲" name="visibility" defaultValue="line" options={VISIBILITY_OPTIONS} />
@@ -83,7 +83,7 @@ export async function TalentTab({ canDelete }: { canDelete: boolean }) {
               <input type="checkbox" name="comparePrevious" />
               前期と比べる
             </label>
-            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={Math.max(0, ...metrics.map((m) => m.sortOrder)) + 10} required className="w-20" />
+            <Input label="並び順" name="sortOrder" type="number" min={0} defaultValue={Math.max(0, ...metrics.map((m) => m.sortOrder)) + 10} required />
           </ActionForm>
         </div>
       </section>
