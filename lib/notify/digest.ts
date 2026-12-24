@@ -130,9 +130,9 @@ function sectionText(s: DigestSection): string {
   return `${head}${body}${rest ? `\n…ほか ${rest}件` : ""}`;
 }
 
-/** 1 行の Slack の形。期限切れは赤丸と日数を前に付ける。 */
+/** 1 行の Slack の形。期限切れは赤丸と日数を前に付ける。リンクの URL も & < > を逃がす（クエリの & を Slack の記号と取り違えさせない）。 */
 function itemLine(it: DigestItem): string {
-  const body = it.url ? `<${it.url}|${slackEscape(it.line)}>` : slackEscape(it.line);
+  const body = it.url ? `<${slackEscape(it.url)}|${slackEscape(it.line)}>` : slackEscape(it.line);
   return it.stage.kind === "overdue" ? `:red_circle: *期限切れ ${it.stage.days}日*　${body}` : `• ${body}`;
 }
 

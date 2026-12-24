@@ -24,3 +24,8 @@ export function notifyActor(m: NotifyMember): Actor {
 export function canSeeProject(ref: ProjectRef): (m: NotifyMember) => boolean {
   return (m) => can(notifyActor(m), "project.view", ref);
 }
+
+/** m が会社DB を見てよいか（lib/authz の company.view。会社ごとに分けない。今はログインしている人は全員）。 */
+export function canSeeCompanyDb(m: NotifyMember): boolean {
+  return can(notifyActor(m), "company.view", null);
+}

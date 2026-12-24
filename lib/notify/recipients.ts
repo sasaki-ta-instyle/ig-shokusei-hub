@@ -14,6 +14,7 @@
  * | 頼んだ依頼（相談が返ってきた・まだ受けてもらっていない） | 依頼元の持ち主（1 段目はプロジェクトの主、再依頼は親のオーダーの担当。いなければ依頼元の職制の職制長） | 同じ |
  * | 返事待ちの提案 | 提案先の職制の職制長・上長 | 同じ |
  * | 提案の返事（始めた・見送り） | 提案した人 | — |
+ * | 会社DB の担当 | 担当（名前がメンバーに一致した人） | 同じ（足さない） |
  *
  * 直属の上長は members.lead_member_id。いない・アーカイブ済み・本人と同じなら足さない。
  * プロジェクトを見られるか（非公開）は宛先ごとに DigestItem.visibleTo で落とす（ここでは足すだけ）。
@@ -90,4 +91,12 @@ export function orderRequesterRecipients(
 /** 返事待ちの提案は、提案先の職制の職制長・上長へ。 */
 export function proposalDeciderRecipients(shokuseiId: number, members: readonly NotifyMember[]): number[] {
   return shokuseiLeaders(members, shokuseiId);
+}
+
+/**
+ * 会社DB の担当は、段にかかわらず担当（sheet_tasks.assignee_member_id。名前がメンバーに一致した人）だけ。
+ * 期限切れでも上の人には足さない（会社の表の責任者・上下は職制の仕組みと別なので、職制の主・上長を当てはめない）。作業に関わる人・責任者にも送らない。
+ */
+export function companyTaskRecipients(t: { assigneeMemberId: number | null }): number[] {
+  return uniq([t.assigneeMemberId]);
 }
