@@ -15,6 +15,8 @@ export type GanttRow = {
   label: string;
   /** 名前の前に出すアイコン（lib/item-icons.ts のキー）。 */
   icon?: string | null;
+  /** 職制のまとまりの色（shokusei.color。"default"・無しは色なし。lib/org/colors.ts）。 */
+  color?: string | null;
   sublabel?: string;
   href?: string;
   start: string | null;
@@ -60,7 +62,7 @@ function span(a: string | null, b: string | null): { start: string; end: string 
 }
 
 export function buildGanttRows(input: {
-  groups: { id: number; name: string; href?: string }[] | null;
+  groups: { id: number; name: string; href?: string; color?: string | null }[] | null;
   projects: GanttProjectIn[];
   tasks: GanttTaskIn[];
   today: string;
@@ -151,6 +153,7 @@ export function buildGanttRows(input: {
         depth: 0,
         label: g.name,
         href: g.href,
+        ...(g.color ? { color: g.color } : {}),
         start: starts.sort()[0] ?? null,
         end: ends.sort().at(-1) ?? null,
         derived: true,

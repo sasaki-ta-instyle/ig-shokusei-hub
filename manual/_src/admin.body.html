@@ -26,6 +26,7 @@
           <li><a href="#shokusei">職制と社内外注の単価</a></li>
           <li><a href="#companies">会社と売上予算・ブランド</a></li>
           <li><a href="#company-db">会社DB（スプレッドシートを映す）</a></li>
+          <li><a href="#org">組織図（スプレッドシートを映す）</a></li>
           <li><a href="#ratios">会社 × 職制の比率</a></li>
           <li><a href="#assignments">担当表</a></li>
           <li><a href="#members">メンバー</a></li>
@@ -143,7 +144,7 @@
       <div class="section-eyebrow">管理画面</div>
       <h2 class="section-title">管理画面の見方</h2>
       <p>サイドバーの一番下の <span class="ui">管理</span> から開きます。上にタブ、期ごとに持つタブでは右に期の切り替えが出ます。</p>
-      <figure class="shot"><a href="img/a-admin.png" target="_blank"><img src="img/a-admin.png" alt="管理画面。期のタブ" loading="lazy"></a><figcaption>タブは 期 / 職制と社内外注の単価 / 会社と売上予算 / 会社 × 職制の比率 / 担当表 / メンバー / 勤務ルール / 1 人あたりの費用 / タレント / 360度評価</figcaption></figure>
+      <figure class="shot"><a href="img/a-admin.png" target="_blank"><img src="img/a-admin.png" alt="管理画面。期のタブ" loading="lazy"></a><figcaption>タブは 期 / 職制と社内外注の単価 / 会社と売上予算 / 会社 × 職制の比率 / 担当表 / メンバー / 勤務ルール / 1 人あたりの費用 / タレント / 360度評価 / 組織図</figcaption></figure>
       <div class="table-wrap"><table>
         <tr><th>タブ</th><th>期ごと</th><th>職制長に見えるか</th></tr>
         <tr><td><span class="ui">期</span></td><td class="c">—</td><td class="c">閲覧のみ</td></tr>
@@ -156,6 +157,7 @@
         <tr><td><span class="ui">1 人あたりの費用</span></td><td class="c">—</td><td class="c">閲覧のみ</td></tr>
         <tr><td><span class="ui">タレント</span></td><td class="c">—</td><td class="c">✕</td></tr>
         <tr><td><span class="ui">360度評価</span></td><td class="c">—</td><td class="c">✕</td></tr>
+        <tr><td><span class="ui">組織図</span></td><td class="c">—</td><td class="c">✕</td></tr>
       </table></div>
       <p>行を直したら、その行の右の <span class="ui">保存</span> を押します。行ごとに保存するので、複数の行を直したら行ごとに押します。表の見出しを押すと並べ替えます。</p>
       <p><span class="ui">全データを CSV で書き出す（zip）</span> は、表ごとの CSV を zip にまとめて落とします。期末の記録や中身の確認に使います。パスワードなどは入りません。</p>
@@ -196,6 +198,7 @@
         <li><strong>コード</strong>：英小文字と数字（例 <code>pr</code>）</li>
         <li><strong>社内外注の単価（円/時）</strong>：ほかの職制に頼むときの金額の初期値（見込み時間 × 単価）にだけ使います。人件費は単価ではなく、メンバーの実際の給与から出した時給で数えます</li>
         <li><strong>給与の合計（期・自動）</strong>・<strong>手当・ツール（期・自動）</strong>：主な職制がこの職制のメンバーの報酬・手当・個人のツールと 1 人あたりの費用を、期の 6 か月分足した額です。人数の少ない職制だと個人の給与が分かるので、管理者にだけ出ます。兼務・代理の人は主な職制で数え、グレード I（社長）の人と雇用区分が社員以外（アルバイト・派遣・業務委託）の人は数えません（この人たちの費用は職制 PL の「社員以外の人件費」で持ち、予算の元には入れません）</li>
+        <li><strong>色</strong>：職制の色（組織図の部門の色）。サイドバーの職制 DB のアイコン・職制 DB の見出し・ガントの職制のまとまりに小さく出ます。<span class="ui">色なし</span> の職制は色を付けません。組織図を読み込むと、色なしのままの職制には入っている部門の色が入ります（選んだ色はそのまま）</li>
         <li><strong>並び順</strong>：サイドバーの職制 DB や表の並び</li>
       </ul>
       <p>新しい職制は <span class="ui">職制を追加</span> で、コード・名前・単価・並び順を入れて <span class="ui">追加</span> します。</p>
@@ -246,6 +249,33 @@
         <li>読めなかったとき（見出しが無い・プロジェクトが 0 件・スプレッドシートが開けない）は、前の日の内容を残したまま、会社DB の上に「最後の読み込みに失敗しました」と出ます。管理画面を開ける人には、理由と、メンバーに結べなかった名前・読めなかった日付などが <span class="ui">読み込みの注意</span> に出ます</li>
       </ul>
       <p>やめるときは、タスク表のスプレッドシート ID を空にして保存します（左のメニューから消えます）。</p>
+    </section>
+
+    <section id="org">
+      <div class="section-eyebrow">管理画面</div>
+      <h2 class="section-title">組織図（スプレッドシートを映す）</h2>
+      <p class="section-lead">会社の組織図（Google スプレッドシート）を、左の <span class="ui">組織図</span> に映します。映すだけで、スプレッドシートは変えません。ログインしている人は全員見られます（オーナーも）。毎朝は読み込まないので、スプレッドシートを直したら読み直します。</p>
+      <h3>組織図を出す</h3>
+      <ol>
+        <li>スプレッドシートの <span class="ui">共有</span> で、ロボット用のアカウント（会社DB と同じ。メールアドレスの末尾が <code>iam.gserviceaccount.com</code>。管理 → <span class="ui">組織図</span> にも出ます）を <strong>閲覧者</strong> で追加します。編集者にはしません</li>
+        <li>スプレッドシートで読みたいタブ（例：組織図_202701）を開き、そのときの URL をコピーします（URL の最後の <code>#gid=…</code> がタブです）</li>
+        <li>管理 → <span class="ui">組織図</span> の <span class="ui">組織図のスプレッドシートの URL</span> に貼って <span class="ui">保存</span> します。<code>#gid=…</code> の無い URL を貼ると、表示中のタブのうち一番左のタブを読みます</li>
+        <li><span class="ui">スプレッドシートから読み直す</span> を押します。読み込めると、部門・職制・人の数と「注意」の件数が出ます</li>
+      </ol>
+      <h3>読み直す</h3>
+      <ul>
+        <li>スプレッドシートを直したら、管理 → <span class="ui">組織図</span> の <span class="ui">スプレッドシートから読み直す</span> を押します。新しい月のタブを作ったときは、そのタブを開いた URL を貼り直して保存してから読み直します</li>
+        <li>読めなかったとき（「GROUP TOP」や「サービス」の見出しが無い・部門や職制が読めない・スプレッドシートが開けない）は、前の組織図のまま、理由が出ます</li>
+        <li><span class="ui">読み込みの注意</span> には、メモの★とリーダーの塗りが片方だけの人・職制ハブに無い職制（不動産・投資、販売など）・知らない添え字などが出ます。直すのはスプレッドシートです</li>
+      </ul>
+      <h3>読み取り方</h3>
+      <ul>
+        <li>位置ではなく文字と結合セルで読みます：「GROUP TOP」→ その下の部門の行（結合の範囲が部門の列）→「クライアント」の次の行 →「サービス」の次の行 → 職制の見出しの行 → その下の名前（空いた行の下も読みます）</li>
+        <li>名前の後ろの (兼)(代理)(委)(派) は添え字として出します。メモが「★」で始まる人と、リーダーの塗りの人がリーダーです</li>
+        <li>職制ハブのメンバーとは、括弧書きを外した名前が<strong>氏名と完全に同じとき</strong>だけ結びます（空白の違いは無視。姓だけでは結びません）。職制は名前で結び、「組織・労務・総務」は労務・総務、「クリエイティブ」は CR に結びます。メンバー・職制は増やしません</li>
+        <li>結びついた職制の色が <span class="ui">色なし</span> のままなら、その部門の色を入れます（<a href="#shokusei">職制と社内外注の単価</a> で選んだ色はそのまま）</li>
+      </ul>
+      <p>やめるときは、URL を空にして保存します（組織図は最後に読み込んだまま残ります）。</p>
     </section>
 
     <section id="ratios">

@@ -23,6 +23,7 @@ import { parseGoalDueDate } from "./_lib/period-input";
 import { decideCompanyRatios, laborBudget, periodMonths, RATIO_SCALE, shokuseiBudget } from "@/lib/pl";
 import { loadShokuseiPlInput, loadWageLookup } from "@/lib/pl/queries";
 import { parseSpreadsheetId } from "@/lib/sheets/sheet-id";
+import { isOrgColorKey, SHOKUSEI_COLOR_DEFAULT } from "@/lib/org/colors";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string } | null;
 
@@ -221,6 +222,8 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
       archivedAt: v.bool(fd, "archived") ? new Date() : null,
     };
     const hourlyRate = v.int(fd, "hourlyRate", "社内外注の単価", { min: 0, max: 1_000_000 });
+    // 色（職制の色。lib/org/colors.ts）。欄が無いフォーム（追加）は今の色のまま
+    const color = fd.has("color") ? { color: parseShokuseiColor(fd.get("color")) } : {};
 
     await db.transaction(async (tx) => {
       let sid: number;
@@ -229,10 +232,10 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
         if (!cur) throw new v.ValidationError("職制が見つかりません");
         // アーカイブ日時は、すでにアーカイブ済みならそのまま
         const archivedAt = values.archivedAt ? (cur.archivedAt ?? values.archivedAt) : null;
-        await tx.update(schema.shokusei).set({ ...values, archivedAt }).where(eq(schema.shokusei.id, shokuseiId));
+        await tx.update(schema.shokusei).set({ ...values, ...color, archivedAt }).where(eq(schema.shokusei.id, shokuseiId));
         sid = shokuseiId;
       } else {
-        const [row] = await tx.insert(schema.shokusei).values(values).returning({ id: schema.shokusei.id });
+        const [row] = await tx.insert(schema.shokusei).values({ ...values, ...color }).returning({ id: schema.shokusei.id });
         sid = row.id;
       }
       await tx
@@ -246,6 +249,13 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
     await applyGlobalOrder("shokusei", periodId); // 覚えている並び（名前順など）に新しい行・変えた値を合わせる
     return shokuseiId ? "職制を保存しました" : "職制を追加しました";
   });
+}
+
+/** 職制の色の入力。"default"（色なし）か色のキーだけ。それ以外は弾く。 */
+function parseShokuseiColor(raw: FormDataEntryValue | null): string {
+  if (raw === SHOKUSEI_COLOR_DEFAULT) return SHOKUSEI_COLOR_DEFAULT;
+  if (isOrgColorKey(raw)) return raw;
+  throw new v.ValidationError("色を一覧から選んでください");
 }
 
 // ─── 会社と売上予算 ───────────────────────────────────────────────────

@@ -1613,3 +1613,36 @@ export const sheetTasks = pgTable(
 export type CompanySheetSync = typeof companySheetSyncs.$inferSelect;
 export type SheetProject = typeof sheetProjects.$inferSelect;
 export type SheetTask = typeof sheetTasks.$inferSelect;
+
+// ─── 組織図（スプレッドシート「組織図」の写し。読み取り専用。spec「組織図」・lib/org/） ──────────
+// 管理者が「読み直す」を押したときだけ入れ替える。1 行だけの表（id = 1）。
+
+/**
+ * 組織図の読み込み元と、最後に読み込んだ組織図（lib/org/chart.ts の OrgChart を 1 つの jsonb で丸ごと）。
+ * 読み込みに失敗したときは chart を残したまま ok = false と error を書く。
+ */
+export const orgChart = pgTable(
+  "org_chart",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** 読み込むスプレッドシートの ID（URL から抜き出したもの）。 */
+    spreadsheetId: text("spreadsheet_id"),
+    /** 読み込むタブ（URL の gid）。null なら表示中のタブの先頭。 */
+    sheetGid: integer("sheet_gid"),
+    /** 最後に読み込んだタブの名前（画面の表示用）。 */
+    sheetTitle: text("sheet_title"),
+    /** 最後に読み込めた組織図（lib/org/chart.ts の OrgChart）。 */
+    chart: jsonb("chart"),
+    /** 最後に読みにいった日時（成功・失敗とも）。 */
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    ok: boolean("ok"),
+    error: text("error"),
+    /** 最後に組織図を入れ替えられた日時。 */
+    lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
+    /** 読み込みの警告（読めなかったセル・結びつかなかった職制など）。 */
+    warnings: jsonb("warnings").notNull().default(sql`'[]'::jsonb`),
+  },
+  (t) => [check("org_chart_single_row", sql`${t.id} = 1`)],
+);
+
+export type OrgChartRow = typeof orgChart.$inferSelect;

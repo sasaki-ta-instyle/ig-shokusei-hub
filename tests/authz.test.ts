@@ -43,6 +43,7 @@ describe("authz", () => {
       "goal.view", "goal.editSelf", "goal.editLead", "goal.editMgmt", "goal.closePeriod", "goal.exportCsv",
       "onoff.use", "onoff.admin", "onoff.registerMember",
       "company.view",
+      "org.view",
     ];
     expect(Object.keys(RULES).sort()).toEqual([...actions].sort());
   });
@@ -486,5 +487,19 @@ describe("会社DB（company.view）", () => {
   });
   it("未ログインは見られない", () => {
     expect(can(null, "company.view", null)).toBe(false);
+  });
+});
+
+describe("組織図（org.view）", () => {
+  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・オーナー）", () => {
+    const owner = actor("member", { isOwner: true });
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "org.view", null))).toEqual([true, true, true, true, true]);
+  });
+  it("未ログインは見られない", () => {
+    expect(can(null, "org.view", null)).toBe(false);
+  });
+  it("読み込み元の設定・読み直しはマスタの編集（管理者だけ。職制長・オーナーは不可）", () => {
+    const owner = actor("member", { isOwner: true });
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "master.edit", null))).toEqual([true, false, false, false, false]);
   });
 });

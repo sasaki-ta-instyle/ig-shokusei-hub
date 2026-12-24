@@ -2,13 +2,14 @@
  * Google Sheets のアダプタ（読むだけ）。会社DB の取り込み（lib/sheets/sync.ts）は SheetFetcher の形だけを知る。
  *
  * - サービスアカウント（ロボット用のアカウント）の JWT（RS256。node:crypto で署名）→ token を取る
- * - スコープは spreadsheets.readonly だけ。Google に送るのは token の取得と values:batchGet（GET）の 2 つだけ
- *   （書き込みの API は呼ばない。スプレッドシートの共有も「閲覧者」でよい）
+ * - スコープは spreadsheets.readonly だけ。Google に送るのは token の取得と、読む GET（会社DB は values:batchGet、
+ *   組織図は spreadsheets.get。lib/org/）だけ（書き込みの API は呼ばない。スプレッドシートの共有も「閲覧者」でよい）
  * - env：GOOGLE_SHEETS_SA_EMAIL・GOOGLE_SHEETS_SA_PRIVATE_KEY（PEM。改行は \n と書いてもよい）
  */
 import { createSign } from "node:crypto";
 import { isSpreadsheetId } from "./sheet-id";
 import type { ValueRange } from "./task-sheet";
+import type { GridSheet, GridSheetProperties } from "@/lib/org/chart";
 
 export type SheetFetcher = (spreadsheetId: string, ranges: readonly string[]) => Promise<ValueRange[]>;
 
@@ -69,24 +70,41 @@ async function googleMessage(res: Response): Promise<string> {
 
 const TIMEOUT_MS = 20_000;
 
+/** ロボット用のアカウントの token を取る。 */
+async function fetchAccessToken(creds: SheetsCredentials, fetchImpl: typeof fetch): Promise<string> {
+  const tokenRes = await fetchImpl(TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: signServiceAccountJwt(creds),
+    }).toString(),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!tokenRes.ok) {
+    throw new SheetFetchError(`Google の認証に失敗しました（${tokenRes.status} ${await googleMessage(tokenRes)}）`, tokenRes.status);
+  }
+  const token = ((await tokenRes.json()) as { access_token?: string }).access_token;
+  if (!token) throw new SheetFetchError("Google の認証の応答に access_token がありません");
+  return token;
+}
+
+/** スプレッドシートを読めなかったときの文言（403・404 には考えられる理由を添える）。 */
+async function readError(res: Response): Promise<SheetFetchError> {
+  const hint =
+    res.status === 403
+      ? "（ロボット用のアカウントがスプレッドシートの閲覧者に入っていない可能性があります）"
+      : res.status === 404
+        ? "（スプレッドシート ID が違う可能性があります）"
+        : "";
+  return new SheetFetchError(`スプレッドシートを読めませんでした（${res.status} ${await googleMessage(res)}）${hint}`, res.status);
+}
+
 export function createGoogleSheetsFetcher(creds: SheetsCredentials, fetchImpl: typeof fetch = fetch): SheetFetcher {
   return async (spreadsheetId, ranges) => {
     if (!isSpreadsheetId(spreadsheetId)) throw new SheetFetchError("スプレッドシート ID の形が正しくありません");
 
-    const tokenRes = await fetchImpl(TOKEN_URL, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-        assertion: signServiceAccountJwt(creds),
-      }).toString(),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!tokenRes.ok) {
-      throw new SheetFetchError(`Google の認証に失敗しました（${tokenRes.status} ${await googleMessage(tokenRes)}）`, tokenRes.status);
-    }
-    const token = ((await tokenRes.json()) as { access_token?: string }).access_token;
-    if (!token) throw new SheetFetchError("Google の認証の応答に access_token がありません");
+    const token = await fetchAccessToken(creds, fetchImpl);
 
     const q = new URLSearchParams();
     for (const r of ranges) q.append("ranges", r);
@@ -98,17 +116,57 @@ export function createGoogleSheetsFetcher(creds: SheetsCredentials, fetchImpl: t
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) {
-      const hint =
-        res.status === 403
-          ? "（ロボット用のアカウントがスプレッドシートの閲覧者に入っていない可能性があります）"
-          : res.status === 404
-            ? "（スプレッドシート ID が違う可能性があります）"
-            : "";
-      throw new SheetFetchError(`スプレッドシートを読めませんでした（${res.status} ${await googleMessage(res)}）${hint}`, res.status);
-    }
+    if (!res.ok) throw await readError(res);
     const body = (await res.json()) as { valueRanges?: ValueRange[] };
     if (!Array.isArray(body.valueRanges)) throw new SheetFetchError("スプレッドシートの応答に valueRanges がありません");
     return body.valueRanges;
+  };
+}
+
+// ─── 組織図（lib/org/）：1 タブをセルの書式・メモ・結合ごと読む ──────────
+
+/**
+ * 組織図の読み込み。タブの一覧 → 選んだタブのセル（値・メモ・塗り）と結合を読む。
+ * pickTab は lib/org/chart.ts の pickOrgTab（gid の指定・表示中の先頭）。
+ */
+export type GridFetcher = (
+  spreadsheetId: string,
+  pickTab: (tabs: GridSheetProperties[]) => { sheetId: number; title: string },
+) => Promise<{ title: string; sheetId: number; sheet: GridSheet }>;
+
+/** 組織図で読む範囲（列 CZ = 104 列・80 行）。 */
+export const ORG_GRID_RANGE = "A1:CZ80";
+const ORG_GRID_FIELDS =
+  "sheets(properties(sheetId,title,index,hidden),merges,data(startRow,startColumn,rowData(values(formattedValue,note,effectiveFormat.backgroundColor))))";
+
+/** タブの名前を範囲の書き方にする（' は '' に）。 */
+export function quoteSheetTitle(title: string): string {
+  return `'${title.replace(/'/g, "''")}'`;
+}
+
+export function createGoogleSheetsGridFetcher(creds: SheetsCredentials, fetchImpl: typeof fetch = fetch): GridFetcher {
+  return async (spreadsheetId, pickTab) => {
+    if (!isSpreadsheetId(spreadsheetId)) throw new SheetFetchError("スプレッドシート ID の形が正しくありません");
+    const token = await fetchAccessToken(creds, fetchImpl);
+    const get = async (q: URLSearchParams) => {
+      const res = await fetchImpl(`${SHEETS_API}/${encodeURIComponent(spreadsheetId)}?${q.toString()}`, {
+        method: "GET",
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) throw await readError(res);
+      const body = (await res.json()) as { sheets?: GridSheet[] };
+      if (!Array.isArray(body.sheets)) throw new SheetFetchError("スプレッドシートの応答に sheets がありません");
+      return body.sheets;
+    };
+
+    const tabs = await get(new URLSearchParams({ fields: "sheets.properties(sheetId,title,index,hidden)" }));
+    const tab = pickTab(tabs.map((t) => t.properties ?? {}));
+    const q = new URLSearchParams({ includeGridData: "true", fields: ORG_GRID_FIELDS });
+    q.append("ranges", `${quoteSheetTitle(tab.title)}!${ORG_GRID_RANGE}`);
+    const sheets = await get(q);
+    const sheet = sheets.find((x) => (x.properties?.sheetId ?? 0) === tab.sheetId) ?? sheets[0];
+    if (!sheet) throw new SheetFetchError("スプレッドシートの応答にタブがありません");
+    return { title: tab.title, sheetId: tab.sheetId, sheet };
   };
 }

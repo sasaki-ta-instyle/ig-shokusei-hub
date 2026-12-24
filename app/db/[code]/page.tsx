@@ -47,6 +47,7 @@ import { PersonCostTable } from "@/components/person-cost/PersonCost";
 import { countPendingProposals, loadProposals } from "@/app/db/_lib/proposals";
 import { DecideProposalActions, NewProposalButton, OwnProposalActions } from "./_components/ProposalForms";
 import { PROPOSAL_STATUS_LABEL, proposalTone } from "@/lib/proposals";
+import { orgColorClass, shokuseiColorKey } from "@/lib/org/colors";
 
 const TABS = [
   { key: "table", label: "表" },
@@ -156,6 +157,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
         <PageHeader
           eyebrow="職制 DB"
           title={s.name}
+          titleLead={shokuseiColorKey(s.color) ? <span className={`org-dot org-dot-lg ${orgColorClass(shokuseiColorKey(s.color))}`} aria-hidden /> : undefined}
           description="この職制のプロジェクト。プロジェクトは KGI（クライアントにとっての結果）を持ち、主は基本その職制の上長。タスクは KPI を持ち、担当はメンバー（上長も）。行を開くと本文・タスク・議事録のページになります。"
           actions={
             canCreate ? (

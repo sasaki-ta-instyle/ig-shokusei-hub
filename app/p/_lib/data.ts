@@ -15,7 +15,8 @@ export type TaskRow = typeof schema.tasks.$inferSelect;
 export type ProjectWithMembers = ProjectRow & { memberIds: number[]; taskAssigneeIds: number[]; orderReceiverShokuseiIds: number[] };
 
 export type MemberLite = { id: number; name: string; role: (typeof schema.members.$inferSelect)["role"]; shokuseiIds: number[]; leadMemberId: number | null };
-export type ShokuseiLite = { id: number; code: string; name: string };
+/** color：shokusei.color（"default" は色なし。lib/org/colors.ts）。 */
+export type ShokuseiLite = { id: number; code: string; name: string; color: string };
 export type CompanyLite = { id: number; name: string };
 /** ブランド・プロジェクト。archived はアーカイブ済み（選択肢には出さないが、付いている名前は出す）。 */
 export type BrandLite = { id: number; companyId: number; name: string; archived: boolean };
@@ -45,7 +46,7 @@ export async function loadMasters(): Promise<{
 }> {
   const [shokusei, companies, brands, members, extra] = await Promise.all([
     db
-      .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
+      .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name, color: schema.shokusei.color })
       .from(schema.shokusei)
       .where(isNull(schema.shokusei.archivedAt))
       .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),

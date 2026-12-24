@@ -2,6 +2,7 @@
  * 全画面共通の左サイドバー（spec §5）。
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
  * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。member には在籍の職制と見られるプロジェクトがある職制だけ出す。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
+ * 組織図（/org）はメンバーの次（org.view：ログインしている人は全員。オーナーも）。
  * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている人は全員。オーナーも）。
  */
 import { asc, isNull } from "drizzle-orm";
@@ -24,7 +25,7 @@ import { ADMIN_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/mas
 export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: AuthMode }) {
   const [shokuseiRows, memberRows, ownHandle, sheetCompanies] = await Promise.all([
     db
-      .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name })
+      .select({ id: schema.shokusei.id, code: schema.shokusei.code, name: schema.shokusei.name, color: schema.shokusei.color })
       .from(schema.shokusei)
       .where(isNull(schema.shokusei.archivedAt))
       .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id)),
@@ -53,8 +54,10 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
 
   const plItem: NavItem = { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" };
   const peopleItem: NavItem = { href: "/people", label: "メンバー", icon: "people" };
-  // オーナー（評価面談で全員のページを見る人）は PL とメンバーだけ。トップはメンバー一覧（app/page.tsx）
-  const main: NavItem[] = actor.isOwner ? [plItem, peopleItem] : [
+  // 組織図（スプレッドシート「組織図」の写し。ログインしている社員は全員・オーナーも。org.view）
+  const orgItems: NavItem[] = can(actor, "org.view", null) ? [{ href: "/org", label: "組織図", icon: "org" }] : [];
+  // オーナー（評価面談で全員のページを見る人）は PL・メンバー・組織図だけ。トップはメンバー一覧（app/page.tsx）
+  const main: NavItem[] = actor.isOwner ? [plItem, peopleItem, ...orgItems] : [
     // ホーム = 自分のページ（/<handle>）。ページが無い人は / がその場で同じ中身を出す
     { href: ownHandle ? `/${ownHandle}` : "/", label: "ホーム", icon: "home" },
     { href: "/gantt", label: "ガント", icon: "gantt" },
@@ -64,6 +67,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     // PL：自職制の明細が見られる人は /pl、それ以外は全職制の要約（全員が見られる）
     plItem,
     peopleItem,
+    ...orgItems,
     // 360度評価：R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人だけ。答えられるのは評価者本人だけ。AUTH_MODE=open では画面側で閉じる
     ...(showR360Nav(actor) ? [{ href: "/360", label: "360度評価", icon: "r360" } as const] : []),
     // 目標シート：GOAL_AUDIENCE=admin（運用テスト中）は管理者だけ。オーナーは人のページから見る（lib/goals/audience.ts）
