@@ -1,5 +1,5 @@
 "use server";
-/** 職制 DB などの表で見出しを押したとき：自分の並びとして覚える（同じ列なら向きを反転）。他の人の並びは変えない。 */
+/** 職制 DB・会社DB などの表で見出しを押したとき：自分の並びとして覚える（同じ列なら向きを反転）。他の人の並びは変えない。 */
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db/client";
 import { requireActor } from "@/lib/session";
@@ -19,5 +19,6 @@ export async function setUserSort(input: { table: unknown; column: unknown }): P
     .onConflictDoUpdate({ target: schema.tableSorts.tableKey, set: { columnKey: next.column, dir: next.dir, updatedAt: new Date() } });
   revalidatePath("/db/[code]", "page");
   revalidatePath("/gantt");
+  revalidatePath("/company/[id]", "page");
   return { ok: true };
 }

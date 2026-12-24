@@ -2,6 +2,8 @@
 /**
  * ガントのプロジェクトの並び。押すとその並びにし、もう一度で逆順（「既定」は逆にしない）。
  * 並びは人ごとに覚える（setUserSort）。全体ガントは職制ごとのまとまりの中で並べる。
+ * 選択肢は既定で職制のプロジェクトのもの（GANTT_SORT_OPTIONS）。会社DB は options で自分の選択肢を渡す。
+ * 「既定」の column は sortOrder（作った順・スプレッドシートの順）で、逆にしない。
  */
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -11,15 +13,25 @@ import type { SortAction } from "@/components/ui/SortTh";
 import { GANTT_SORT_OPTIONS } from "@/app/p/_lib/gantt-sort";
 
 
-export function GanttSort({ action, table, sort }: { action: SortAction; table: string; sort: SortSpec }) {
+export function GanttSort({
+  action,
+  table,
+  sort,
+  options = GANTT_SORT_OPTIONS,
+}: {
+  action: SortAction;
+  table: string;
+  sort: SortSpec;
+  options?: readonly { column: string; label: string }[];
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const known = GANTT_SORT_OPTIONS.some((o) => o.column === sort.column);
+  const known = options.some((o) => o.column === sort.column);
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="プロジェクトの並び">
       <span className="text-sm text-muted">並び</span>
       <div className="tabs">
-      {GANTT_SORT_OPTIONS.map((o) => {
+      {options.map((o) => {
         const active = known ? sort.column === o.column : o.column === "sortOrder";
         const Icon = sort.dir === "asc" ? CaretUp : CaretDown;
         return (

@@ -118,7 +118,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 | `lib/archive-delete.ts` `lib/archive-delete-rules.ts` `app/admin/delete-actions.ts` | アーカイブしたもの（職制・会社・ブランド・メンバー・指標・プロジェクト）の削除。権限は `archive.delete` / `project.delete`（職制長と管理者）。消せるかは DB の外部キーで判定し、使われていれば理由を出して止める |
 | `lib/notify/` `app/api/cron/notify/` `lib/cron-auth.ts` `lib/slack.ts` | 毎朝の Slack DM（spec §10）。種類は `lib/notify/providers/` に 1 ファイル置き、`lib/notify/registry.ts` の `PROVIDERS` に 1 行足す |
 | `members.is_owner`（`lib/authz.ts` の isOwner） | オーナー（西村さん）。評価面談のために全員の人のページを見る：報酬・指標・360度評価・上長メモ・台帳・プロジェクト。人のページの畳んだところは最初から開く（`Reveal` の defaultOpen）。サイドバーは PL とメンバーだけで、トップはメンバー一覧（`app/page.tsx`）。見るだけ（書く・承認・マスタ・360の運用には広げない）。印は 管理 → メンバー。管理者はサイドバー下の「見え方」でオーナーを選ぶと同じ見え方を確かめられる（`lib/view-mode.ts` の "owner"） |
-| `lib/sheets/` `app/company/` `app/api/cron/sheet-sync/` `scripts/sheet-sync-local.ts` | 会社DB（spec §11）：会社のタスク表スプレッドシートを毎朝写す読み取り専用のページ。Google はアダプタ（`google-sheets.ts`）越しだけ、取り込みは `sync.ts`、行の読み取りは純関数の `task-sheet.ts`、名前・職制の照合は `names.ts`。職制のプロジェクト・タスク・PL・通知には書かない |
+| `lib/sheets/` `app/company/` `app/api/cron/sheet-sync/` `scripts/sheet-sync-local.ts` | 会社DB（spec §11）：会社のタスク表スプレッドシートを毎朝写す読み取り専用のページ。Google はアダプタ（`google-sheets.ts`）越しだけ、取り込みは `sync.ts`、行の読み取りは純関数の `task-sheet.ts`、名前・職制の照合は `names.ts`。画面の数え方・絞り込みは `view.ts`、並べ替えの値は `sort.ts`、ガントの行は `gantt.ts`、人のページの「会社のプロジェクト」は `member-projects.ts`（どれも純関数）。職制のプロジェクト・タスク・PL・通知には書かない |
 | `components/shell/SidebarShokusei.tsx` `lib/actions/shokusei.ts` | サイドバーの職制 DB 一覧。管理者は追加・名前変更・アーカイブができる。単価・コード・並び順・アーカイブ解除は 管理 → 職制 |
 
 **360度評価（三人組）** — 仕様は `docs/spec.md` §7

@@ -3,7 +3,10 @@
  * subjectId = 誰の分か。本人（viewer.id）なら全部、他の人なら呼び出し側が ledger.view を確かめたうえで
  * その人のタスク・ログ・月別だけを出す（承認待ち・受けたオーダー・職制の財布は「見ている人の役割」の話なので本人のときだけ）。
  * - 上のタイル：今週のログ、今月（承認済みの時間・コスト、今月締め切りのタスクの完了数）、今月の残業と固定残業までの残り、今期の時間とコスト、承認待ちログ（承認できる人）または参加プロジェクト
- * - 自分のプロジェクト（主かメンバー）：自分の時間・残業・コストと、プロジェクトの消化率・KPI 達成
+ * - 職制のプロジェクト（主かメンバー）：自分の時間・残業・コストと、プロジェクトの消化率・KPI 達成
+ * - 会社のプロジェクト（会社DB・spec §11。company.view）：責任者か、終わっていないタスクの担当・関わる人になっている会社DB のプロジェクト。
+ *   役割・自分の担当で終わっていない数・期日切れ・いちばん近い期日。押すと会社DB のタスク（その PJ・担当＝その人）を開く。
+ *   無ければ見出しごと出さない。会社DB のタスクは「自分のタスク」には混ぜない（会社DB で見る）
  * 円（コスト）は cost.viewByMember（本人と管理者）のときだけ出す。上長・職制長が部下のページを見ても時間だけ。
  * - 自分の担当タスク（終わっていないもの）を締め切りで分けて並べる：遅れ／今日／今週／来週／それ以降／締め切りなし
  * - 受けたオーダー：他の職制から自職制に頼まれ、まだ検収されていないタスク。担当が自分のものは自分のタスクの中に「◯◯からのオーダー・金額」と添え、
@@ -27,6 +30,9 @@ import { formatDate, formatHours, formatManAuto, formatPct, formatYen } from "@/
 import { monthLabel, monthOf, periodMonths, shiftMonth, sumHours, type PersonalMonthly, type Wallet } from "@/lib/pl";
 import { getCurrentPeriod, getMemberLedger, getShokuseiMonthly, getShokuseiPl, loadWorkRules, type MonthlyRow } from "@/lib/pl/queries";
 import type { Actor } from "@/lib/authz";
+import { loadMemberCompanyProjects } from "@/lib/sheets/queries";
+import { COMPANY_PROJECT_ROLE_LABEL, memberCompanyProjectHref, type MemberCompanyProject } from "@/lib/sheets/member-projects";
+import { taskStatusTone } from "@/lib/sheets/view";
 import { PROJECT_STATUS, PROJECT_STATUSES } from "@/lib/status";
 import { getMyWeekLogs, getPendingForApprover, getVisibleProjects } from "@/app/log/_lib/queries";
 import { DEADLINE_GROUP_LABEL, groupByDeadline, type DeadlineGroup } from "@/app/_lib/deadline-groups";
@@ -76,6 +82,8 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
     loadWorkRules(),
   ]);
   const myProjects = await loadMyProjectStats(subjectId, new Set(projects.map((p) => p.id)));
+  // 会社DB は見られる人（company.view）だけ読む
+  const companyProjects = can(actor, "company.view", null) ? await loadMemberCompanyProjects(subjectId, today) : [];
   // プロジェクトの頭に出す職制名（終わった職制のプロジェクトも名前を出す）
   const allShokuseiName = new Map(
     (await db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei)).map((s) => [s.id, s.name]),
@@ -285,7 +293,9 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
         </section>
       </div>
 
-      {myProjects.length > 0 ? <MyProjects stats={myProjects} showYen={showYen} title={`${who}のプロジェクト`} shokuseiName={projectShokusei} /> : null}
+      {myProjects.length > 0 ? <MyProjects stats={myProjects} showYen={showYen} title="職制のプロジェクト" shokuseiName={projectShokusei} /> : null}
+
+      {companyProjects.length > 0 ? <CompanyProjects rows={companyProjects} memberId={subjectId} today={today} self={self} /> : null}
 
       {unassignedOrders.length > 0 ? <ReceivedOrders orders={unassignedOrders} today={today} shokuseiName={(id) => shokuseiName.get(id) ?? "—"} /> : null}
 
@@ -554,6 +564,58 @@ function MyProjects({ stats, showYen, title, shokuseiName }: { stats: MyProjectS
               {x.summary.kpi.achievementRate === null ? "—" : pct(x.summary.kpi.achievementRate * 100)}
               {x.summary.kpi.judged > 0 ? <div className="text-xs text-muted">判定 {x.summary.kpi.judged} 件</div> : null}
             </Td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}
+
+/** 会社のプロジェクト（会社DB の写し。読み取り専用）。 */
+function CompanyProjects({ rows, memberId, today, self }: { rows: MemberCompanyProject[]; memberId: number; today: string; self: boolean }) {
+  const mine = self ? "自分" : "本人";
+  return (
+    <section className="mb-12">
+      <div className="mb-3 flex items-baseline gap-3">
+        <h3>会社のプロジェクト</h3>
+        <span className="text-sm text-muted">会社DB（スプレッドシートの写し）で責任者か、終わっていないタスクの担当・関わる人のもの。数は{mine}の担当で終わっていないタスク。押すと会社DB のタスクを開きます</span>
+      </div>
+      <Table
+        head={
+          <tr>
+            <Th>会社</Th>
+            <Th>PJ ID</Th>
+            <Th>プロジェクト</Th>
+            <Th>役割</Th>
+            <Th num>{mine}の担当</Th>
+            <Th num>うち期日切れ</Th>
+            <Th>いちばん近い期日</Th>
+            <Th>状態</Th>
+          </tr>
+        }
+      >
+        {rows.map((r) => (
+          <tr key={`${r.companyId}:${r.pjId ?? ""}`}>
+            <Td className="whitespace-nowrap">{r.companyName}</Td>
+            <Td className="whitespace-nowrap tabular-nums">{r.pjId ?? "—"}</Td>
+            <Td className="min-w-48">
+              <Link href={memberCompanyProjectHref(r, memberId)}>{r.name || "（名前なし）"}</Link>
+            </Td>
+            <Td className="whitespace-nowrap">
+              <span className="flex flex-wrap gap-1">
+                {r.roles.map((role) => (
+                  <Badge key={role} tone={role === "owner" ? "info" : "default"}>
+                    {COMPANY_PROJECT_ROLE_LABEL[role]}
+                  </Badge>
+                ))}
+              </span>
+            </Td>
+            <Td num>{r.myOpen > 0 ? r.myOpen : "—"}</Td>
+            <Td num>{r.myOverdue > 0 ? <span className="font-semibold text-error">{r.myOverdue}</span> : "—"}</Td>
+            <Td className={`tabular-nums whitespace-nowrap ${r.nextDue !== null && r.nextDue < today ? "font-semibold text-error" : ""}`}>
+              {formatDate(r.nextDue, { withYear: true })}
+            </Td>
+            <Td>{r.status ? <Badge tone={taskStatusTone(r.status)}>{r.status}</Badge> : <span className="text-muted">—</span>}</Td>
           </tr>
         ))}
       </Table>

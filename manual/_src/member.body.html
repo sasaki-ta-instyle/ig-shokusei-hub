@@ -154,7 +154,7 @@
       <figure class="shot narrow" style="max-width:260px"><a href="img/sidebar.png" target="_blank"><img src="img/sidebar.png" alt="左のメニュー" loading="lazy"></a><figcaption>左のメニュー</figcaption></figure>
       <div class="table-wrap"><table>
         <tr><th>メニュー</th><th>何がある</th><th>使う頻度</th></tr>
-        <tr><td><span class="ui">ホーム</span></td><td>自分のタスク・今週のログ時間・今月の残業・自分のプロジェクト</td><td class="c">毎日</td></tr>
+        <tr><td><span class="ui">ホーム</span></td><td>自分のタスク・今週のログ時間・今月の残業・職制のプロジェクト・会社のプロジェクト</td><td class="c">毎日</td></tr>
         <tr><td><span class="ui">ログ</span></td><td>やったことを書く画面</td><td class="c">毎週</td></tr>
         <tr><td><span class="ui">ガント</span></td><td>プロジェクトとタスクの日程を横棒で見る</td><td class="c">ときどき</td></tr>
         <tr><td><span class="ui">カレンダー</span></td><td>締め切り・議事録を月の表で見る。Google カレンダーにも出せる</td><td class="c">ときどき</td></tr>
@@ -178,7 +178,8 @@
         <tr><td>今月の残業（固定 11h）</td><td>ログに書いた「うち残業」の今月の合計。<mark>11 時間を超えると警告</mark>が出ます</td></tr>
         <tr><td>自分のタスク</td><td>終わっていない担当タスクを締め切り順に。締め切りを過ぎたものは<span style="color:var(--color-error);font-weight:700">遅れ</span>に出ます</td></tr>
         <tr><td>参加プロジェクト</td><td>自分が入っているプロジェクトとステータス。名前の頭に、どこの職制のプロジェクトかが出ます</td></tr>
-        <tr><td>自分のプロジェクト</td><td>プロジェクトごとの自分の時間・プロジェクト全体の消化率（予算時間をどれだけ使ったか）・KPI 達成</td></tr>
+        <tr><td>職制のプロジェクト</td><td>職制 DB で主かメンバーになっているプロジェクトごとの、自分の時間・プロジェクト全体の消化率（予算時間をどれだけ使ったか）・KPI 達成</td></tr>
+        <tr><td>会社のプロジェクト</td><td>会社DB（スプレッドシートの写し）で、責任者か、終わっていないタスクの担当・関わる人になっているプロジェクト。役割・自分の担当で終わっていない数・そのうち期日切れ・いちばん近い期日。押すと会社DB のタスクがそのプロジェクトと自分の担当で絞られて開きます。会社DB のタスクは「自分のタスク」には入りません。該当が無ければ出ません</td></tr>
       </table></div>
       <p>ホームの上の段には、自分のプロフィール・三人組（360度評価でお互いを評価する組）・タレント（グレード・報酬・指標）が出ます。報酬が見えるのは<strong>本人・管理者・職制長だけ</strong>です。同じ職制のメンバーには見えません。プロフィールのうちグレード・前回の昇降格・年齢と、タレント・個人インフラは、画面共有や横からのぞかれても出ないように<strong>最初は畳んであります</strong>。職制・入社日・MBTI はほかのメンバーにも見えます。右上の<span class="ui">すべて表示</span>で畳んだところを一度に開き、<span class="ui">すべて隠す</span>で一度に閉じます。見出しを押すと開き、もう一度押すと隠れます。</p>
       <p>タレントの下の<strong>個人インフラ</strong>には、あなたの手当（確定拠出・家賃補助・交通費）とツール代が並びます。Google Workspace・Slack・Claude は全員共通で管理者が入れます。ChatGPT のように<strong>あなたのアカウントに付くツール</strong>は、名前と月額を自分で足せます（やめるときは「やめる」）。Adobe・Microsoft 365・ChatGPT・Notion は「よく使うツール」から選ぶと名前と月額が入ります。一覧に無いものは名前と月額を自由に入れます。チームで共有するもの（チームプラン・サーバなど）は職制インフラなので、職制長に頼んでください。ここの額は人件費に入り、ログの時間に応じて職制に付きます。見えるのは報酬と同じ人だけです。</p>
@@ -263,7 +264,7 @@
     <section id="project">
       <div class="section-eyebrow">仕事を進める</div>
       <h2 class="section-title">プロジェクトのページ</h2>
-      <p class="section-lead">プロジェクトは 1 つずつページになっています。ホームの「自分のプロジェクト」や、左の <span class="ui">職制 DB</span> の表から開きます。</p>
+      <p class="section-lead">プロジェクトは 1 つずつページになっています。ホームの「職制のプロジェクト」や、左の <span class="ui">職制 DB</span> の表から開きます。</p>
       <figure class="shot"><a href="img/p-top.png" target="_blank"><img src="img/p-top.png" alt="プロジェクトページの上の部分" loading="lazy"></a><figcaption>上から、名前とステータス → プロパティ → 時間と予算</figcaption></figure>
       <div class="table-wrap"><table>
         <tr><th>場所</th><th>中身</th></tr>
@@ -429,8 +430,10 @@
       <h2 class="section-title">会社DB</h2>
       <p class="section-lead">左の <span class="ui">会社 DB</span> の下にある会社名（例：メビウス製薬）を押すと、その会社のタスク表（Google スプレッドシート）の中身が見られます。スプレッドシートの内容を<strong>毎朝 8:00 に映している、見るだけのページ</strong>です。</p>
       <ul>
-        <li><span class="ui">プロジェクト</span> のタブ：大分類ごとに、プロジェクトのゴール・責任者・職制と、未完了・期日切れ・期日なし（着手待ちを除く）のタスクの数が並びます。行を押すと、そのプロジェクトのタスクだけが出ます</li>
-        <li><span class="ui">タスク</span> のタブ：最初は完了・停止を隠しています。<span class="ui">担当</span> で <span class="ui">自分</span> を選ぶと、自分が担当のタスクだけになります。<span class="ui">PJ</span> でプロジェクトごと（PJ ID の無いものは「PJなし」）に絞れます。期日を過ぎて終わっていないものは赤で出ます</li>
+        <li><span class="ui">プロジェクト</span> のタブ：大分類ごとに、プロジェクトのゴール・責任者・職制と、未完了・期日切れ・期日なし（着手待ちを除く）のタスクの数が並びます。見出しを押すとその列で並べ替えます（もう一度で逆順。大分類の中で並びます）。行を押すと、そのプロジェクトのタスクだけが出ます</li>
+        <li><span class="ui">タスク</span> のタブ：最初は完了・停止を隠しています。<span class="ui">担当</span> で <span class="ui">自分</span> を選ぶと、自分が担当のタスクだけになります。<span class="ui">PJ</span> でプロジェクトごと（PJ ID の無いものは「PJなし」）に絞れます。期日を過ぎて終わっていないものは赤で出ます。見出しを押すと並べ替えます（優先度は 高 → 中 → 低、期日の空いているものは最後）</li>
+        <li><span class="ui">ガント</span> のタブ：大分類 → プロジェクト → タスクの線表です。見た目と <span class="ui">日</span> <span class="ui">週</span> <span class="ui">月</span> の切り替えは全体のガントと同じです。タスクのバーは開始〜期日（期日だけならその 1 日）、期日の無いタスクはバーが出ません。プロジェクトのバーはタスクの範囲です。<span class="ui">並び</span> でプロジェクトの順を選べます。見るだけなので、バーは動かせません</li>
+        <li>タスクとガントの絞り込み（状態・担当・PJ）は、タブを切り替えても残ります。並べ替えはあなたの分だけ覚え、ほかの人の見え方は変わりません</li>
         <li>職制ハブのメンバーと同じ人の名前は、押すとその人のページが開きます</li>
         <li>直すときは右上の <span class="ui">スプレッドシートで開く</span> から、スプレッドシートを直します。職制ハブ側では直せません。直した分は次の朝に映ります</li>
         <li>会社DB のタスクは、職制 DB のタスク・ログ・PL・毎朝の Slack には入りません</li>

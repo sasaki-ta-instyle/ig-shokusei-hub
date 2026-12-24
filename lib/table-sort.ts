@@ -2,7 +2,7 @@
  * 管理画面の表の並び替え（純関数）。表と列の一覧はここが正本。テストは tests/table-sort.test.ts。
  * - 見出しを押すと、その列で昇順 → もう一度で降順（nextSort）
  * - 管理画面の表（ADMIN_SORT_COLUMNS）：並びは表ごとに DB（table_sorts）に覚え、全員で共有する
- * - 職制 DB の表（USER_SORT_COLUMNS）：並びは人ごとに覚える（キー `<表>@<メンバー id>`。他の人の見え方は変えない）
+ * - 職制 DB・会社DB の表（USER_SORT_COLUMNS）：並びは人ごとに覚える（キー `<表>@<メンバー id>`。他の人の見え方は変えない）
  * - GLOBAL_ORDER_TABLES（職制・会社・メンバー）は、その並びで sort_order を振り直す＝表面（サイドバー・選択肢など）もそろう
  */
 
@@ -107,6 +107,11 @@ export const USER_SORT_COLUMNS = {
   // 全体ガント（/gantt）のプロジェクトの並び。職制の中で並べる
   ganttProjects: ["sortOrder", "startDate", "endDate", "company", "name", "status"],
   dbOrders: ["requester", "company", "project", "task", "response", "assignee", "amount", "dueDate", "status", "accepted"],
+  // 会社DB（/company/[id]）。列の値は lib/sheets/sort.ts。sortOrder はスプレッドシートの順
+  companyProjects: ["pjId", "name", "owner", "shokusei", "open", "overdue", "noDue", "status", "sortOrder"],
+  companyTasks: ["taskNo", "pj", "title", "assignee", "priority", "startDate", "dueDate", "status", "sortOrder"],
+  // 会社DB のガントのプロジェクトの並び（大分類の中で並べる）
+  companyGantt: ["sortOrder", "startDate", "endDate", "pjId", "name", "status"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type UserSortTable = keyof typeof USER_SORT_COLUMNS;
@@ -115,6 +120,9 @@ export const USER_DEFAULT_SORTS: { [T in UserSortTable]: { column: (typeof USER_
   dbProjects: { column: "sortOrder", dir: "asc" },
   dbOrders: { column: "dueDate", dir: "asc" },
   ganttProjects: { column: "sortOrder", dir: "asc" },
+  companyProjects: { column: "sortOrder", dir: "asc" },
+  companyTasks: { column: "sortOrder", dir: "asc" },
+  companyGantt: { column: "sortOrder", dir: "asc" },
 };
 
 export function isUserSortTable(x: unknown): x is UserSortTable {

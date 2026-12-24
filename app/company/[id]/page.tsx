@@ -1,7 +1,10 @@
 /**
  * 会社DB（/company/[id]）。会社のタスク表（Google スプレッドシート）の写しを見るだけのページ（spec「会社DB」）。
  * 写しは毎朝の読み込み（/api/cron/sheet-sync・lib/sheets/sync.ts）が入れ替える。ここからは何も書かない。
- * タブ：プロジェクト（大分類ごと）／タスク（?tab=）。タスクの絞り込み：状態（既定は完了・停止を隠す）・担当（自分も）・PJ。
+ * タブ：プロジェクト（大分類ごと）／タスク／ガント（?tab=。並びは職制 DB と同じく 表 → ガント）。
+ * 絞り込み（タスク・ガント）：状態（既定は完了・停止を隠す）・担当（自分も）・PJ。URL に持ち、タブを行き来しても保つ。
+ * 表は見出しで、ガントは「並び」で並べ替えられる。並びは人ごとに覚える（lib/user-sort.ts。キーは companyProjects / companyTasks / companyGantt）。
+ * プロジェクトの表とガントは大分類のまとまりの中で並ぶ（大分類の順はスプレッドシートの順）。部品と置き方は職制 DB（app/db/[code]）にそろえる。
  * 権限は company.view（ログインしている人は全員）。職制のプロジェクト・タスク・PL とはつながない。
  * メンバーに一致した人は人のページへのリンクで出し、一致しない名前はシートの文字のまま出す。
  */
@@ -12,7 +15,12 @@ import { notFound } from "next/navigation";
 import { asc, isNull } from "drizzle-orm";
 import { ArrowSquareOut } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
-import { Badge, EmptyState, PageHeader, Table, Tabs, Td, Th } from "@/components/ui";
+import { Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td, Th } from "@/components/ui";
+import { Gantt, type GanttZoom } from "@/components/gantt/Gantt";
+import { GanttSort } from "@/components/gantt/GanttSort";
+import { setUserSort } from "@/lib/actions/user-sort";
+import { getUserSort } from "@/lib/user-sort";
+import { sortRows, type SortSpec } from "@/lib/table-sort";
 import { Filters } from "@/app/p/_components/Filters";
 import { idParam, param } from "@/app/p/_lib/data";
 import { assertCan, can } from "@/lib/authz";
@@ -23,6 +31,8 @@ import { loadPageHandles } from "@/lib/talent/queries";
 import { loadCompanyDb } from "@/lib/sheets/queries";
 import { spreadsheetUrl } from "@/lib/sheets/sheet-id";
 import { makeNameMatcher, splitPeople } from "@/lib/sheets/names";
+import { companyProjectSortGetters, companyTaskSortGetters, groupedInOrder, type PersonLabel } from "@/lib/sheets/sort";
+import { COMPANY_GANTT_SORT_OPTIONS, buildCompanyGanttRows, companyGanttSortGetters, sheetProjectRanges } from "@/lib/sheets/gantt";
 import {
   ASSIGNEE_ME,
   ASSIGNEE_NAME_PREFIX,
@@ -34,14 +44,20 @@ import {
   isOverdue,
   parseTaskFilter,
   taskStatusTone,
+  type TaskFilter,
 } from "@/lib/sheets/view";
 import type { SheetProject, SheetTask } from "@/db/schema";
 
 const TABS = [
   { key: "projects", label: "プロジェクト" },
   { key: "tasks", label: "タスク" },
+  { key: "gantt", label: "ガント" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+const TAB_KEYS: ReadonlySet<string> = new Set(TABS.map((t) => t.key));
+const ZOOMS: ReadonlySet<string> = new Set(["day", "week", "month"]);
+/** タブを行き来しても保つ絞り込み。 */
+const FILTER_KEYS = ["status", "assignee", "pj"] as const;
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -78,7 +94,8 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
   if (!data) notFound();
   const { company, sync, projects, tasks } = data;
   const sp = await searchParams;
-  const tab: TabKey = param(sp, "tab") === "tasks" ? "tasks" : "projects";
+  const tabRaw = param(sp, "tab");
+  const tab: TabKey = tabRaw && TAB_KEYS.has(tabRaw) ? (tabRaw as TabKey) : "projects";
   const today = todayIso();
 
   const [memberRows, handles] = await Promise.all([
@@ -90,8 +107,19 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
     loadPageHandles(),
   ]);
   const people = new Map<number, Person>(memberRows.map((m) => [m.id, { ...m, handle: handles.get(m.id) ?? null }]));
+  const personLabel: PersonLabel = (memberId, raw) => (memberId === null ? null : people.get(memberId)?.name) ?? raw;
   const canSeeDetail = can(actor, "master.view", null);
   const base = `/company/${company.id}`;
+  const keep = (extra: Record<string, string>) => {
+    const q = new URLSearchParams();
+    for (const k of FILTER_KEYS) {
+      const v = param(sp, k);
+      if (v) q.set(k, v);
+    }
+    for (const [k, v] of Object.entries(extra)) q.set(k, v);
+    return `${base}?${q.toString()}`;
+  };
+  const filter = parseTaskFilter({ status: param(sp, "status"), assignee: param(sp, "assignee"), pj: param(sp, "pj") });
 
   return (
     <div className="hub-page">
@@ -107,18 +135,87 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
             </a>
           }
         />
-        <SyncStatus sync={sync} canSeeDetail={canSeeDetail} />
-        <div className="mt-6 flex flex-col gap-4">
-          <Tabs ariaLabel="表示の切り替え" active={tab} items={TABS.map((t) => ({ key: t.key, label: t.label, href: `${base}?tab=${t.key}` }))} />
+        <div className="flex flex-col gap-4">
+          <SyncStatus sync={sync} canSeeDetail={canSeeDetail} />
+          <Tabs ariaLabel="表示の切り替え" active={tab} items={TABS.map((t) => ({ key: t.key, label: t.label, href: keep({ tab: t.key }) }))} />
+          {tab === "projects" ? null : <TaskFilters projects={projects} tasks={tasks} people={people} />}
         </div>
       </div>
 
       {tab === "projects" ? (
-        <ProjectsTab projects={projects} tasks={tasks} people={people} today={today} base={base} />
-      ) : (
-        <TasksTab projects={projects} tasks={tasks} people={people} today={today} actorId={actor.id} sp={sp} />
-      )}
+        <ProjectsTab
+          projects={projects}
+          tasks={tasks}
+          people={people}
+          personLabel={personLabel}
+          today={today}
+          keep={keep}
+          sort={await getUserSort("companyProjects", actor.id)}
+        />
+      ) : null}
+      {tab === "tasks" ? (
+        <TasksTab
+          projects={projects}
+          tasks={tasks}
+          people={people}
+          personLabel={personLabel}
+          today={today}
+          actorId={actor.id}
+          filter={filter}
+          sort={await getUserSort("companyTasks", actor.id)}
+        />
+      ) : null}
+      {tab === "gantt" ? (
+        <GanttTab
+          projects={projects}
+          tasks={tasks}
+          personLabel={personLabel}
+          today={today}
+          actorId={actor.id}
+          filter={filter}
+          keep={keep}
+          zoomRaw={param(sp, "zoom")}
+          sort={await getUserSort("companyGantt", actor.id)}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** タスク・ガントの絞り込み。選択肢は写しにある値から作る。 */
+function TaskFilters({ projects, tasks, people }: { projects: SheetProject[]; tasks: SheetTask[]; people: Map<number, Person> }) {
+  const statuses = [...new Set(tasks.map((t) => t.status).filter((s): s is string => s !== null))];
+  const assigneeIds = new Set(tasks.map((t) => t.assigneeMemberId).filter((id): id is number => id !== null));
+  const assigneeMembers = [...people.values()].filter((p) => assigneeIds.has(p.id));
+  const otherNames = [...new Set(tasks.filter((t) => t.assigneeMemberId === null && t.assigneeName !== null).map((t) => t.assigneeName!))];
+  const hasNoPj = tasks.some((t) => t.pjId === null);
+  return (
+    <Filters
+      fields={[
+        {
+          name: "status",
+          label: "状態",
+          placeholder: "完了・停止を隠す",
+          options: [{ value: STATUS_ALL, label: "すべて" }, ...statuses.map((s) => ({ value: s, label: s }))],
+        },
+        {
+          name: "assignee",
+          label: "担当",
+          placeholder: "すべて",
+          options: [
+            { value: ASSIGNEE_ME, label: "自分" },
+            ...assigneeMembers.map((m) => ({ value: String(m.id), label: m.name })),
+            ...otherNames.map((n) => ({ value: `${ASSIGNEE_NAME_PREFIX}${n}`, label: `${n}（メンバー外）` })),
+          ],
+        },
+        {
+          name: "pj",
+          label: "PJ",
+          placeholder: "すべて",
+          options: [...projects.map((p) => ({ value: p.pjId, label: `${p.pjId} ${p.name}` })), ...(hasNoPj ? [{ value: PJ_NONE, label: "PJなし" }] : [])],
+        },
+      ]}
+    />
   );
 }
 
@@ -167,46 +264,49 @@ function ProjectsTab({
   projects,
   tasks,
   people,
+  personLabel,
   today,
-  base,
+  keep,
+  sort,
 }: {
   projects: SheetProject[];
   tasks: SheetTask[];
   people: Map<number, Person>;
+  personLabel: PersonLabel;
   today: string;
-  base: string;
+  keep: (extra: Record<string, string>) => string;
+  sort: SortSpec;
 }) {
   if (projects.length === 0) return <EmptyState title="プロジェクトがありません" description="スプレッドシートを読み込むとここに並びます。" />;
   const counts = countByProject(tasks, today);
-  const groups: { division: string | null; rows: SheetProject[] }[] = [];
-  for (const p of projects) {
-    const g = groups.find((x) => x.division === p.division);
-    if (g) g.rows.push(p);
-    else groups.push({ division: p.division, rows: [p] });
-  }
+  const getters = companyProjectSortGetters<SheetProject>(counts, personLabel);
+  // 大分類のまとまりの中で並べる（大分類の順はスプレッドシートの順）
+  const groups = groupedInOrder(projects, (p) => p.division, (rows) => sortRows(rows, getters, sort));
+  const sth = { action: setUserSort, table: "companyProjects", sort } as const;
   return (
     <div className="flex flex-col gap-8">
       {groups.map((g) => (
-        <section key={g.division ?? ""} className="flex flex-col gap-3" aria-label={g.division ?? "大分類なし"}>
-          <h3>{g.division ?? "大分類なし"}</h3>
+        <section key={g.key ?? ""} className="flex flex-col gap-3" aria-label={g.key ?? "大分類なし"}>
+          <h3>{g.key ?? "大分類なし"}</h3>
           <Table
             head={
               <tr>
-                <Th>PJ ID</Th>
-                <Th>プロジェクト</Th>
+                <SortTh {...sth} column="pjId">PJ ID</SortTh>
+                <SortTh {...sth} column="name">プロジェクト</SortTh>
                 <Th>ゴール</Th>
-                <Th>責任者</Th>
-                <Th>職制</Th>
-                <Th num>未完了</Th>
-                <Th num>期日切れ</Th>
-                <Th num>期日なし</Th>
-                <Th>状態</Th>
+                <SortTh {...sth} column="owner">責任者</SortTh>
+                <SortTh {...sth} column="shokusei">職制</SortTh>
+                <SortTh {...sth} column="open" num>未完了</SortTh>
+                <SortTh {...sth} column="overdue" num>期日切れ</SortTh>
+                <SortTh {...sth} column="noDue" num>期日なし</SortTh>
+                <SortTh {...sth} column="status">状態</SortTh>
               </tr>
             }
           >
             {g.rows.map((p) => {
               const c = counts.get(p.pjId) ?? { open: 0, overdue: 0, noDue: 0 };
-              const href = `${base}?tab=tasks&pj=${encodeURIComponent(p.pjId)}${c.open === 0 ? `&status=${STATUS_ALL}` : ""}`;
+              // 絞り込み（担当など）は保ち、PJ をこのプロジェクトに。未完了が無ければ状態を「すべて」に
+              const href = keep({ tab: "tasks", pj: p.pjId, ...(c.open === 0 ? { status: STATUS_ALL } : {}) });
               return (
                 <tr key={p.id} className="relative">
                   <Td className="whitespace-nowrap tabular-nums">{p.pjId}</Td>
@@ -242,27 +342,24 @@ function TasksTab({
   projects,
   tasks,
   people,
+  personLabel,
   today,
   actorId,
-  sp,
+  filter,
+  sort,
 }: {
   projects: SheetProject[];
   tasks: SheetTask[];
   people: Map<number, Person>;
+  personLabel: PersonLabel;
   today: string;
   actorId: number;
-  sp: Record<string, string | string[] | undefined>;
+  filter: TaskFilter;
+  sort: SortSpec;
 }) {
-  const filter = parseTaskFilter({ status: param(sp, "status"), assignee: param(sp, "assignee"), pj: param(sp, "pj") });
-  const shown = filterTasks(tasks, filter, actorId);
+  const shown = sortRows(filterTasks(tasks, filter, actorId), companyTaskSortGetters<SheetTask>(personLabel), sort);
   const projectOf = new Map(projects.map((p) => [p.pjId, p] as const));
-
-  // 絞り込みの選択肢は写しにある値から作る
-  const statuses = [...new Set(tasks.map((t) => t.status).filter((s): s is string => s !== null))];
-  const assigneeIds = new Set(tasks.map((t) => t.assigneeMemberId).filter((id): id is number => id !== null));
-  const assigneeMembers = [...people.values()].filter((p) => assigneeIds.has(p.id));
-  const otherNames = [...new Set(tasks.filter((t) => t.assigneeMemberId === null && t.assigneeName !== null).map((t) => t.assigneeName!))];
-  const hasNoPj = tasks.some((t) => t.pjId === null);
+  const sth = { action: setUserSort, table: "companyTasks", sort } as const;
 
   // 関わる人：シートの名前ごとに、取り込みで一致した人ならリンク、ほかは文字のまま
   const matcher = makeNameMatcher([...people.values()]);
@@ -283,35 +380,6 @@ function TasksTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <Filters
-        fields={[
-          {
-            name: "status",
-            label: "状態",
-            placeholder: "完了・停止を隠す",
-            options: [{ value: STATUS_ALL, label: "すべて" }, ...statuses.map((s) => ({ value: s, label: s }))],
-          },
-          {
-            name: "assignee",
-            label: "担当",
-            placeholder: "すべて",
-            options: [
-              { value: ASSIGNEE_ME, label: "自分" },
-              ...assigneeMembers.map((m) => ({ value: String(m.id), label: m.name })),
-              ...otherNames.map((n) => ({ value: `${ASSIGNEE_NAME_PREFIX}${n}`, label: `${n}（メンバー外）` })),
-            ],
-          },
-          {
-            name: "pj",
-            label: "PJ",
-            placeholder: "すべて",
-            options: [
-              ...projects.map((p) => ({ value: p.pjId, label: `${p.pjId} ${p.name}` })),
-              ...(hasNoPj ? [{ value: PJ_NONE, label: "PJなし" }] : []),
-            ],
-          },
-        ]}
-      />
       <p className="text-sm text-muted">
         {shown.length} 件（全 {tasks.length} 件）
       </p>
@@ -321,16 +389,16 @@ function TasksTab({
         <Table
           head={
             <tr>
-              <Th>No.</Th>
-              <Th>PJ</Th>
-              <Th>タスク</Th>
+              <SortTh {...sth} column="taskNo">No.</SortTh>
+              <SortTh {...sth} column="pj">PJ</SortTh>
+              <SortTh {...sth} column="title">タスク</SortTh>
               <Th>完了要件</Th>
-              <Th>担当</Th>
+              <SortTh {...sth} column="assignee">担当</SortTh>
               <Th>関わる人</Th>
-              <Th>優先度</Th>
-              <Th>開始</Th>
-              <Th>期日</Th>
-              <Th>状態</Th>
+              <SortTh {...sth} column="priority">優先度</SortTh>
+              <SortTh {...sth} column="startDate">開始</SortTh>
+              <SortTh {...sth} column="dueDate">期日</SortTh>
+              <SortTh {...sth} column="status">状態</SortTh>
               <Th>遅れ</Th>
               <Th>備考</Th>
             </tr>
@@ -387,6 +455,71 @@ function TasksTab({
           })}
         </Table>
       )}
+    </div>
+  );
+}
+
+/** ガント：大分類 → プロジェクト → タスク。部品は全体ガント・職制 DB と同じ。読み取り専用なので動かせない。 */
+function GanttTab({
+  projects,
+  tasks,
+  personLabel,
+  today,
+  actorId,
+  filter,
+  keep,
+  zoomRaw,
+  sort,
+}: {
+  projects: SheetProject[];
+  tasks: SheetTask[];
+  personLabel: PersonLabel;
+  today: string;
+  actorId: number;
+  filter: TaskFilter;
+  keep: (extra: Record<string, string>) => string;
+  zoomRaw: string | null;
+  sort: SortSpec;
+}) {
+  const shown = filterTasks(tasks, filter, actorId);
+  const ranges = sheetProjectRanges(shown);
+  const sorted = sortRows(projects, companyGanttSortGetters<SheetProject>(ranges), sort);
+  const rows = buildCompanyGanttRows({
+    projects: sorted.map((p) => ({
+      id: p.id,
+      pjId: p.pjId,
+      name: p.name,
+      division: p.division,
+      status: p.status,
+      sortOrder: p.sortOrder,
+      sublabel: [p.pjId, personLabel(p.ownerMemberId, p.ownerName)].filter(Boolean).join("・"),
+    })),
+    tasks: shown.map((t) => ({
+      id: t.id,
+      pjId: t.pjId,
+      title: t.title,
+      startDate: t.startDate,
+      dueDate: t.dueDate,
+      status: t.status,
+      inArchiveTab: t.inArchiveTab,
+      sublabel: personLabel(t.assigneeMemberId, t.assigneeName) ?? undefined,
+    })),
+    today,
+    projectHref: (pjId) => keep({ tab: "tasks", pj: pjId ?? PJ_NONE }),
+  });
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted">
+        タスクのバーは開始〜期日（期日だけならその 1 日）。期日の無いタスクはバーを出しません。プロジェクトのバーはタスクの範囲です。名前を押すとそのプロジェクトのタスクを開きます。
+      </p>
+      <Gantt
+        rows={rows}
+        today={today}
+        initialZoom={zoomRaw && ZOOMS.has(zoomRaw) ? (zoomRaw as GanttZoom) : "week"}
+        syncZoomToUrl
+        emptyLabel="条件に合うタスクがありません（状態の既定は完了・停止を隠しています）"
+        toolbarExtra={<GanttSort action={setUserSort} table="companyGantt" sort={sort} options={COMPANY_GANTT_SORT_OPTIONS} />}
+      />
     </div>
   );
 }
