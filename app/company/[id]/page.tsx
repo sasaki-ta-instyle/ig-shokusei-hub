@@ -15,7 +15,8 @@ import { notFound } from "next/navigation";
 import { asc, isNull } from "drizzle-orm";
 import { ArrowSquareOut } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
-import { Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td, Th } from "@/components/ui";
+import { ActionForm, Badge, EmptyState, PageHeader, SortTh, Table, Tabs, Td, Th } from "@/components/ui";
+import { resyncCompanySheet } from "./actions";
 import { Gantt, type GanttZoom } from "@/components/gantt/Gantt";
 import { GanttSort } from "@/components/gantt/GanttSort";
 import { setUserSort } from "@/lib/actions/user-sort";
@@ -121,6 +122,7 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
   const people = new Map<number, Person>(memberRows.map((m) => [m.id, { ...m, handle: handles.get(m.id) ?? null }]));
   const personLabel: PersonLabel = (memberId, raw) => (memberId === null ? null : people.get(memberId)?.name) ?? raw;
   const canSeeDetail = can(actor, "master.view", null);
+  const canResync = can(actor, "master.edit", null);
   const base = `/company/${company.id}`;
   const keep = (extra: Record<string, string>) => {
     const q = new URLSearchParams();
@@ -141,10 +143,17 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
           title={company.name}
           description="このページはスプレッドシートの内容を毎朝 8:00 に映しています。直すときはスプレッドシートで。"
           actions={
-            <a href={spreadsheetUrl(company.taskSheetId)} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-              スプレッドシートで開く
-              <ArrowSquareOut size={16} />
-            </a>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              {canResync ? (
+                <ActionForm action={resyncCompanySheet} submitLabel="今すぐ読み込む" submitVariant="secondary">
+                  <input type="hidden" name="companyId" value={company.id} />
+                </ActionForm>
+              ) : null}
+              <a href={spreadsheetUrl(company.taskSheetId)} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
+                スプレッドシートで開く
+                <ArrowSquareOut size={16} />
+              </a>
+            </div>
           }
         />
         <div className="flex flex-col gap-4">
