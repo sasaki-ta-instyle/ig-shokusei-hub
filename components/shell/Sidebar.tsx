@@ -2,8 +2,8 @@
  * 全画面共通の左サイドバー（spec §5）。
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
  * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。member には在籍の職制と見られるプロジェクトがある職制だけ出す。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
- * 組織図（/org）はメンバーの次（org.view：ログインしている人は全員。オーナーも）。
- * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている社員は全員。オーナーも）。
+ * 組織図（/org）はメンバーの次（org.view：ログインしている人は全員。代表も）。
+ * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている社員は全員。代表も）。
  * 外部の人（spec §3「外部」）はホームと、見てよい職制DB・会社DB だけ（ExternalSidebar）。マニュアル・管理・見え方の切り替えは出さない。
  */
 import { asc, isNull } from "drizzle-orm";
@@ -57,9 +57,9 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
 
   const plItem: NavItem = { href: canSeePl ? "/pl" : "/pl/all", label: "PL", icon: "pl" };
   const peopleItem: NavItem = { href: "/people", label: "メンバー", icon: "people" };
-  // 組織図（スプレッドシート「組織図」の写し。ログインしている社員は全員・オーナーも。org.view）
+  // 組織図（スプレッドシート「組織図」の写し。ログインしている社員は全員・代表も。org.view）
   const orgItems: NavItem[] = can(actor, "org.view", null) ? [{ href: "/org", label: "組織図", icon: "org" }] : [];
-  // オーナー（評価面談で全員のページを見る人）は PL・メンバー・組織図だけ。トップはメンバー一覧（app/page.tsx）
+  // 代表（評価面談で全員のページを見る人）は PL・メンバー・組織図だけ。トップはメンバー一覧（app/page.tsx）
   const main: NavItem[] = actor.isOwner ? [plItem, peopleItem, ...orgItems] : [
     // ホーム = 自分のページ（/<handle>）。ページが無い人は / がその場で同じ中身を出す
     { href: ownHandle ? `/${ownHandle}` : "/", label: "ホーム", icon: "home" },
@@ -73,7 +73,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
     ...orgItems,
     // 360度評価：R360_AUDIENCE=admin（運用テスト中）は管理者と R360_TESTERS の人だけ。答えられるのは評価者本人だけ。AUTH_MODE=open では画面側で閉じる
     ...(showR360Nav(actor) ? [{ href: "/360", label: "360度評価", icon: "r360" } as const] : []),
-    // 目標シート：GOAL_AUDIENCE=admin（運用テスト中）は管理者だけ。オーナーは人のページから見る（lib/goals/audience.ts）
+    // 目標シート：GOAL_AUDIENCE=admin（運用テスト中）は管理者だけ。代表は人のページから見る（lib/goals/audience.ts）
     ...(showGoalNav(actor) ? [{ href: "/goals", label: "目標シート", icon: "goals" } as const] : []),
     // 入退社：管理者として見ている管理者と「労務・総務」の印のあるメンバーだけ（onoff.use）
     ...(can(actor, "onoff.use", null) ? [{ href: "/onoff", label: "入退社", icon: "onoff" } as const] : []),

@@ -62,7 +62,7 @@ export async function GoalSheet({
     sheet.promotion.valueOverride = "";
     sheet.promotion.valueOverrideNote = "";
   }
-  // 締めた期・始まっていない期は誰も書けない（オーナー・本人・管理者も）
+  // 締めた期・始まっていない期は誰も書けない（代表・本人・管理者も）
   const editable = goalPeriodEditable(period, today);
   const [choices, periodRow] = await Promise.all([loadGoalLinkChoices(subject.id, period.startDate), getPeriod(period.id)]);
   const insights = await loadGoalInsights({

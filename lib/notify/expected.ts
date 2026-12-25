@@ -2,7 +2,7 @@
  * ログ・目標シートの「書くことになっている人か」（純関数 ＋ 読み込み）。
  * 通知で人に「未入力」と言うので、分からない人には言わない（fail-closed）。次のどれかに当たる人は対象にしない。
  *
- * - アーカイブ済み・オーナー・外部の人
+ * - アーカイブ済み・代表・外部の人
  * - 職制が 1 つも無い（ログは職制を選んで書くので書けない）
  * - 入社日（members.hire_date ＝ 社員の入社日の写し）が未登録。または入社日がその週の月曜（目標シートは期限）より後
  * - ひも付いた社員（hr_people）が無い・退職（LEFT）・退職日がその週の締めの日（目標シートは期限）より前
@@ -11,6 +11,7 @@
  */
 import { isExpensedOn, type EmploymentChangeIn, type GradeChangeIn } from "@/lib/pl/wage";
 import type { NotifyMember } from "./digest";
+import { OWNER_LABEL } from "@/lib/master-labels";
 
 export type MemberFacts = {
   /** members.hire_date 'YYYY-MM-DD'。 */
@@ -32,7 +33,7 @@ export function notExpectedReason(
   to: string,
 ): string | null {
   if (m.archived) return "アーカイブ済み";
-  if (m.isOwner) return "オーナー";
+  if (m.isOwner) return OWNER_LABEL;
   if (m.isExternal === true) return "外部の人";
   if (m.shokuseiIds.length === 0) return "職制なし";
   if (!facts) return "記録なし";

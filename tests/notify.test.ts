@@ -212,10 +212,10 @@ describe("入退社の手順", () => {
     expect(digests.map((d) => d.memberId)).toEqual([1]);
   });
 
-  it("受け取るのは労務・総務の印のある人だけ。オーナーには送らない", () => {
+  it("受け取るのは労務・総務の印のある人だけ。代表には送らない", () => {
     expect(onoffBlockReason({ isBackoffice: true, isOwner: false })).toBeNull();
     expect(onoffBlockReason({ isBackoffice: false, isOwner: false })).toMatch(/労務・総務の印なし/);
-    expect(onoffBlockReason({ isBackoffice: true, isOwner: true })).toMatch(/オーナー/);
+    expect(onoffBlockReason({ isBackoffice: true, isOwner: true })).toMatch(/代表/);
   });
 
   it("does not send onoff lines to an admin without the backoffice flag", () => {
@@ -514,7 +514,7 @@ describe("書くことになっている人（ログ・目標シート）", () =
   it("在籍・入社済み・社員でグレード I でない人だけ。分からない人は外す", () => {
     expect(ok(mem(1), facts())).toBeNull();
     expect(ok(mem(1, { archived: true }), facts())).toBe("アーカイブ済み");
-    expect(ok(mem(1, { isOwner: true }), facts())).toBe("オーナー");
+    expect(ok(mem(1, { isOwner: true }), facts())).toBe("代表");
     expect(ok(mem(1, { shokuseiIds: [] }), facts())).toBe("職制なし");
     expect(ok(mem(1), undefined)).toBe("記録なし");
     expect(ok(mem(1), facts({ hireDate: null }))).toBe("入社日が未登録");
@@ -573,8 +573,8 @@ describe("やったことログの未入力", () => {
     expect(keys).toEqual(["log:1:2026-12-14"]);
   });
 
-  it("オーナーには送らない", () => {
-    expect(logBlockReason({ isOwner: true })).toBe("オーナー");
+  it("代表には送らない", () => {
+    expect(logBlockReason({ isOwner: true })).toBe("代表");
     expect(logBlockReason({ isOwner: false })).toBeNull();
   });
 });
@@ -596,7 +596,7 @@ describe("目標シートの未入力", () => {
     expect(run([P("2026-12-24")], ["9#2026H2"])[0].line).toBe("2026 下期の目標シート（期限 12/24（木））");
   });
 
-  it("期限を過ぎたら本人と直属の上長へ（オーナーは対象外）", () => {
+  it("期限を過ぎたら本人と直属の上長へ（代表は対象外）", () => {
     const items = run([P("2026-12-18")], ["9#2026H2"]);
     expect(items.map((i) => [i.recipientMemberId, i.key, i.stage])).toEqual([
       [1, "goal:1:2026H2", OVER(3)],
@@ -631,6 +631,6 @@ describe("目標シートの未入力", () => {
     expect(goalBlockReason({ isOwner: false, isAdmin: false }, "admin")).toBe("目標シートを出す範囲の外");
     expect(goalBlockReason({ isOwner: false, isAdmin: true }, "admin")).toBeNull();
     expect(goalBlockReason({ isOwner: false, isAdmin: false }, "all")).toBeNull();
-    expect(goalBlockReason({ isOwner: true, isAdmin: true }, "all")).toBe("オーナー");
+    expect(goalBlockReason({ isOwner: true, isAdmin: true }, "all")).toBe("代表");
   });
 });

@@ -20,7 +20,7 @@ export function goalPageOpen(actor: Actor | null): boolean {
   return goalOpenTo(actor, audience());
 }
 
-/** サイドバーに「目標シート」を出すか（オーナーには出さない）。 */
+/** サイドバーに「目標シート」を出すか（代表には出さない）。 */
 export function showGoalNav(actor: Actor | null): boolean {
   return showGoalNavFor(actor, audience());
 }
@@ -30,7 +30,7 @@ export function canCloseGoalPeriod(actor: Actor | null): boolean {
   return computeGoalClosePeriod(actor, getAuthMode(), audience());
 }
 
-/** 一覧の CSV（管理者として見ている管理者とオーナー）。 */
+/** 一覧の CSV（管理者として見ている管理者と代表）。 */
 export function canExportGoalCsv(actor: Actor | null): boolean {
   return computeGoalExportCsv(actor, getAuthMode(), audience());
 }

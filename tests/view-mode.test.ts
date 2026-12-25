@@ -18,7 +18,7 @@ describe("管理者の見え方（管理者・職制長・上長・メンバー�
   });
   it("管理者は職制長・上長・メンバーの見え方にも切り替えられる", () => {
     expect(effectiveRole(true, "chief", "member")).toBe("member");
-    // オーナーの見え方は役割メンバー（見られる範囲はオーナーの印で広げる。lib/session.ts）
+    // 代表の見え方は役割メンバー（見られる範囲は代表の印で広げる。lib/session.ts）
     expect(effectiveRole(true, "chief", "owner")).toBe("member");
     expect(effectiveRole(false, "lead", "owner")).toBe("lead");
     expect(effectiveRole(true, "member", "lead")).toBe("lead");

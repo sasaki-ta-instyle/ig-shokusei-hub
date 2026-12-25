@@ -48,7 +48,7 @@ export type ExternalMemberDraft = {
 /**
  * 外部の人の決まり（docs/spec.md §3「外部」）。問題があれば理由、無ければ null。
  * - 外部の人は上長にできない（社員の上長にも外部の人にも）
- * - 外部の人は役割（職制長・上長）・管理者・オーナー・労務・総務・プロジェクトを作れるの印を持たない
+ * - 外部の人は役割（職制長・上長）・管理者・代表・労務・総務・プロジェクトを作れるの印を持たない
  * - 外部の人は職制（主な職制・兼務）と上長を持たない（見てよい範囲は external_access で別に決める）
  * - 外部の人はログインに使うメールが要り、見てよい職制DB か会社DB を 1 つ以上持つ
  */
@@ -60,7 +60,7 @@ export function externalMemberError(
   if (lead?.isExternal) return "外部の人は上長にできません";
   if (!m.isExternal) return null;
   if (m.role !== "member" || m.isAdmin || m.isOwner || m.canCreateProject || m.isBackoffice) {
-    return "外部の人は役割（職制長・上長）や、管理者・オーナー・労務・総務・プロジェクトを作れるの印を持てません";
+    return "外部の人は役割（職制長・上長）や、管理者・代表・労務・総務・プロジェクトを作れるの印を持てません";
   }
   if (m.primaryShokuseiId !== null || m.extraShokuseiIds.length > 0 || m.leadMemberId !== null) {
     return "外部の人は主な職制・兼務・上長を持てません（見てよい職制DB で選んでください）";

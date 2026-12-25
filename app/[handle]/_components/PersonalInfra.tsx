@@ -33,7 +33,7 @@ export async function PersonalInfra({
   /** その人のグレードの履歴（今日グレード I かを見る）。 */
   grades: readonly GradeChangeIn[];
   today: string;
-  /** 最初から開いておく（オーナー）。 */
+  /** 最初から開いておく（代表）。 */
   defaultOpen?: boolean;
   /** 主な職制（職制インフラへのリンク先）。無ければ職制 PL の既定の職制。 */
   shokuseiId: number | null;

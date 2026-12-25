@@ -45,7 +45,7 @@ export function mineCondition(memberId: number): SQL {
 
 /**
  * 入退社を使えるメンバー（担当者・担当区分の候補）。lib/authz の onoff.use と同じ線：管理者か「労務・総務」の印のある人。
- * オーナーは外す（オーナーの見え方では使えないため）。在籍中だけ。
+ * 代表は外す（代表の見え方では使えないため）。在籍中だけ。
  */
 export function loadOnoffMembers(q: Q = db) {
   return q

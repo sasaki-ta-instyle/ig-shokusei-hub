@@ -1,6 +1,6 @@
 /**
- * /goals/[memberId] その人の目標シート（?period= の期。無ければ今の期）。見られるのは本人・オーナー・上長ライン（lib/authz の goal.view。talent.viewDetail と同じ人）。
- * GOAL_AUDIENCE=admin（運用テスト中）は管理者とオーナーにだけ開く。見られない人は 403。知らない ?period= は 404（今の期に黙って戻さない）。
+ * /goals/[memberId] その人の目標シート（?period= の期。無ければ今の期）。見られるのは本人・代表・上長ライン（lib/authz の goal.view。talent.viewDetail と同じ人）。
+ * GOAL_AUDIENCE=admin（運用テスト中）は管理者と代表にだけ開く。見られない人は 403。知らない ?period= は 404（今の期に黙って戻さない）。
  * 締めた期は誰も書けない（GoalSheet が入力欄を出さず、保存もサーバで断る）。
  */
 import type { Metadata } from "next";

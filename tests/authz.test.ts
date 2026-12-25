@@ -311,7 +311,7 @@ describe("talent.viewGrade（現グレード）", () => {
   });
 });
 
-describe("オーナー（members.is_owner）— 評価面談で全員のページを見る。見るだけ", () => {
+describe("代表（members.is_owner）— 評価面談で全員のページを見る。見るだけ", () => {
   // 職制にも上長ラインにも入っていないメンバーとして置く（role は member）
   const owner = actor("member", { id: 99, isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
   const someone = { memberId: 5, shokuseiIds: [CR], leadMemberId: 6, role: "member" as const };
@@ -362,7 +362,7 @@ describe("目標シート（goal.*）", () => {
   const lonely = ref(8, null, "member", [], [PR]); // 同じ職制で上長ラインがつながっていない人
   const elsewhere = ref(5, null, "member", [], [CR]);
 
-  it("見る：本人・オーナー・上長ライン（talent.viewDetail と同じ人）", () => {
+  it("見る：本人・代表・上長ライン（talent.viewDetail と同じ人）", () => {
     expect(can(memberA, "goal.view", m3)).toBe(true);
     expect(can(leadA, "goal.view", m3)).toBe(true);
     expect(can(chiefA, "goal.view", m3)).toBe(true);
@@ -413,7 +413,7 @@ describe("目標シート（goal.*）", () => {
     expect(can(owner, "goal.editSelf", ref(99, null))).toBe(false);
     expect(can(owner, "goal.editLead", m3)).toBe(false);
     expect(can(owner, "goal.editMgmt", null)).toBe(false);
-    // 管理者がオーナーの見え方にしても書けない
+    // 管理者が代表の見え方にしても書けない
     const adminAsOwner = actor("member", { id: 7, isAdmin: true, isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
     expect(can(adminAsOwner, "goal.editLead", m3)).toBe(false);
     expect(can(adminAsOwner, "goal.editMgmt", null)).toBe(false);
@@ -499,7 +499,7 @@ describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", (
 });
 
 describe("会社DB（company.view）", () => {
-  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・オーナー）", () => {
+  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・代表）", () => {
     const owner = actor("member", { isOwner: true });
     expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", null))).toEqual([true, true, true, true, true]);
   });
@@ -509,14 +509,14 @@ describe("会社DB（company.view）", () => {
 });
 
 describe("組織図（org.view）", () => {
-  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・オーナー）", () => {
+  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・代表）", () => {
     const owner = actor("member", { isOwner: true });
     expect([admin, chief, lead, member, owner].map((a) => can(a, "org.view", null))).toEqual([true, true, true, true, true]);
   });
   it("未ログインは見られない", () => {
     expect(can(null, "org.view", null)).toBe(false);
   });
-  it("読み込み元の設定・読み直しはマスタの編集（管理者だけ。職制長・オーナーは不可）", () => {
+  it("読み込み元の設定・読み直しはマスタの編集（管理者だけ。職制長・代表は不可）", () => {
     const owner = actor("member", { isOwner: true });
     expect([admin, chief, lead, member, owner].map((a) => can(a, "master.edit", null))).toEqual([true, false, false, false, false]);
   });

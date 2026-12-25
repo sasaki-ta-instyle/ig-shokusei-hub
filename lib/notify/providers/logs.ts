@@ -5,13 +5,14 @@
  * - 未入力：その週の行が 0 行（時間の多い少ないは見ない。承認済みかも見ない）
  * - 載せるのは締めの日の朝だけ（「今日まで」）。過ぎた週は期限切れとして毎朝は出さない（台帳・承認で見る）
  * - 宛先：本人だけ（上長には送らない）
- * - 書くことになっていない人・週は載せない（lib/notify/expected.ts）。オーナーには送らない
+ * - 書くことになっていない人・週は載せない（lib/notify/expected.ts）。代表には送らない
  */
 import { eq } from "drizzle-orm";
 import { addDays, fmtDate, isoDate } from "@/lib/onoff/dates";
 import type { DigestItem, DigestProvider, NotifyMember } from "../digest";
 import { notExpectedReason, type MemberFacts } from "../expected";
 import { lastNotifyDayOfWeek, type NotifyDayFn } from "../reminder";
+import { OWNER_LABEL } from "@/lib/master-labels";
 
 /** today を含む週の月曜（UTC 0 時）。 */
 export function mondayOf(today: Date): Date {
@@ -52,7 +53,7 @@ export function logItems(
 }
 
 export function logBlockReason(m: Pick<NotifyMember, "isOwner">): string | null {
-  return m.isOwner ? "オーナー" : null;
+  return m.isOwner ? OWNER_LABEL : null;
 }
 
 export const logsProvider: DigestProvider = {

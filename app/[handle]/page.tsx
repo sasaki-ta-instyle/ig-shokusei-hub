@@ -15,7 +15,7 @@ export default async function HandlePage({ params }: { params: Promise<{ handle:
   const { handle } = await params;
   const memberId = await findMemberIdByHandle(decodeURIComponent(handle).toLowerCase());
   if (memberId === null) notFound();
-  // オーナーのトップはメンバー一覧（自分のページは持たない）
+  // 代表のトップはメンバー一覧（自分のページは持たない）
   if (actor.isOwner && memberId === actor.id) redirect("/people");
   return <PersonPage viewer={actor} memberId={memberId} />;
 }

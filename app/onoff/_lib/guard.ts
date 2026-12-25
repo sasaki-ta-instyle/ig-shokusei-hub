@@ -1,6 +1,6 @@
 /**
  * 入退社（/onoff）の入口。ページは requireOnoffPage、Server Action は onoffAction（管理者だけのものは onoffAdminAction）、API は requireOnoffApi。
- * どれも onoff.use（管理者として見ている管理者と「労務・総務」の印のあるメンバー。オーナーは除く）を通さないと 403。
+ * どれも onoff.use（管理者として見ている管理者と「労務・総務」の印のあるメンバー。代表は除く）を通さないと 403。
  */
 import "server-only";
 import { revalidatePath } from "next/cache";

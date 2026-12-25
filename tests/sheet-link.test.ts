@@ -355,7 +355,7 @@ describe("受ける", () => {
     ["ほかの職制の職制長", false, actor("chief", { primaryShokuseiId: B, shokuseiIds: new Set([B]) })],
     ["その職制の上長", false, actor("lead")],
     ["その職制のメンバー", false, actor("member")],
-    ["オーナー（見るだけ）", false, actor("chief", { isOwner: true })],
+    ["代表（見るだけ）", false, actor("chief", { isOwner: true })],
     ["外部の人", false, actor("member", { isExternal: true, externalCompanyIds: new Set([2]), externalShokuseiIds: new Set([A]) })],
   ] as const)("%s → %s", (_, expected, a) => {
     expect(can(a, "company.linkProject", r)).toBe(expected);

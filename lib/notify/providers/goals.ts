@@ -8,7 +8,7 @@
  * - 期限の 7 日前・3 日前・当日に本人へ。過ぎたら毎朝、本人と直属の上長へ（lib/notify/reminder.ts・recipients.ts）
  * - 書くことになっていない人は載せない（lib/notify/expected.ts。在籍・グレード I・社員以外は期限の日で見る）
  * - 目標シートを出す範囲（GOAL_AUDIENCE）の外の人のシートは載せない（本人が開けないシートを、本人にも上長にも「未入力」と言わない）
- * - 受け取れないのはオーナーと、出す範囲の外の人（開けないページを知らせない）
+ * - 受け取れないのは代表と、出す範囲の外の人（開けないページを知らせない）
  */
 import { goalOpenTo, parseGoalAudience, type GoalAudience } from "@/lib/goals/audience";
 import { fmtDate, isoDate, parseDate } from "@/lib/onoff/dates";
@@ -16,6 +16,7 @@ import type { DigestItem, DigestProvider, NotifyMember } from "../digest";
 import { notExpectedReason, type MemberFacts } from "../expected";
 import { goalRecipients } from "../recipients";
 import { reminderStage, type NotifyDayFn } from "../reminder";
+import { OWNER_LABEL } from "@/lib/master-labels";
 
 /** deadline = その期の目標シートの入力期限。null = 期限なし（何も載せない）。 */
 export type GoalPeriodDue = { code: string; label: string; deadline: Date | null; closed: boolean };
@@ -59,7 +60,7 @@ export function goalItems(
 }
 
 export function goalBlockReason(m: Pick<NotifyMember, "isOwner" | "isAdmin">, audience: GoalAudience): string | null {
-  if (m.isOwner) return "オーナー";
+  if (m.isOwner) return OWNER_LABEL;
   if (!goalOpenTo({ isAdmin: m.isAdmin, isOwner: m.isOwner }, audience)) return "目標シートを出す範囲の外";
   return null;
 }

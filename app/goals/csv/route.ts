@@ -1,6 +1,6 @@
 /**
  * 目標シートの一覧（上長会）の CSV（UTF-8 BOM 付き）。GET /goals/csv?period=<code>（無ければ今の期）。
- * 出す範囲（GOAL_AUDIENCE）の外は 404、AUTH_MODE=open・goal.exportCsv が無い人（管理者として見ている管理者とオーナー以外）は 403、
+ * 出す範囲（GOAL_AUDIENCE）の外は 404、AUTH_MODE=open・goal.exportCsv が無い人（管理者として見ている管理者と代表以外）は 403、
  * 知らない期は 400。行と列は画面の一覧と同じ（lib/goals/data.ts の loadGoalOverview）で、円は行ごとに報酬を見られるときだけ。
  */
 import { notFound, forbidden } from "next/navigation";

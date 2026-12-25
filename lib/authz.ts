@@ -23,13 +23,13 @@ export type Actor = {
   /** 管理者か（members.is_admin）。true の人だけ見え方を切り替えられる。 */
   isAdmin: boolean;
   /**
-   * オーナーか（members.is_owner）。評価面談のために全員の人のページ（報酬・指標・360度評価・上長メモ・ダッシュボード）を見られる。
-   * 見るだけで、書く・承認する・マスタを変える操作には効かない。無い = オーナーではない。
+   * 代表か（members.is_owner）。評価面談のために全員の人のページ（報酬・指標・360度評価・上長メモ・ダッシュボード）を見られる。
+   * 見るだけで、書く・承認する・マスタを変える操作には効かない。無い = 代表ではない。
    */
   isOwner?: boolean;
   /** 役割がメンバーでもプロジェクトを作れる（members.can_create_project）。作る以外の権限は変わらない。無い = 作れない。 */
   canCreateProject?: boolean;
-  /** 労務・総務（members.is_backoffice）：入退社（/onoff）・アカウント・貸与物を扱える。オーナーの見え方では false。無い = 扱えない。 */
+  /** 労務・総務（members.is_backoffice）：入退社（/onoff）・アカウント・貸与物を扱える。代表の見え方では false。無い = 扱えない。 */
   isBackoffice?: boolean;
   /**
    * 外部の人（members.is_external：外部コンサル・派遣・業務委託）。true なら RULES を使わず EXTERNAL_RULES だけで判定する
@@ -122,7 +122,7 @@ export type Resources = {
   "cost.viewByMember": { memberId: number };
   /**
    * 一人にかかっている金額の合計（月収・手当・法定福利費・個人のツール・確定拠出と共通のツール・PL に入らないアカウント）。
-   * 管理者と、その人の主な職制に入っている職制長（兼務を含む）だけ。この権限がある人は自分の分も見る。上長・メンバー・オーナーの見え方には出さない。
+   * 管理者と、その人の主な職制に入っている職制長（兼務を含む）だけ。この権限がある人は自分の分も見る。上長・メンバー・代表の見え方には出さない。
    * 「人ごとの円は本人と管理者だけ」の例外で、職制長が職制の人にかかるお金を見て判断するため。
    */
   "cost.viewPersonTotal": { memberId: number; primaryShokuseiId: number | null };
@@ -156,7 +156,7 @@ export type Resources = {
   "task.respondOrder": { receiverShokuseiId: number };
   /**
    * プロジェクトを職制に提案する（project_proposals）。その職制にいて（主な職制・兼務）、プロジェクトを作れない人だけ
-   * （作れる人は自分で作る）。管理者として見ている管理者・オーナーは出さない。
+   * （作れる人は自分で作る）。管理者として見ている管理者・代表は出さない。
    */
   "proposal.create": { shokuseiId: number };
   /** 提案に返事をする（「始める」＝プロジェクトを作る／「見送る」）。その職制の職制長・上長と管理者。 */
@@ -189,20 +189,20 @@ export type Resources = {
   "r360.viewResult": MemberRef;
   /** 360度評価の期の運用（作る・開く・締める・review_360 への反映）。talent.edit と同じ（管理者として見ている管理者）。 */
   "r360.admin": null;
-  /** 目標シートを見る。talent.viewDetail と同じ人（本人・オーナー・talentNumbersCover）。 */
+  /** 目標シートを見る。talent.viewDetail と同じ人（本人・代表・talentNumbersCover）。 */
   "goal.view": MemberRef;
-  /** 目標シートの本人が書く項目。本人だけ（オーナーは書かない）。 */
+  /** 目標シートの本人が書く項目。本人だけ（代表は書かない）。 */
   "goal.editSelf": MemberRef;
   /** 目標シートの上長が書く項目（上長コメント・直属上司評価・上司不在）。上長ライン（本人を除く、見られる相手だけ）と、管理者として見ている管理者。 */
   "goal.editLead": MemberRef;
   /** 目標シートの経営評価（上長会で議論して決める）の項目。管理者として見ている管理者だけ。 */
   "goal.editMgmt": null;
-  /** 目標シートの期を締める・締めを外す。管理者として見ている管理者だけ（オーナーは見るだけ）。 */
+  /** 目標シートの期を締める・締めを外す。管理者として見ている管理者だけ（代表は見るだけ）。 */
   "goal.closePeriod": null;
-  /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者とオーナー。円の列は行ごとに talent.viewCompensation で出し分ける。 */
+  /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者と代表。円の列は行ごとに talent.viewCompensation で出し分ける。 */
   "goal.exportCsv": null;
   /**
-   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。ログインしている社員は全員（オーナーも）。
+   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。ログインしている社員は全員（代表も）。
    * 読み取り専用で、書く操作は無い（直すのはスプレッドシート）。companyId はその会社、null は「会社DB という機能」（会社を問わない）。
    * 外部の人は external_access で指定した会社だけ（null は拒否）。
    */
@@ -210,24 +210,24 @@ export type Resources = {
   /**
    * 会社DB のプロジェクトを職制DB で「受ける」（仮想プロジェクトを作ってつなぐ。spec §11「職制DB とつなぐ」）。
    * shokuseiId は会社DB のそのプロジェクトの職制（スプレッドシートの「職制」が一致した職制）。その職制の職制長と、管理者として見ている管理者。
-   * 上長・メンバー・オーナー・外部の人は受けない（会社の計画を職制の仕事にするかの判断なので）。
+   * 上長・メンバー・代表・外部の人は受けない（会社の計画を職制の仕事にするかの判断なので）。
    */
   "company.linkProject": { shokuseiId: number };
   /**
-   * 組織図（/org。スプレッドシート「組織図」の写し）を見る。ログインしている社員は全員（オーナーも）。
+   * 組織図（/org。スプレッドシート「組織図」の写し）を見る。ログインしている社員は全員（代表も）。
    * 読み取り専用。読み込み元の設定と読み直しはマスタの編集（master.edit）。
    */
   "org.view": null;
   /**
    * 入退社（/onoff）の画面を見る・社員／アカウント／貸与物／案件の追加と変更・手順のチェック・CSV。
-   * 管理者（管理者として見ている管理者）と「労務・総務」の印のあるメンバー。オーナーは印があっても使えない（見るだけの人なので）。
+   * 管理者（管理者として見ている管理者）と「労務・総務」の印のあるメンバー。代表は印があっても使えない（見るだけの人なので）。
    */
   "onoff.use": null;
   /** 入退社の手順ひな形・担当区分と担当者・現場フォームのリンクの管理。管理者として見ている管理者だけ。 */
   "onoff.admin": null;
   /**
-   * 入退社の手順から職制ハブのメンバーを作る（基本の人だけ：役割メンバー・管理者でない）・アーカイブする（管理者・オーナー・部下のいる人は除く）。
-   * onoff.use と同じ人。役割・管理者・オーナー・タレントの値は管理 → メンバーだけ。
+   * 入退社の手順から職制ハブのメンバーを作る（基本の人だけ：役割メンバー・管理者でない）・アーカイブする（管理者・代表・部下のいる人は除く）。
+   * onoff.use と同じ人。役割・管理者・代表・タレントの値は管理 → メンバーだけ。
    */
   "onoff.registerMember": null;
 };
@@ -237,7 +237,7 @@ export type Action = keyof Resources;
 type Rule<A extends Action> = (actor: Actor, resource: Resources[A]) => boolean;
 
 const inOwnShokusei = (actor: Actor, shokuseiId: number) => actor.shokuseiIds.has(shokuseiId);
-/** オーナー（見るだけ）。書く操作の判定には使わない。 */
+/** 代表（見るだけ）。書く操作の判定には使わない。 */
 const isOwner = (actor: Actor) => actor.isOwner === true;
 const isParticipant = (actor: Actor, p: ProjectRef) => p.memberIds.includes(actor.id);
 const isTaskAssignee = (actor: Actor, p: ProjectRef) => p.taskAssigneeIds.includes(actor.id);
@@ -352,7 +352,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
   },
 
   "project.view": (a, r) => {
-    if (isOwner(a)) return true; // オーナーは見るだけ（人のページのダッシュボードからプロジェクトを開くため）
+    if (isOwner(a)) return true; // 代表は見るだけ（人のページのダッシュボードからプロジェクトを開くため）
     switch (a.role) {
       case "admin":
         return true;
@@ -398,7 +398,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
     (r.ownerMemberId !== null && r.ownerMemberId === a.id),
   // 人ごとの円は給与が透けるので、管理者（管理者として見ているとき）と本人だけ。上長・職制長にも出さない
   "cost.viewByMember": (a, r) => a.role === "admin" || isOwner(a) || a.id === r.memberId,
-  // 一人にかかっている金額は管理者と、その人の主な職制に入っている職制長（兼務で入っている職制長も）だけ。自分の分も同じ条件で見る。オーナーの見え方には出さない
+  // 一人にかかっている金額は管理者と、その人の主な職制に入っている職制長（兼務で入っている職制長も）だけ。自分の分も同じ条件で見る。代表の見え方には出さない
   "cost.viewPersonTotal": (a, r) =>
     !isOwner(a) &&
     (a.role === "admin" || (a.role === "chief" && r.primaryShokuseiId !== null && inOwnShokusei(a, r.primaryShokuseiId))),
@@ -452,7 +452,7 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "r360.viewResult": (a, r) => a.id === r.memberId || isOwner(a) || talentNumbersCover(a, r),
   "r360.admin": (a) => a.role === "admin",
 
-  // 目標シート。AUTH_MODE=open と GOAL_AUDIENCE は lib/goals/access-rules.ts が重ねる。オーナーは見るだけ（どの項目も書かない）
+  // 目標シート。AUTH_MODE=open と GOAL_AUDIENCE は lib/goals/access-rules.ts が重ねる。代表は見るだけ（どの項目も書かない）
   "goal.view": (a, r) => a.id === r.memberId || isOwner(a) || talentNumbersCover(a, r),
   "goal.editSelf": (a, r) => a.id === r.memberId && !isOwner(a),
   // 上長の欄は上長ライン（talentLineCovers）のうち、シートを見られる相手（talentNumbersCover）だけ。職制長は部下だけになる
@@ -465,12 +465,12 @@ export const RULES: { [A in Action]: Rule<A> } = {
   // 会社DB は会社で共有しているスプレッドシートの写しなので、ログインしている社員は全員見られる（未ログインは can が先に拒否）。
   // 外部の人は EXTERNAL_RULES が判定する（ここには来ない。来ても通さない）
   "company.view": (a) => !isExternalActor(a),
-  // 受けるのは、会社DB のそのプロジェクトの職制の職制長と管理者だけ（オーナーは見るだけ。外部の人は EXTERNAL_RULES に無いので拒否）
+  // 受けるのは、会社DB のそのプロジェクトの職制の職制長と管理者だけ（代表は見るだけ。外部の人は EXTERNAL_RULES に無いので拒否）
   "company.linkProject": (a, r) => !isOwner(a) && (a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId))),
   // 組織図は社内の全員に共有している表の写しなので、ログインしている社員は全員見られる。外部の人には出さない
   "org.view": (a) => !isExternalActor(a),
 
-  // 入退社（docs/onoff.md）。オーナーの見え方（isOwner）は管理者でも外す
+  // 入退社（docs/onoff.md）。代表の見え方（isOwner）は管理者でも外す
   "onoff.use": (a) => !isOwner(a) && (a.role === "admin" || a.isBackoffice === true),
   "onoff.admin": (a) => !isOwner(a) && a.role === "admin",
   "onoff.registerMember": (a) => can(a, "onoff.use", null),

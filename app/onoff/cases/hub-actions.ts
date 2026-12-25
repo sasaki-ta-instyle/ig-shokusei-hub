@@ -5,7 +5,7 @@
  *   雇用区分の履歴も 1 行入れる（適用日＝案件の入社日、無ければ今日。区分は案件の雇用区分から。lib/onoff/options.ts の hubEmploymentRow）
  *   名前・メールはメンバーの値に、メンバーの入社日は社員の入社日にそろえる（lib/members/member-person.ts の syncMemberPair）
  * - 「職制ハブのメンバーをアーカイブする」（input_key=hubArchive、退職）：ひも付いたメンバーをアーカイブし、社員を退職に（退職日が空なら入れる）、手順を完了にする
- * どちらも変更履歴まで 1 トランザクション。役割・管理者・オーナー・タレントの値は扱わない（管理 → メンバー）。
+ * どちらも変更履歴まで 1 トランザクション。役割・管理者・代表・タレントの値は扱わない（管理 → メンバー）。
  */
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";

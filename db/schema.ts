@@ -337,7 +337,7 @@ export const members = pgTable(
   /** 管理者（マスタ編集・全職制の閲覧）。管理者の人は「管理者として見る ⇄ 役割で見る」を切り替えられる（lib/session.ts）。 */
   isAdmin: boolean("is_admin").notNull().default(false),
   /**
-   * オーナー（評価面談で全員のページを見る人）。見るだけで、入力・承認・マスタ編集はできない（lib/authz の isOwner）。
+   * 代表（評価面談で全員のページを見る人）。見るだけで、入力・承認・マスタ編集はできない（lib/authz の isOwner）。
    * 人のページの報酬・指標・360度評価・上長メモ・ダッシュボードを全員分見られ、畳んだところは開いた状態で出る。
    */
   isOwner: boolean("is_owner").notNull().default(false),
@@ -347,7 +347,7 @@ export const members = pgTable(
    */
   canCreateProject: boolean("can_create_project").notNull().default(false),
   /**
-   * 労務・総務のメンバー（入退社 /onoff・アカウント・貸与物を扱える）。管理者（管理者として見ているとき）はもともと扱える。オーナーの見え方では効かない（lib/authz の onoff.use）。
+   * 労務・総務のメンバー（入退社 /onoff・アカウント・貸与物を扱える）。管理者（管理者として見ているとき）はもともと扱える。代表の見え方では効かない（lib/authz の onoff.use）。
    */
   isBackoffice: boolean("is_backoffice").notNull().default(false),
   /**
@@ -381,7 +381,7 @@ export const members = pgTable(
   // Google ログインは lower(email) で照合するので、大文字・小文字違いの重複を DB で止める
   (t) => [
     uniqueIndex("members_email_lower_uq").on(sql`lower(${t.email})`),
-    // 外部の人は役割・管理者・オーナー・労務・作れる印を持たない（画面の検証が漏れても DB で止める）
+    // 外部の人は役割・管理者・代表・労務・作れる印を持たない（画面の検証が漏れても DB で止める）
     check(
       "members_external_plain",
       sql`not ${t.isExternal} or (${t.role} = 'member' and not ${t.isAdmin} and not ${t.isOwner} and not ${t.isBackoffice} and not ${t.canCreateProject})`,
@@ -1141,7 +1141,7 @@ export const goalSheets = pgTable(
 );
 
 /**
- * 目標シートの期の締め（1 期 1 行。行があれば締めた期）。締めた期のシートは誰も書けない（オーナー・本人も）。
+ * 目標シートの期の締め（1 期 1 行。行があれば締めた期）。締めた期のシートは誰も書けない（代表・本人も）。
  * 締める・外すのは管理者として見ている管理者（lib/authz の goal.closePeriod）。外すと行を消す。
  */
 export const goalPeriodClosures = pgTable("goal_period_closures", {

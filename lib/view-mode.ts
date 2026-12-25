@@ -4,7 +4,7 @@
  * ほかの役割の画面を確かめるために、職制長・上長・メンバーとしても見られる。
  * - "admin"                    : 管理者として見る（マスタ編集・全職制）
  * - "chief" / "lead" / "member": その役割として見る。職制・部下は本人のまま、役割だけを差し替える
- * - "owner"                    : オーナー（members.is_owner）として見る。オーナーと同じく役割はメンバー・職制と部下なしで、オーナーの印を付ける（lib/session.ts）
+ * - "owner"                    : 代表（members.is_owner）として見る。代表と同じく役割はメンバー・職制と部下なしで、代表の印を付ける（lib/session.ts）
  * - cookie が無い・知らない値  : 自分の実務の役割（members.role）
  * 管理者でない人は cookie があっても常に自分の役割。
  */
@@ -26,6 +26,6 @@ export function parseViewMode(raw: string | undefined): ViewMode | null {
 
 export function effectiveRole(isAdmin: boolean, baseRole: MemberRole, mode: ViewMode | null): EffectiveRole {
   if (!isAdmin || mode === null) return baseRole;
-  // オーナーの役割はメンバー（見られる範囲はオーナーの印で広げる）
+  // 代表の役割はメンバー（見られる範囲は代表の印で広げる）
   return mode === "owner" ? "member" : mode;
 }

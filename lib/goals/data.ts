@@ -221,7 +221,7 @@ export async function setGoalPeriodClosed(actor: Actor, periodCode: string, clos
 }
 
 /**
- * 上長会の一覧の行（画面と CSV で同じ）。見られる人（goal.view と出す範囲。在籍中だけ。オーナー本人は除く）を、
+ * 上長会の一覧の行（画面と CSV で同じ）。見られる人（goal.view と出す範囲。在籍中だけ。代表本人は除く）を、
  * その期のシートから lib/goals/overview.ts の buildGoalOverviewRows で 1 行ずつにする。
  * グレードは talent.viewGrade、円は行ごとの talent.viewCompensation（goalAccess の compensation）、
  * 360度評価は行ごとの canViewR360 で出し分ける（見られない人の分は読まない）。

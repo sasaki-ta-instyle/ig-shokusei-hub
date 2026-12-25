@@ -37,7 +37,7 @@ describe("サイドバーの使い方マニュアル", () => {
     expect(hrefs({ role: "lead", isAdmin: false })).not.toContain("onoff.html");
     expect(hrefs({ role: "chief", isAdmin: false })).not.toContain("onoff.html");
   });
-  it("does not show a manual to the owner（オーナーの見え方も同じ。印があっても出さない）", () => {
+  it("does not show a manual to the owner（代表の見え方も同じ。印があっても出さない）", () => {
     expect(hrefs({ role: "member", isAdmin: false, isOwner: true })).toEqual([]);
     expect(hrefs({ role: "member", isAdmin: true, isOwner: true })).toEqual([]);
     expect(hrefs({ role: "member", isAdmin: false, isOwner: true, isBackoffice: true })).toEqual([]);

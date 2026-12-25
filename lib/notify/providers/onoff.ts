@@ -1,7 +1,7 @@
 /**
  * 入退社の手順（未完了の手順。進行中の案件だけ）。期日の 7 日前・3 日前・当日と、過ぎたら毎朝（lib/notify/reminder.ts）。
  * 宛先は担当者。担当者未定なら、その担当区分に入っている全員。期限切れでも宛先は足さない（上長には送らない。lib/notify/recipients.ts）。
- * 受け取るのは「労務・総務」の印のある人だけ（管理者でも印が無ければ送らない。オーナーには送らない）。/onoff を開ける範囲（onoff.use）とは別。
+ * 受け取るのは「労務・総務」の印のある人だけ（管理者でも印が無ければ送らない。代表には送らない）。/onoff を開ける範囲（onoff.use）とは別。
  */
 import { and, asc, eq, lt } from "drizzle-orm";
 import type { HrCaseKind } from "@/db/schema";
@@ -9,12 +9,13 @@ import { fmtDate, isoDate } from "@/lib/onoff/dates";
 import type { DigestItem, DigestProvider, NotifyMember } from "../digest";
 import { onoffRecipients } from "../recipients";
 import { reminderHorizon, reminderStage, type NotifyDayFn } from "../reminder";
+import { OWNER_LABEL } from "@/lib/master-labels";
 
 export type OnoffStep = { id: number; caseId: number; title: string; dueDate: Date; assigneeId: number | null; teamId: number; caseKind: HrCaseKind; caseName: string };
 
 /** 入退社の手順を受け取れない理由（受け取れるなら null）。 */
 export function onoffBlockReason(m: Pick<NotifyMember, "isBackoffice" | "isOwner">): string | null {
-  if (m.isOwner) return "オーナー";
+  if (m.isOwner) return OWNER_LABEL;
   if (!m.isBackoffice) return "労務・総務の印なし";
   return null;
 }

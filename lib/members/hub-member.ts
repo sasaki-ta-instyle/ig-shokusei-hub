@@ -25,14 +25,14 @@ export async function assertAdminRemains(tx: Tx, message: string): Promise<void>
 }
 
 /**
- * 入退社の手順からのアーカイブ。管理者・オーナーはここでは扱わない（管理 → メンバーで）。上長として部下がいれば止める。
+ * 入退社の手順からのアーカイブ。管理者・代表はここでは扱わない（管理 → メンバーで）。上長として部下がいれば止める。
  * 返すのはアーカイブした人（すでにアーカイブ済みなら changed=false）。
  */
 export async function archiveMemberFromOnoff(tx: Tx, memberId: number): Promise<{ name: string; changed: boolean }> {
   const [m] = await tx.select().from(M).where(eq(M.id, memberId)).for("update");
   if (!m) throw new v.ValidationError("メンバーが見つかりません");
   if (m.archivedAt) return { name: m.name, changed: false };
-  if (m.isAdmin || m.isOwner) throw new v.ValidationError(`${m.name} さんは管理者かオーナーなので、ここではアーカイブできません。管理 → メンバーで行ってください`);
+  if (m.isAdmin || m.isOwner) throw new v.ValidationError(`${m.name} さんは管理者か代表なので、ここではアーカイブできません。管理 → メンバーで行ってください`);
   const others = await tx.select({ id: M.id, name: M.name, leadMemberId: M.leadMemberId, archivedAt: M.archivedAt }).from(M).where(eq(M.leadMemberId, memberId));
   const reports = blockingReports(memberId, others);
   if (reports.length) throw new v.ValidationError(`${m.name} さんは ${reports.join("、")} さんの上長です。先に管理 → メンバーで上長を付け替えてください`);

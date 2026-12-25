@@ -538,7 +538,7 @@ describe("出す範囲（GOAL_AUDIENCE）", () => {
     expect(parseGoalAudience("everyone")).toBe("admin");
     expect(parseGoalAudience(" all ")).toBe("all");
   });
-  it("admin の間は管理者とオーナーだけ、all は全員", () => {
+  it("admin の間は管理者と代表だけ、all は全員", () => {
     expect(goalOpenTo(null, "all")).toBe(false);
     expect(goalOpenTo({ isAdmin: false }, "admin")).toBe(false);
     expect(goalOpenTo({ isAdmin: true }, "admin")).toBe(true);
@@ -671,12 +671,12 @@ describe("期を締める・一覧の CSV（goal.closePeriod / goal.exportCsv）
     expect(can(admin, "goal.closePeriod", null)).toBe(true);
     for (const a of [adminAsChief, chief, member]) expect(can(a, "goal.closePeriod", null)).toBe(false);
   });
-  it("does not let the owner close a period (オーナーは見るだけ)", () => {
+  it("does not let the owner close a period (代表は見るだけ)", () => {
     expect(can(owner, "goal.closePeriod", null)).toBe(false);
     expect(can(adminAsOwner, "goal.closePeriod", null)).toBe(false);
     expect(can({ ...admin, isOwner: true }, "goal.closePeriod", null)).toBe(false);
   });
-  it("CSV は管理者として見ている管理者とオーナーだけ", () => {
+  it("CSV は管理者として見ている管理者と代表だけ", () => {
     expect(can(admin, "goal.exportCsv", null)).toBe(true);
     expect(can(owner, "goal.exportCsv", null)).toBe(true);
     expect(can(adminAsOwner, "goal.exportCsv", null)).toBe(true);

@@ -36,8 +36,8 @@ export const ROLE_LABEL: Record<MemberRole, string> = {
 export const ROLE_OPTIONS = MEMBER_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
 
 export const ADMIN_LABEL = "管理者";
-/** オーナー（members.is_owner。評価面談で全員の人のページを見る。見るだけ）。 */
-export const OWNER_LABEL = "オーナー";
+/** 代表（members.is_owner。評価面談で全員の人のページを見る。見るだけ）。 */
+export const OWNER_LABEL = "代表";
 /** 外部の人（members.is_external：外部コンサル・派遣・業務委託）の印。管理画面とプロジェクトのメンバー・担当の横に出す。 */
 export const EXTERNAL_LABEL = "外部";
 /** 部品を入れられない所（select の option など）で使う、外部の人の名前の文字（「名前（外部）」）。外部でなければ名前のまま。 */

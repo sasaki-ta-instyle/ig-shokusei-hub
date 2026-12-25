@@ -52,7 +52,7 @@ export async function loadActor(memberId: number, mode: ViewMode | null = null):
   const shokuseiIds = new Set<number>(extra.map((r) => r.shokuseiId));
   if (m.primaryShokuseiId !== null) shokuseiIds.add(m.primaryShokuseiId);
   const viewMode = m.isAdmin ? mode : null;
-  // 管理者が「オーナー」の見え方を選んだら、オーナーと同じ形にする（職制・部下なし、オーナーの印）
+  // 管理者が「代表」の見え方を選んだら、代表と同じ形にする（職制・部下なし、代表の印）
   const asOwner = viewMode === "owner";
 
   return {
@@ -121,7 +121,7 @@ export function parseViewAs(raw: string | undefined): number | null {
  * 現在のメンバー。未ログインなら null。1 リクエスト内ではキャッシュされる。
  * - password モード：igsh_session のセッション
  * - open モード：igsh_viewas のメンバー（無い・無効なら管理者のうち並び順が先頭の人）。role・職制・上長はそのメンバーのもの
- * どちらのモードでも authz の判定は同じ。管理者は cookie igsh_view（lib/view-mode.ts）で、管理者・オーナー・職制長・上長・メンバーの見え方を切り替える（既定は自分の役割）。
+ * どちらのモードでも authz の判定は同じ。管理者は cookie igsh_view（lib/view-mode.ts）で、管理者・代表・職制長・上長・メンバーの見え方を切り替える（既定は自分の役割）。
  */
 export const getActor = cache(async (): Promise<Actor | null> => {
   const store = await cookies();

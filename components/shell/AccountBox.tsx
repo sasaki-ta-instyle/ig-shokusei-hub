@@ -58,7 +58,7 @@ function ViewModeSwitch({ current, baseRole }: { current: ViewMode; baseRole: Me
         ))}
       </div>
       {current === "owner" ? (
-        <div className="mt-1 text-xs text-muted">オーナーの見え方で表示中（職制・部下なし）</div>
+        <div className="mt-1 text-xs text-muted">代表の見え方で表示中（職制・部下なし）</div>
       ) : current !== "admin" && current !== baseRole ? (
         <div className="mt-1 text-xs text-muted">{ROLE_LABEL[current]}の見え方で表示中（職制・部下はご自身のまま）</div>
       ) : null}

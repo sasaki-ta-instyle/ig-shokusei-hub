@@ -75,7 +75,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
   const access = talentAccess(viewer, subject.ref);
   if (!access.basic) forbidden();
   const self = viewer.id === memberId;
-  // オーナー（評価面談で見る人）には畳んだところを最初から開いて出す（見られる範囲は lib/authz の isOwner）
+  // 代表（評価面談で見る人）には畳んだところを最初から開いて出す（見られる範囲は lib/authz の isOwner）
   const ownerView = viewer.isOwner === true;
   const showDashboard = self || can(viewer, "ledger.view", subject.ref);
   const today = todayIso();
@@ -318,7 +318,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
         </Reveal>
       ) : null}
 
-      {/* 目標シート（今の期）。オーナーには開いて出す */}
+      {/* 目標シート（今の期）。代表には開いて出す */}
       {goalView ? (
         <Reveal title="目標シート" note="今期の状態・昇格とボーナスのポイント" defaultOpen={ownerView}>
           <GoalBlock memberId={memberId} period={goalPeriod} sheet={goalSheet} hireDate={basic.hireDate}
