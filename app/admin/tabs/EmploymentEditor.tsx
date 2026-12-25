@@ -8,6 +8,7 @@
 import { ActionForm, Badge, Input, Select, Table, Td, Th } from "@/components/ui";
 import type { EmploymentCategory } from "@/db/schema";
 import { formatDate } from "@/lib/format";
+import type { BadgeTone } from "@/lib/status";
 import { EMPLOYMENT_CATEGORIES, EMPLOYMENT_CATEGORY_LABEL } from "@/lib/master-labels";
 import { addEmploymentChange, deleteEmploymentChange } from "../employment-actions";
 
@@ -15,8 +16,16 @@ export type EmploymentRowView = { id: number; effectiveOn: string; category: Emp
 
 const OPTIONS = EMPLOYMENT_CATEGORIES.map((c) => ({ value: c, label: EMPLOYMENT_CATEGORY_LABEL[c] }));
 
+/** 雇用区分ごとの札の色。社員は控えめ、社員以外は区分ごとに色を変えて一目で分かるようにする。 */
+export const EMPLOYMENT_CATEGORY_TONE: Record<EmploymentCategory, BadgeTone> = {
+  employee: "muted",
+  part_time: "success",
+  dispatch: "info",
+  contractor: "warning",
+};
+
 export function EmploymentBadge({ category }: { category: EmploymentCategory }) {
-  return <Badge tone={category === "employee" ? "muted" : "info"}>{EMPLOYMENT_CATEGORY_LABEL[category]}</Badge>;
+  return <Badge tone={EMPLOYMENT_CATEGORY_TONE[category]}>{EMPLOYMENT_CATEGORY_LABEL[category]}</Badge>;
 }
 
 export function EmploymentEditor({

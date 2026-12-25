@@ -16,7 +16,7 @@ import type { EmploymentCategory, MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import { deleteArchivedMember } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
-import { type EmploymentRowView } from "./EmploymentEditor";
+import { EMPLOYMENT_CATEGORY_TONE, type EmploymentRowView } from "./EmploymentEditor";
 import { formatDate } from "@/lib/format";
 import { PERSON_OWNED_NOTE } from "@/lib/onoff/person-owner";
 import { MemberCsvImport } from "./MemberCsvImport";
@@ -182,11 +182,12 @@ export function MembersTab({
   );
 }
 
-/** 雇用区分の欄：代表 → 社長（グレード I）→ 雇用区分（社員・アルバイト・派遣・業務委託）。社員以外は色を付ける。 */
+/** 雇用区分の欄：代表 → 社長（グレード I）→ 雇用区分（社員・アルバイト・派遣・業務委託）。社員以外は区分ごとに色を変える。 */
 function PersonKindBadge({ member }: { member: Pick<MemberRow, "isOwner" | "isPresident" | "employmentNow"> }) {
   const label = personKindLabel({ isOwner: member.isOwner, isPresident: member.isPresident, category: member.employmentNow });
-  const plain = member.isOwner || member.isPresident || member.employmentNow === "employee";
-  return <Badge tone={plain ? "muted" : "info"}>{label}</Badge>;
+  // 代表・社長は区分の色ではなく、社員より少し濃い地の色
+  const tone = member.isOwner || member.isPresident ? "default" : EMPLOYMENT_CATEGORY_TONE[member.employmentNow];
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 /** 入社日・雇用区分（持ち主は入退社の社員。ここでは見るだけ）。 */
