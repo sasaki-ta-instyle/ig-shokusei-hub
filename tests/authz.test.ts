@@ -499,19 +499,21 @@ describe("authz: 一人にかかっている金額（cost.viewPersonTotal）", (
 });
 
 describe("会社DB（company.view）", () => {
-  it("ログインしている人は全員見られる（管理者・職制長・上長・メンバー・代表）", () => {
+  it("ログインしている社員は見られる（管理者・職制長・上長・メンバー）。代表は見られない", () => {
     const owner = actor("member", { isOwner: true });
-    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", null))).toEqual([true, true, true, true, true]);
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", null))).toEqual([true, true, true, true, false]);
+    // 管理者が代表の見え方を選んでいるときも出さない
+    expect(can(actor("admin", { isOwner: true }), "company.view", null)).toBe(false);
   });
   it("未ログインは見られない", () => {
     expect(can(null, "company.view", null)).toBe(false);
   });
-  it("見られる職制が空の会社DB は全員、決めた会社DB は自職制（兼務も）がどれかに入っている人と管理者・代表だけ", () => {
+  it("見られる職制が空の会社DB は社員全員、決めた会社DB は自職制（兼務も）がどれかに入っている人と管理者だけ（代表はどちらも ✕）", () => {
     const owner = actor("member", { isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
     const open = { companyId: 1, viewerShokuseiIds: [] };
     const limited = { companyId: 1, viewerShokuseiIds: [CR] };
-    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", open))).toEqual([true, true, true, true, true]);
-    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", limited))).toEqual([true, false, false, false, true]);
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", open))).toEqual([true, true, true, true, false]);
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", limited))).toEqual([true, false, false, false, false]);
     const concurrent = actor("member", { shokuseiIds: new Set([PR, CR]) });
     expect(can(concurrent, "company.view", limited)).toBe(true);
     // 管理者でも、メンバーとして見ているときは職制で決まる

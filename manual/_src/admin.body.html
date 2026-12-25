@@ -236,7 +236,7 @@
     <section id="company-db">
       <div class="section-eyebrow">管理画面</div>
       <h2 class="section-title">会社DB（スプレッドシートを映す）</h2>
-      <p class="section-lead">会社が自分たちで更新しているタスク表（Google スプレッドシート）を、毎朝 8:00 に職制ハブの <span class="ui">会社 DB</span> に映します。映すだけで、スプレッドシートは変えません。ログインしている人は全員見られます（代表も）。職制が受けたプロジェクトだけが職制DB のプロジェクトになります。</p>
+      <p class="section-lead">会社が自分たちで更新しているタスク表（Google スプレッドシート）を、毎朝 8:00 に職制ハブの <span class="ui">会社 DB</span> に映します。映すだけで、スプレッドシートは変えません。ログインしている社員は全員見られます（代表には出ません）。職制が受けたプロジェクトだけが職制DB のプロジェクトになります。</p>
       <h3>会社DB を出す</h3>
       <ol>
         <li>スプレッドシートの <span class="ui">共有</span> で、ロボット用のアカウント（メールアドレスの末尾が <code>iam.gserviceaccount.com</code>）を <strong>閲覧者</strong> で追加します。編集者にはしません</li>
@@ -247,7 +247,7 @@
       <h3>見られる人と並び</h3>
       <ul>
         <li>管理 → <span class="ui">会社と売上予算</span> の <span class="ui">会社DB</span> で、会社DB ごとに <span class="ui">見られる職制</span> を選べます。何も選ばなければ全員が見られます</li>
-        <li>選ぶと、その職制にいる人（兼務も含む）と、管理者・代表だけが見られます。ほかの人には左の <span class="ui">会社 DB</span> に出ず、ホームの「会社のプロジェクト」や毎朝の Slack にも出ません</li>
+        <li>選ぶと、その職制にいる人（兼務も含む）と、管理者だけが見られます。ほかの人には左の <span class="ui">会社 DB</span> に出ず、ホームの「会社のプロジェクト」や毎朝の Slack にも出ません</li>
         <li><span class="ui">並び</span> は左の <span class="ui">会社 DB</span> の順です（小さい順）。会社の並び順とは別に決められます</li>
         <li><span class="ui">職制が無いときの職制</span> は、表に職制が書かれていないプロジェクトの職制です。次の読み込みから入り、その職制の職制長が職制DB で受けられるようになります</li>
       </ul>
@@ -270,7 +270,7 @@
     <section id="org">
       <div class="section-eyebrow">管理画面</div>
       <h2 class="section-title">組織図（スプレッドシートを映す）</h2>
-      <p class="section-lead">会社の組織図（Google スプレッドシート）を、左の <span class="ui">組織図</span> に映します。映すだけで、スプレッドシートは変えません。ログインしている人は全員見られます（代表も）。職制が受けたプロジェクトだけが職制DB のプロジェクトになります。毎朝は読み込まないので、スプレッドシートを直したら読み直します。</p>
+      <p class="section-lead">会社の組織図（Google スプレッドシート）を、左の <span class="ui">組織図</span> に映します。映すだけで、スプレッドシートは変えません。ログインしている人は全員見られます（代表も）。毎朝は読み込まないので、スプレッドシートを直したら読み直します。</p>
       <h3>組織図を出す</h3>
       <ol>
         <li>スプレッドシートの <span class="ui">共有</span> で、ロボット用のアカウント（会社DB と同じ。メールアドレスの末尾が <code>iam.gserviceaccount.com</code>。管理 → <span class="ui">組織図</span> にも出ます）を <strong>閲覧者</strong> で追加します。編集者にはしません</li>

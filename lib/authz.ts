@@ -467,12 +467,14 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "goal.exportCsv": (a) => a.role === "admin" || isOwner(a),
 
   // 会社DB は会社で共有しているスプレッドシートの写しなので、見られる職制を決めていなければ、ログインしている社員は全員見られる
-  // （未ログインは can が先に拒否）。決めていれば、自職制がそのどれかに入っている人と、管理者として見ている管理者・代表だけ。
+  // （未ログインは can が先に拒否）。決めていれば、自職制がそのどれかに入っている人と、管理者として見ている管理者だけ。
+  // 代表（評価面談で人を見る人）には出さない（代表の見え方は管理者でも外す）。
   // null（会社DB という機能）は社員なら通す。会社ごとの判定は会社を渡したときにする。
   // 外部の人は EXTERNAL_RULES が判定する（ここには来ない。来ても通さない）
   "company.view": (a, r) =>
     !isExternalActor(a) &&
-    (r === null || r.viewerShokuseiIds.length === 0 || a.role === "admin" || isOwner(a) || r.viewerShokuseiIds.some((id) => a.shokuseiIds.has(id))),
+    !isOwner(a) &&
+    (r === null || r.viewerShokuseiIds.length === 0 || a.role === "admin" || r.viewerShokuseiIds.some((id) => a.shokuseiIds.has(id))),
   // 受けるのは、会社DB のそのプロジェクトの職制の職制長と管理者だけ（代表は見るだけ。外部の人は EXTERNAL_RULES に無いので拒否）
   "company.linkProject": (a, r) => !isOwner(a) && (a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId))),
   // 組織図は社内の全員に共有している表の写しなので、ログインしている社員は全員見られる。外部の人には出さない
