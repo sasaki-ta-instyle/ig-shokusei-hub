@@ -123,7 +123,8 @@ const STAGE_HEADING = ["", "", "今日まで", "3日後", "7日後"] as const;
 const isHeading = (l: string) => l.startsWith("_");
 
 function sectionText(s: DigestSection): string {
-  const head = `*${slackEscape(s.title)}*（${s.count}件${s.overdue ? `・うち期限切れ ${s.overdue}件` : ""}）`;
+  // 閉じの * のすぐ後ろが全角の「（」だと Slack が太字にせず * がそのまま出るので、半角スペースを挟む
+  const head = `*${slackEscape(s.title)}* （${s.count}件${s.overdue ? `・うち期限切れ ${s.overdue}件` : ""}）`;
   let body = "";
   let shown = 0;
   for (const l of s.lines) {

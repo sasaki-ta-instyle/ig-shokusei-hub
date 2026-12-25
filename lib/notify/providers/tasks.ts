@@ -25,7 +25,7 @@ export function taskItems(tasks: readonly DueTask[], members: readonly NotifyMem
     const stage = reminderStage(t.dueDate, today, isDay);
     if (!stage) continue;
     const visibleTo = canSeeProject(t.ref);
-    const base = `${fmtDate(t.dueDate)}　${t.title}（${t.projectName}）`;
+    const base = `${fmtDate(t.dueDate)}　タスク「${t.title}」（プロジェクト：${t.projectName}）`;
     const who = t.assigneeMemberId === null ? "担当：未定" : `担当：${nameOf.get(t.assigneeMemberId) ?? "—"}`;
     for (const id of taskRecipients(stage, t, members)) {
       out.push({

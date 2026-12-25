@@ -26,7 +26,7 @@ export function projectItems(projects: readonly DueProject[], members: readonly 
       out.push({
         recipientMemberId: id,
         key: `project:${p.id}`,
-        line: `${fmtDate(p.endDate)}　${p.name}`,
+        line: `${fmtDate(p.endDate)}　プロジェクト「${p.name}」`,
         url: projectUrl(p.id),
         stage,
         sortKey: `${isoDate(p.endDate)}#${String(p.id).padStart(9, "0")}`,

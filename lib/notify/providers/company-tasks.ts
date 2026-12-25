@@ -41,12 +41,13 @@ export function companyTaskItems(tasks: readonly DueCompanyTask[], today: Date, 
     if (!t.syncOk || isClosed(t) || t.dueDate === null) continue;
     const stage = reminderStage(t.dueDate, today, isDay);
     if (!stage) continue;
-    const where = [t.companyName, t.projectName ?? t.pjId].filter((s): s is string => !!s).join("・");
+    const pj = t.projectName ?? t.pjId;
+    const where = [t.companyName && `会社：${t.companyName}`, pj && `プロジェクト：${pj}`].filter((s): s is string => !!s).join("・");
     for (const id of companyTaskRecipients(t)) {
       out.push({
         recipientMemberId: id,
         key: `company_task:${t.id}`,
-        line: `${fmtDate(t.dueDate)}　${t.title}（${where}）`,
+        line: `${fmtDate(t.dueDate)}　タスク「${t.title}」${where ? `（${where}）` : ""}`,
         url: companyUrl(t.companyId),
         stage,
         sortKey: `${isoDate(t.dueDate)}#${String(t.companyId).padStart(9, "0")}#${t.taskNo}#${String(t.id).padStart(9, "0")}`,

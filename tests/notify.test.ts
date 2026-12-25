@@ -126,6 +126,8 @@ describe("buildDigests", () => {
     expect(digests[0].sections[0].lines).toEqual([":red_circle: *期限切れ 4日*　o4", ":red_circle: *期限切れ 1日*　o1", "_今日まで_", "• t", "_3日後_", "• w3", "_7日後_", "• w7"]);
     expect(digests[0].text).toBe("12/21（月）の確認：5件（うち期限切れ 2件）");
     expect(JSON.stringify(digests[0].blocks)).toContain("（5件・うち期限切れ 2件）");
+    // 閉じの * の後ろに全角の「（」が続くと Slack が太字にしないので、半角スペースを挟む
+    expect(JSON.stringify(digests[0].blocks)).toMatch(/\* （5件・うち期限切れ 2件）/);
   });
 
   it("期限切れが無ければ見出しの件数に期限切れを出さない", () => {
@@ -242,7 +244,7 @@ describe("プロジェクトの終了日", () => {
   it("期限切れは主と、その職制の職制長・上長に送る（ほかの職制の人・ただのメンバーには送らない）", () => {
     const { digests } = run([proj()]);
     expect(digests.map((d) => d.memberId)).toEqual([1, 2, 3]);
-    expect(digests[0].sections[0].lines[0]).toBe(":red_circle: *期限切れ 3日*　<https://x/p/7|12/18（金）　案件A>");
+    expect(digests[0].sections[0].lines[0]).toBe(":red_circle: *期限切れ 3日*　<https://x/p/7|12/18（金）　プロジェクト「案件A」>");
   });
 
   it("does not send pre-due reminders (7 / 3 days, today) to the shokusei chief and lead, only to the owner", () => {
@@ -250,7 +252,7 @@ describe("プロジェクトの終了日", () => {
       const { digests } = run([proj({ endDate: D(endDate) })]);
       expect(digests.map((d) => d.memberId)).toEqual([3]);
     }
-    expect(run([proj({ endDate: D("2026-12-24") })]).digests[0].sections[0].lines).toEqual(["_3日後_", "• <https://x/p/7|12/24（木）　案件A>"]);
+    expect(run([proj({ endDate: D("2026-12-24") })]).digests[0].sections[0].lines).toEqual(["_3日後_", "• <https://x/p/7|12/24（木）　プロジェクト「案件A」>"]);
   });
 
   it("主が職制長でも 1 行だけ", () => {
@@ -301,8 +303,8 @@ describe("タスクの期日", () => {
   it("期限切れは担当者（ほかの職制の人でも）と、そのプロジェクトの主に送る。職制長には送らない。主への行には担当者を添える", () => {
     const { digests } = run([task()]);
     expect(digests.map((d) => d.memberId)).toEqual([3, 5]);
-    expect(digests[0].sections[0].lines[0]).toBe(":red_circle: *期限切れ 3日*　<https://x/p/7|12/18（金）　原稿（案件A）　担当：M5>");
-    expect(digests[1].sections[0].lines[0]).toBe(":red_circle: *期限切れ 3日*　<https://x/p/7|12/18（金）　原稿（案件A）>");
+    expect(digests[0].sections[0].lines[0]).toBe(":red_circle: *期限切れ 3日*　<https://x/p/7|12/18（金）　タスク「原稿」（プロジェクト：案件A）　担当：M5>");
+    expect(digests[1].sections[0].lines[0]).toBe(":red_circle: *期限切れ 3日*　<https://x/p/7|12/18（金）　タスク「原稿」（プロジェクト：案件A）>");
   });
 
   it("does not send pre-due task reminders to the project owner or the lead, only to the assignee", () => {
@@ -370,7 +372,7 @@ describe("会社DB の担当", () => {
     const { digests } = run([ctask()]);
     expect(digests.map((d) => d.memberId)).toEqual([5]);
     expect(digests[0].sections[0].title).toBe("会社DB の担当");
-    expect(digests[0].sections[0].lines).toEqual([":red_circle: *期限切れ 3日*　<https://x/company/2?tab=tasks&amp;assignee=me|12/18（金）　LP の原稿（メビウス製薬・ブランドサイト）>"]);
+    expect(digests[0].sections[0].lines).toEqual([":red_circle: *期限切れ 3日*　<https://x/company/2?tab=tasks&amp;assignee=me|12/18（金）　タスク「LP の原稿」（会社：メビウス製薬・プロジェクト：ブランドサイト）>"]);
   });
 
   it("期日の前は 当日・3 日前・7 日前に担当へ（タスクの期日と同じ段）。段に当たらない日・来週以降・期日なしは載せない", () => {
@@ -391,8 +393,8 @@ describe("会社DB の担当", () => {
 
   it("プロジェクト一覧に無ければ PJ ID、PJ も無ければ会社名だけを添える", () => {
     const lineOf = (over: Partial<DueCompanyTask>) => run([ctask(over)]).digests[0].sections[0].lines[0];
-    expect(lineOf({ projectName: null })).toContain("LP の原稿（メビウス製薬・PJ001）");
-    expect(lineOf({ projectName: null, pjId: null })).toContain("LP の原稿（メビウス製薬）");
+    expect(lineOf({ projectName: null })).toContain("タスク「LP の原稿」（会社：メビウス製薬・プロジェクト：PJ001）");
+    expect(lineOf({ projectName: null, pjId: null })).toContain("タスク「LP の原稿」（会社：メビウス製薬）");
   });
 
   it("does not notify closed tasks: 完了・停止 statuses and rows on the 完了・停止 tab", () => {
