@@ -190,6 +190,11 @@ export const companies = pgTable("companies", {
    * 管理者（管理者として見ているとき）と代表は空でなくても見られる（lib/authz の company.view）。
    */
   dbViewerShokuseiIds: integer("db_viewer_shokusei_ids").array().notNull().default(sql`'{}'::integer[]`),
+  /**
+   * 会社DB で職制の書かれていないプロジェクトの職制（表に職制の欄が無いガントチャート形式など）。null = 空のまま。
+   * 職制が書かれているプロジェクトには使わない（一致しなくても置き換えない）。lib/sheets/sync.ts の resolveSheet。
+   */
+  dbDefaultShokuseiId: integer("db_default_shokusei_id").references(() => shokusei.id, { onDelete: "set null" }),
   archivedAt: archivedAt(),
 });
 

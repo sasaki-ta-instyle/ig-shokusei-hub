@@ -47,6 +47,8 @@ export function resolveSheet(
   parsed: ParsedSheet,
   members: readonly { id: number; name: string }[],
   shokusei: readonly { id: number; code: string; name: string }[],
+  /** 職制が書かれていないプロジェクトに入れる職制（companies.db_default_shokusei_id）。今ある職制でなければ使わない。 */
+  defaultShokuseiId: number | null = null,
 ): { projects: ProjectRow[]; tasks: TaskRow[]; counts: SyncCounts } {
   const memberOf = makeNameMatcher(members);
   const shokuseiOf = makeShokuseiMatcher(shokusei);
@@ -62,8 +64,9 @@ export function resolveSheet(
     return id;
   };
 
+  const fallbackShokuseiId = defaultShokuseiId !== null && shokusei.some((s) => s.id === defaultShokuseiId) ? defaultShokuseiId : null;
   const projects: ProjectRow[] = parsed.projects.map((p) => {
-    const shokuseiId = shokuseiOf(p.shokuseiLabel);
+    const shokuseiId = p.shokuseiLabel === null ? fallbackShokuseiId : shokuseiOf(p.shokuseiLabel);
     if (shokuseiId === null && p.shokuseiLabel !== null) unmatchedShokusei.add(p.shokuseiLabel);
     return {
       companyId,
@@ -148,7 +151,12 @@ export async function syncCompanySheet(
   const dryRun = opts.dryRun === true;
   const now = opts.now ?? new Date();
   const [company] = await q
-    .select({ id: schema.companies.id, name: schema.companies.name, taskSheetId: schema.companies.taskSheetId })
+    .select({
+      id: schema.companies.id,
+      name: schema.companies.name,
+      taskSheetId: schema.companies.taskSheetId,
+      dbDefaultShokuseiId: schema.companies.dbDefaultShokuseiId,
+    })
     .from(schema.companies)
     .where(eq(schema.companies.id, companyId));
   if (!company) return { companyId, ok: false, dryRun, error: "会社が見つかりません" };
@@ -174,7 +182,7 @@ export async function syncCompanySheet(
       .where(isNull(schema.shokusei.archivedAt))
       .orderBy(asc(schema.shokusei.sortOrder)),
   ]);
-  const resolved = resolveSheet(companyId, parsed, members, shokusei);
+  const resolved = resolveSheet(companyId, parsed, members, shokusei, company.dbDefaultShokuseiId);
   if (dryRun) return { companyId, ok: true, dryRun, counts: resolved.counts };
 
   try {

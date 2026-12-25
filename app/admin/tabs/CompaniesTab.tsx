@@ -108,7 +108,7 @@ async function CompanyDbSection({
   companies,
   readOnly,
 }: {
-  companies: { id: number; name: string; taskSheetId: string | null; archivedAt: Date | null; dbSortOrder: number; dbViewerShokuseiIds: number[]; sortOrder: number }[];
+  companies: { id: number; name: string; taskSheetId: string | null; archivedAt: Date | null; dbSortOrder: number; dbViewerShokuseiIds: number[]; dbDefaultShokuseiId: number | null; sortOrder: number }[];
   readOnly: boolean;
 }) {
   const dbs = companies
@@ -123,7 +123,7 @@ async function CompanyDbSection({
   return (
     <section className="card">
       <h4 className="mb-2">会社DB</h4>
-      <p className="mb-4 text-sm text-muted">並びはメニューの「会社 DB」の順です。見られる職制を選ばなければ、全員が見られます。</p>
+      <p className="mb-4 text-sm text-muted">並びはメニューの「会社 DB」の順です。見られる職制を選ばなければ、全員が見られます。職制が無いときの職制は、表に職制が書かれていないプロジェクトの職制として、次の読み込みから使います。</p>
       <Table
         dense
         head={
@@ -131,6 +131,7 @@ async function CompanyDbSection({
             <Th>会社</Th>
             <Th num>並び</Th>
             <Th>見られる職制</Th>
+            <Th>職制が無いときの職制</Th>
             <Th />
           </tr>
         }
@@ -153,6 +154,17 @@ async function CompanyDbSection({
                     </label>
                   ))}
                 </fieldset>
+              </Td>
+              <Td>
+                <Select
+                  form={f}
+                  name="defaultShokuseiId"
+                  defaultValue={c.dbDefaultShokuseiId ?? ""}
+                  placeholder="なし"
+                  options={shokusei.map((s) => ({ value: String(s.id), label: s.name }))}
+                  disabled={readOnly}
+                  aria-label={`${c.name} の職制が無いときの職制`}
+                />
               </Td>
               <Td>
                 {readOnly ? null : (

@@ -1,0 +1,2 @@
+ALTER TABLE "companies" ADD COLUMN "db_default_shokusei_id" integer;--> statement-breakpoint
+ALTER TABLE "companies" ADD CONSTRAINT "companies_db_default_shokusei_id_shokusei_id_fk" FOREIGN KEY ("db_default_shokusei_id") REFERENCES "public"."shokusei"("id") ON DELETE set null ON UPDATE no action;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGanttSheet, shortHash } from "@/lib/sheets/gantt-sheet";
 import { readTaskSheet } from "@/lib/sheets/read-task-sheet";
+import { resolveSheet } from "@/lib/sheets/sync";
 import { SheetFormatError, type ValueRange } from "@/lib/sheets/task-sheet";
 
 // 架空の会社「ACME」のガントチャート。カレンダーは H 列（7）から、年度開始日 2026-04-01（シリアル 46113）
@@ -82,6 +83,14 @@ describe("ガントチャート形式の会社DB", () => {
     const no = (p: typeof parsed, title: string) => p.tasks.find((t) => t.title === title)!.taskNo;
     expect(no(moved, "予算")).toBe(no(parsed, "予算"));
     expect(no(moved, "広告")).toBe(no(parsed, "広告"));
+  });
+
+  it("職制の欄が無いので、会社の「職制が無いときの職制」を入れる（今ある職制のときだけ）", () => {
+    const shokusei = [{ id: 11, code: "ec", name: "EC・FC" }];
+    expect(parsed.projects.every((p) => p.shokuseiLabel === null)).toBe(true);
+    expect(resolveSheet(1, parsed, [], shokusei, 11).projects.map((p) => p.shokuseiId)).toEqual(parsed.projects.map(() => 11));
+    expect(resolveSheet(1, parsed, [], shokusei, null).projects.every((p) => p.shokuseiId === null)).toBe(true);
+    expect(resolveSheet(1, parsed, [], shokusei, 99).projects.every((p) => p.shokuseiId === null)).toBe(true);
   });
 
   it("見出し・年度開始日・区分が無ければ止める（fail-closed）", () => {

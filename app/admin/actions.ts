@@ -302,26 +302,28 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
 }
 
 /**
- * 会社DB の並びと見られる職制（1 社分）。見られる職制は何も選ばなければ社員は全員（lib/authz の company.view）。
- * 選べるのはアーカイブしていない職制だけ。
+ * 会社DB の並び・見られる職制・職制が無いときの職制（1 社分）。見られる職制は何も選ばなければ社員は全員（lib/authz の company.view）。
+ * 職制が無いときの職制は、次の読み込みから職制の書かれていないプロジェクトに入る。選べるのはアーカイブしていない職制だけ。
  */
 export async function saveCompanyDb(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   return run(async () => {
     const companyId = v.id(fd, "id", "会社");
     const dbSortOrder = v.int(fd, "dbSortOrder", "会社DB の並び", { min: 0, max: 100000 });
     const viewers = v.idList(fd, "viewerShokuseiIds", "見られる職制");
-    if (viewers.length > 0) {
+    const defaultShokuseiId = v.optionalInt(fd, "defaultShokuseiId", "職制が無いときの職制", { min: 1 });
+    const checkIds = [...new Set([...viewers, ...(defaultShokuseiId === null ? [] : [defaultShokuseiId])])];
+    if (checkIds.length > 0) {
       const found = await db
         .select({ id: schema.shokusei.id })
         .from(schema.shokusei)
-        .where(and(inArray(schema.shokusei.id, viewers), isNull(schema.shokusei.archivedAt)));
-      if (found.length !== viewers.length) throw new v.ValidationError("見られる職制は一覧から選んでください");
+        .where(and(inArray(schema.shokusei.id, checkIds), isNull(schema.shokusei.archivedAt)));
+      if (found.length !== checkIds.length) throw new v.ValidationError("職制は一覧から選んでください");
     }
     const [cur] = await db.select({ id: schema.companies.id }).from(schema.companies).where(eq(schema.companies.id, companyId));
     if (!cur) throw new v.ValidationError("会社が見つかりません");
     await db
       .update(schema.companies)
-      .set({ dbSortOrder, dbViewerShokuseiIds: viewers.sort((a, b) => a - b) })
+      .set({ dbSortOrder, dbViewerShokuseiIds: viewers.sort((a, b) => a - b), dbDefaultShokuseiId: defaultShokuseiId })
       .where(eq(schema.companies.id, companyId));
     revalidatePath("/", "layout");
     return "会社DB の設定を保存しました";
