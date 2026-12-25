@@ -48,7 +48,7 @@ export function AgencySection({
         <h3>代行</h3>
         <Badge tone="info">{AGENCY_BASIS_LABEL[agency.basis]}</Badge>
         <span className="text-sm text-muted">
-          相手：{companyName ?? "会社なし"}・数える期間：{startDate ? formatDate(startDate, { withYear: true }) : "はじめから"}〜{endDate ? formatDate(endDate, { withYear: true }) : "終わりなし"}
+          相手：{companyName ?? "会社なし"}・数える期間：{startDate ? formatDate(startDate, { withYear: true }) : "はじめから"} → {endDate ? formatDate(endDate, { withYear: true }) : "終わりなし"}
         </span>
       </div>
       <p className="text-xs text-muted">

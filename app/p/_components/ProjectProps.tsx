@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react";
 import { Badge, IconPicker, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, PROJECT_STATUSES, type ProjectStatus } from "@/lib/status";
-import { formatDate } from "@/lib/format";
+import { DATE_ARROW, formatDate } from "@/lib/format";
 import { nameWithExternal } from "@/lib/master-labels";
 import { SaverMessage, useSaver } from "./useSaver";
 import { SavedSelect } from "./SavedSelect";
@@ -301,7 +301,7 @@ export function ProjectProps({
       node: (
         <div className="flex flex-wrap items-center gap-2">
           {dateField("startDate", "開始日")}
-          <span className="text-muted">〜</span>
+          <span className="text-muted">{DATE_ARROW}</span>
           {dateField("endDate", "終了日")}
         </div>
       ),

@@ -17,7 +17,7 @@ import { Badge, Button, IconPicker, ItemIcon, Modal } from "@/components/ui";
 import { cost } from "@/lib/pl/cost";
 import { splitByHours, tierLabel } from "@/lib/pl/orders";
 import { orderResponseLabel, orderResponseTone, type OrderResponse } from "@/lib/order-response";
-import { formatDate, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
+import { formatDate, formatDateRange, formatHours, formatMan, formatNumber, formatYen } from "@/lib/format";
 import { JUDGEMENTS, JUDGEMENT_LABEL, TASK_STATUS, TASK_STATUSES, isTaskClosed } from "@/lib/status";
 import type { Judgement, TaskStatus } from "@/db/schema";
 import type { ItemIconKey } from "@/lib/item-icons";
@@ -246,8 +246,14 @@ export function TaskTable({
                           ) : null}
                         </td>
                         <td className={`hub-dates ${!isTaskClosed(t.status) && t.dueDate && t.dueDate < today ? "hub-overdue" : ""}`}>
-                          <DateCell canEdit={t.perms.work && !t.sheetOrder} value={t.startDate} label="開始日" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { startDate: v })} />
-                          <DateCell canEdit={t.perms.work && !t.sheetOrder} value={t.dueDate} label="締め切り" onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { dueDate: v })} />
+                          {t.perms.work && !t.sheetOrder ? (
+                            <>
+                              <SavedDateInput aria-label="開始日" className="input w-36" value={t.startDate} onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { startDate: v })} />
+                              <SavedDateInput aria-label="締め切り" className="input w-36" value={t.dueDate} onSave={(v) => run("PATCH", `/api/tasks/${t.id}`, { dueDate: v })} />
+                            </>
+                          ) : (
+                            <span className="num whitespace-nowrap">{formatDateRange(t.startDate, t.dueDate)}</span>
+                          )}
                           {t.completedAt ? <div className="text-xs text-muted">完了 {formatDate(t.completedAt)}</div> : null}
                         </td>
                         <td>
@@ -501,22 +507,6 @@ function SortableRow({ id, disabled, children }: { id: number; disabled: boolean
   );
 }
 
-function DateCell({
-  canEdit,
-  value,
-  label,
-  onSave,
-}: {
-  canEdit: boolean;
-  value: string | null;
-  label: string;
-  onSave: (v: string | null) => Promise<unknown>;
-}) {
-  if (!canEdit) return <span className="num">{formatDate(value)}</span>;
-  return (
-    <SavedDateInput aria-label={label} className="input w-36" value={value} onSave={onSave} />
-  );
-}
 
 function TextCell({
   canEdit,

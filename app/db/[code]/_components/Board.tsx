@@ -9,7 +9,7 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { LockSimple } from "@phosphor-icons/react";
 import { Badge, ItemIcon } from "@/components/ui";
 import { PROJECT_STATUS, type ProjectStatus } from "@/lib/status";
-import { formatDate } from "@/lib/format";
+import { formatDateRange } from "@/lib/format";
 import { SaverMessage, useSaver } from "@/app/p/_components/useSaver";
 
 export type BoardCard = {
@@ -93,7 +93,7 @@ function Card({ card }: { card: BoardCard }) {
       </Link>
       <div className="flex flex-wrap gap-x-3 text-xs text-muted">
         {card.company ? <span>{card.company}</span> : null}
-        {card.endDate ? <span className="num">〜{formatDate(card.endDate, { withYear: true })}</span> : null}
+        {card.endDate ? <span className="num">{formatDateRange(null, card.endDate, { withYear: true })}</span> : null}
       </div>
       {card.members.length > 0 ? <div className="text-xs text-muted">{card.members.join("、")}</div> : null}
     </article>

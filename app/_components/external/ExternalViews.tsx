@@ -9,12 +9,12 @@
 import "@/app/p/_components/hub.css";
 import Link from "next/link";
 import { Badge, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateRange, formatDateTime } from "@/lib/format";
 import { EXTERNAL_LABEL } from "@/lib/master-labels";
 import { TASK_STATUS, isTaskClosed } from "@/lib/status";
 import type { ExternalCompanyView, ExternalPerson, ExternalProjectView, ExternalSheetTask, ExternalTaskView } from "@/lib/external-data";
 
-const period = (start: string | null, end: string | null) => (start || end ? `${formatDate(start)} 〜 ${formatDate(end)}` : "—");
+const period = (start: string | null, end: string | null) => formatDateRange(start, end);
 
 function Person({ p }: { p: ExternalPerson | null }) {
   if (!p) return <span className="text-muted">—</span>;

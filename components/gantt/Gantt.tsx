@@ -224,7 +224,7 @@ export function Gantt({
       res = null;
     }
     if (res?.ok) {
-      setMessage({ ok: true, text: `「${r.label}」を ${md(d.start)}〜${md(d.end)} にしました` });
+      setMessage({ ok: true, text: `「${r.label}」を ${md(d.start)} → ${md(d.end)} にしました` });
       router.refresh();
     } else {
       const j = res ? ((await res.json().catch(() => null)) as { error?: string } | null) : null;
@@ -383,7 +383,7 @@ export function Gantt({
                         <div
                           className={`gantt-bar ${tone} ${r.editable ? "is-editable" : ""} ${dragging ? "is-dragging" : ""}`}
                           style={{ left, width: Math.max(w, 4) }}
-                          title={`${r.label}　${md(range.start)}〜${md(range.end)}${r.derived ? "（タスクの範囲）" : ""}`}
+                          title={`${r.label}　${md(range.start)} → ${md(range.end)}${r.derived ? "（タスクの範囲）" : ""}`}
                           aria-label={`${r.label} ${md(range.start)}から${md(range.end)}`}
                           onPointerDown={(e) => onPointerDown(e, r, "move")}
                           onPointerMove={(e) => onPointerMove(e, r)}
@@ -396,7 +396,7 @@ export function Gantt({
                               <div className="gantt-handle gantt-handle-end" onPointerDown={(e) => onPointerDown(e, r, "end")} />
                             </>
                           ) : null}
-                          {dragging ? <span className="gantt-bar-tip">{md(drag.start)}〜{md(drag.end)}</span> : null}
+                          {dragging ? <span className="gantt-bar-tip">{md(drag.start)} → {md(drag.end)}</span> : null}
                         </div>
                       ) : r.kind !== "group" ? (
                         <span className="gantt-undated">日付未設定</span>

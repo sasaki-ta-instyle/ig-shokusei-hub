@@ -58,6 +58,20 @@ export function formatDate(iso: string | null | undefined, options: { withYear?:
   return options.withYear ? `${m[1]}/${md}` : md;
 }
 
+/** 日程の矢印。開始 → 終わり（締め切り・終了日）の並びはどの画面もこれでつなぐ。 */
+export const DATE_ARROW = "→";
+
+/**
+ * 日程（開始 → 終わり）。formatDateRange('2026-12-22', '2026-12-24') → "12/22 → 12/24"。
+ * 片方だけなら "12/22 →" / "→ 12/24"、どちらも無ければ "—"。
+ */
+export function formatDateRange(start: string | null | undefined, end: string | null | undefined, options: { withYear?: boolean } = {}): string {
+  if (!start && !end) return "—";
+  if (!end) return `${formatDate(start, options)} ${DATE_ARROW}`;
+  if (!start) return `${DATE_ARROW} ${formatDate(end, options)}`;
+  return `${formatDate(start, options)} ${DATE_ARROW} ${formatDate(end, options)}`;
+}
+
 /** 'YYYY-MM-DD' → "2026/10"（年と月だけ）。 */
 export function formatYearMonth(iso: string | null | undefined): string {
   if (!iso) return "—";
