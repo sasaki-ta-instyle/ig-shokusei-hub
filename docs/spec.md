@@ -550,7 +550,7 @@ AUTH_MODE=open では本人確認が無いため、回答・結果・運用を�
 
 期日が近いもの・過ぎたもの・書いていないものを、毎朝 1 人 1 通の Slack DM で知らせる。画面を開かなくても、自分が動かすものが分かるようにするため。期日の前は動かす本人だけに届け、過ぎたら上の人にも届ける。前もって知らせて間に合わせ、遅れたら止まっている理由を上の人が拾えるようにする。
 
-- いつ：営業日の 9:30（日本時間）。サーバの deploy ユーザーの crontab が毎日 `/var/www/_shared/scripts/ig-shokusei-hub-notify.sh` を呼び（CRON_SECRET は env ファイルから読む。結果は `/var/www/app/ig-shokusei-hub/shared/cron.log`）、土日・祝日（`lib/onoff/holidays.ts`）と勤務ルールの年末年始休暇（work_rules の yearEndFrom〜yearEndTo）は `/api/cron/notify` が送らずに `{skipped:"holiday"}` を返す。止める設定（オプトアウト）は無い。試しに一部の人だけへ送るときは env `NOTIFY_ONLY` に handle（メールの @ より前）をカンマ区切りで書く（`lib/notify/only.ts`。書いていない・空なら全員、書いてあればほかの人は skipped に「試しの送り先に入っていない」と出して送らない）。届け先は個人の DM だけ（チャンネルには出さない）
+- いつ：営業日の 9:50（日本時間）。サーバの deploy ユーザーの crontab が毎日 `/var/www/_shared/scripts/ig-shokusei-hub-notify.sh` を呼び（CRON_SECRET は env ファイルから読む。結果は `/var/www/app/ig-shokusei-hub/shared/cron.log`）、土日・祝日（`lib/onoff/holidays.ts`）と勤務ルールの年末年始休暇（work_rules の yearEndFrom〜yearEndTo）は `/api/cron/notify` が送らずに `{skipped:"holiday"}` を返す。止める設定（オプトアウト）は無い。試しに一部の人だけへ送るときは env `NOTIFY_ONLY` に handle（メールの @ より前）をカンマ区切りで書く（`lib/notify/only.ts`。書いていない・空なら全員、書いてあればほかの人は skipped に「試しの送り先に入っていない」と出して送らない）。届け先は個人の DM だけ（チャンネルには出さない）
 
 ### 載せる日（`lib/notify/reminder.ts`）
 

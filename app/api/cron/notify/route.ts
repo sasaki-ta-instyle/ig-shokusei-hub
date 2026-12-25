@@ -1,5 +1,5 @@
 /**
- * 毎朝の通知（POST /api/cron/notify。サーバの crontab が平日も休日も毎朝 9:30 に呼び、土日・祝日はここで止める）。
+ * 毎朝の通知（POST /api/cron/notify。サーバの crontab が平日も休日も毎朝 9:50 に呼び、土日・祝日はここで止める）。
  * ログインの代わりにヘッダ X-Cron-Secret（= CRON_SECRET）で通す。無い・違う → 401、env が無い → 503。
  * ?dryRun=1 で送らずに中身（preview）と送らない人（skipped）を返す。dryRun のときだけ ?today=YYYY-MM-DD で日付を変えて確かめられる。
  * env NOTIFY_ONLY（handle のカンマ区切り）があれば、その人たちにだけ送る（lib/notify/only）。
