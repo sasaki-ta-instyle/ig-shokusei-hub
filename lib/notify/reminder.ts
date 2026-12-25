@@ -55,13 +55,6 @@ export function reminderHorizon(today: Date, isDay: NotifyDayFn): Date {
   return addDays(nextNotifyDay(today, isDay), Math.max(...REMIND_BEFORE_DAYS));
 }
 
-/** from より後で to 以下の送る日の数（from < d ≤ to）。期限切れが何営業日続いているかに使う。 */
-export function notifyDaysBetween(from: Date, to: Date, isDay: NotifyDayFn): number {
-  let n = 0;
-  for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (isDay(d)) n++;
-  return n;
-}
-
 /** 月曜 weekStart の週（月〜日）の最後の送る日。週がまるごと休みなら null。 */
 export function lastNotifyDayOfWeek(weekStart: Date, isDay: NotifyDayFn): Date | null {
   for (let i = 6; i >= 0; i--) {

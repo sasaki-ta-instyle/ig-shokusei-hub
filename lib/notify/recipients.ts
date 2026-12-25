@@ -22,9 +22,6 @@
 import type { NotifyMember } from "./digest";
 import type { DueStage } from "./reminder";
 
-/** ログの未入力を上長にも知らせる、期限切れの営業日の数。 */
-export const LOG_ESCALATE_BUSINESS_DAYS = 3;
-
 /** 職制長・上長（その職制にいる chief / lead。主か兼務）。 */
 export function shokuseiLeaders(members: readonly NotifyMember[], shokuseiId: number): number[] {
   return members.filter((m) => (m.role === "chief" || m.role === "lead") && m.shokuseiIds.includes(shokuseiId)).map((m) => m.id);
@@ -53,12 +50,6 @@ export function taskRecipients(stage: DueStage, t: { assigneeMemberId: number | 
 /** 入退社の手順は段にかかわらず担当者（未定なら担当区分の全員）だけ。 */
 export function onoffRecipients(s: { assigneeId: number | null; teamId: number }, teamMembers: readonly { teamId: number; memberId: number }[]): number[] {
   return s.assigneeId !== null ? [s.assigneeId] : uniq(teamMembers.filter((x) => x.teamId === s.teamId).map((x) => x.memberId));
-}
-
-/** ログの未入力。overdueBusinessDays は締めの日の翌日から今日までの送る日の数（期限切れでなければ 0）。 */
-export function logRecipients(memberId: number, overdueBusinessDays: number, members: readonly NotifyMember[]): number[] {
-  if (overdueBusinessDays < LOG_ESCALATE_BUSINESS_DAYS) return [memberId];
-  return uniq([memberId, directLead(members, memberId)]);
 }
 
 export function goalRecipients(stage: DueStage, memberId: number, members: readonly NotifyMember[]): number[] {

@@ -8,7 +8,7 @@ import { buildDigests, isNotifyDay, slackEscape, type DigestItem, type DigestPro
 import type { MemberFacts } from "@/lib/notify/expected";
 import { notExpectedReason } from "@/lib/notify/expected";
 import { goalBlockReason, goalItems, goalsProvider, type GoalPeriodDue } from "@/lib/notify/providers/goals";
-import { LOG_LOOKBACK_WEEKS, logBlockReason, logItems, logsProvider, logWeeks } from "@/lib/notify/providers/logs";
+import { logBlockReason, logItems, logsProvider } from "@/lib/notify/providers/logs";
 import { onoffBlockReason, onoffItems, onoffProvider, type OnoffStep } from "@/lib/notify/providers/onoff";
 import { projectItems, projectsProvider, type DueProject } from "@/lib/notify/providers/projects";
 import { taskItems, tasksProvider, type DueTask } from "@/lib/notify/providers/tasks";
@@ -16,8 +16,8 @@ import { companyTaskItems, companyTasksPath, companyTasksProvider, type DueCompa
 import { companyLinksProvider } from "@/lib/notify/providers/company-links";
 import { ordersInProvider, ordersOutProvider } from "@/lib/notify/providers/orders";
 import { proposalsInProvider, proposalsOutProvider } from "@/lib/notify/providers/proposals";
-import { directLead, LOG_ESCALATE_BUSINESS_DAYS } from "@/lib/notify/recipients";
-import { lastNotifyDayOfWeek, nextNotifyDay, notifyDaysBetween, reminderHorizon, reminderStage, type DueStage } from "@/lib/notify/reminder";
+import { directLead } from "@/lib/notify/recipients";
+import { lastNotifyDayOfWeek, nextNotifyDay, reminderHorizon, reminderStage, type DueStage } from "@/lib/notify/reminder";
 import { PROVIDERS } from "@/lib/notify/registry";
 import type { GoalAudience } from "@/lib/goals/audience";
 import { addDays, isoDate, parseDate } from "@/lib/onoff/dates";
@@ -492,8 +492,6 @@ describe("いつ載せるか（7 日前・3 日前・当日・期限切れ）", 
 
   it("DB の絞り込みの上限は 次の送る日 + 7 日。営業日の数え方・週の締めの日", () => {
     expect(reminderHorizon(D("2026-12-18"), isDay)).toEqual(D("2026-12-28"));
-    expect(notifyDaysBetween(D("2026-12-18"), D("2026-12-23"), isDay)).toBe(3); // 月火水
-    expect(notifyDaysBetween(D("2026-12-25"), D("2027-01-05"), isDay)).toBe(3); // 12/28・1/4・1/5
     expect(lastNotifyDayOfWeek(D("2026-12-14"), isDay)).toEqual(D("2026-12-18"));
     expect(lastNotifyDayOfWeek(D("2026-12-28"), isDay)).toEqual(D("2026-12-28")); // 12/29〜は年末年始休暇
     expect(lastNotifyDayOfWeek(D("2027-01-04"), isDay)).toEqual(D("2027-01-08"));
@@ -540,41 +538,26 @@ describe("やったことログの未入力", () => {
     logItems(ms, f, new Set(filled), D(on), isDay, (w) => `log/${w}`);
   const view = (items: DigestItem[]) => items.map((i) => [i.recipientMemberId, i.key, i.stage.kind === "overdue" ? `over${i.stage.days}` : i.stage.kind]);
 
-  it("今週と前の 4 週。締めの日（週の最後の送る日）を過ぎた週の 0 行を期限切れで出す。今週はまだ締めていない", () => {
-    expect(logWeeks(D("2026-12-21")).map(isoDate)).toEqual(["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]);
-    expect(LOG_LOOKBACK_WEEKS).toBe(4);
-    const items = run("2026-12-21", ["1#2026-11-23", "1#2026-11-30", "1#2026-12-07", "2#2026-11-23", "2#2026-11-30", "2#2026-12-07", "2#2026-12-14", "9#2026-11-23", "9#2026-11-30", "9#2026-12-07", "9#2026-12-14"]);
-    expect(view(items)).toEqual([[1, "log:1:2026-12-14", "over3"]]);
+  it("締めの日（週の最後の送る日・ふつうは金曜）に、その週が 0 行の本人へ「今日まで」。1 行でもあれば出さない", () => {
+    const items = run("2026-12-18", ["2#2026-12-14"]);
+    expect(view(items)).toEqual([
+      [1, "log:1:2026-12-14", "today"],
+      [9, "log:9:2026-12-14", "today"],
+    ]);
     expect(items[0].line).toBe("12/14（月）〜12/20（日）の週");
     expect(items[0].url).toBe("log/2026-12-14");
+    expect(run("2026-12-18", ["1#2026-12-14", "2#2026-12-14", "9#2026-12-14"])).toEqual([]);
   });
 
-  it("締めの日（金曜）に 0 行なら「今日まで」。1 行でもあれば出さない", () => {
-    const filledPast = ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"].flatMap((w) => [`1#${w}`, `2#${w}`, `9#${w}`]);
-    expect(view(run("2026-12-18", filledPast.filter((k) => !k.endsWith("12-14")).concat(["2#2026-12-14", "9#2026-12-14"])))).toEqual([[1, "log:1:2026-12-14", "today"]]);
-    expect(run("2026-12-18", filledPast)).toEqual([]);
+  it("does not send missing logs after the closing day (no overdue reminders, never to the lead)", () => {
+    for (const d of ["2026-12-14", "2026-12-17", "2026-12-21", "2026-12-22", "2026-12-23"]) expect(run(d)).toEqual([]);
   });
 
-  it(`does not send missing logs to the lead until ${LOG_ESCALATE_BUSINESS_DAYS} business days overdue, then marks them for the lead too`, () => {
-    const filled = ["2026-11-23", "2026-11-30", "2026-12-07"].flatMap((w) => [`1#${w}`, `2#${w}`, `9#${w}`]).concat(["2#2026-12-14", "9#2026-12-14"]);
-    expect(view(run("2026-12-22", filled))).toEqual([[1, "log:1:2026-12-14", "over4"]]); // 月火 = 2 営業日
-    const wed = run("2026-12-23", filled); // 月火水 = 3 営業日
-    expect(view(wed)).toEqual([
-      [1, "log:1:2026-12-14", "over5"],
-      [9, "log:1:2026-12-14", "over5"],
-    ]);
-    expect(wed[1].line).toBe("M1　12/14（月）〜12/20（日）の週");
-    expect(wed[1].url).toBeUndefined();
-    // 上長がアーカイブ済みなら本人だけ
-    expect(view(run("2026-12-23", filled, [mem(1, { leadMemberId: 9 }), mem(2), mem(9, { role: "lead", archived: true })]))).toEqual([[1, "log:1:2026-12-14", "over5"]]);
-  });
-
-  it("年末年始：休暇の前の週は 12/28（月）が締め。休暇明けの 1/4 は 1 営業日", () => {
+  it("年末年始：休暇の前の週は 12/28（月）が締め。休暇明けには出さない", () => {
     const one = [mem(1)];
     const f = new Map([[1, facts()]]);
-    const filled = ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"].map((w) => `1#${w}`);
-    expect(view(run("2026-12-28", filled, one, f))).toEqual([[1, "log:1:2026-12-28", "today"]]);
-    expect(view(run("2027-01-04", filled, one, f))).toEqual([[1, "log:1:2026-12-28", "over7"]]);
+    expect(view(run("2026-12-28", [], one, f))).toEqual([[1, "log:1:2026-12-28", "today"]]);
+    expect(run("2027-01-04", [], one, f)).toEqual([]);
   });
 
   it("書くことになっていない人・週は出さない（入社前の週・入社日なし・グレード I・社員以外・退職日のあと）", () => {
@@ -584,10 +567,10 @@ describe("やったことログの未入力", () => {
       [2, facts({ hireDate: null })],
       [3, facts({ grades: [{ effectiveOn: "2020-01-01", grade: "I" }] })],
       [4, facts({ employment: [{ effectiveOn: "2020-01-01", category: "non_employee" }] })],
-      [5, facts({ person: { status: "ACTIVE", leaveDate: "2026-12-03" } })], // 11/30 の週の締め（12/4）より前に退職
+      [5, facts({ person: { status: "ACTIVE", leaveDate: "2026-12-17" } })], // 締め（12/18）より前に退職
     ]);
-    const keys = run("2026-12-21", [], ms, f).map((i) => i.key);
-    expect(keys).toEqual(["log:5:2026-11-23", "log:1:2026-12-14"]);
+    const keys = run("2026-12-18", [], ms, f).map((i) => i.key);
+    expect(keys).toEqual(["log:1:2026-12-14"]);
   });
 
   it("オーナーには送らない", () => {
