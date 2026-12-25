@@ -4,7 +4,7 @@
  *
  * 表の形（タブ「ガントチャート」）：
  * - 6 行目が見出し（カテゴリ・大項目・中項目・小項目・担当・優先度・状態）。その右から 1 列＝1 日のカレンダー
- * - 4 行目の「年度開始日」の右のセルが、カレンダーの最初の列の日付。5 行目はカレンダーの日（数字）
+ * - 4 行目の「年度開始日」の右のセルが、カレンダーの最初の列の日付。5 行目はカレンダーの日（数字か、日だけ見せた日付）
  * - 7 行目から：カテゴリの欄だけが埋まった行は区分の見出し（例「<会社名> EC」）。その下が仕事の行
  * - 仕事の行の段階は、カレンダーの開始日のマスに名前を書き、終わりの日までを結合する
  *
@@ -136,7 +136,9 @@ export function parseGanttSheet(ranges: readonly ValueRange[], merges: readonly 
   const origin = labelAt >= 0 && typeof startRow[labelAt + 1] === "number" ? serialToIsoDate(startRow[labelAt + 1] as number) : null;
   if (origin === null) throw new SheetFormatError(`「${GANTT_TAB}」の ${START_DATE_ROW} 行目に「${START_DATE_LABEL}」の日付が見つかりません`);
   const firstDay = rowAt(g, DAY_ROW)[calendarStart];
-  if (firstDay !== Number(origin.slice(8, 10))) {
+  // 5 行目は日の数字か、日付（シリアル値を日だけ見せている）のどちらか
+  const firstDayOk = firstDay === Number(origin.slice(8, 10)) || (typeof firstDay === "number" && serialToIsoDate(firstDay) === origin);
+  if (!firstDayOk) {
     throw new SheetFormatError(`「${GANTT_TAB}」のカレンダーの最初の列の日（${String(firstDay ?? "空")}）が「${START_DATE_LABEL}」と合いません`);
   }
   const dateOf = (c: number) => addDays(origin, c - calendarStart);

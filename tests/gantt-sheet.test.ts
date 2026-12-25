@@ -93,6 +93,12 @@ describe("ガントチャート形式の会社DB", () => {
     const shifted = gantt(rows);
     shifted.values![4] = ["", "", "", "", "", "", "", 2, 3];
     expect(() => parseGanttSheet([shifted, settings], [], "ACME")).toThrow("合いません");
+    // 5 行目が日付（シリアル値）でも読める。1 日ずれていれば止める
+    const serials = gantt(rows);
+    serials.values![4] = ["", "", "", "", "", "", "", START, START + 1];
+    expect(parseGanttSheet([serials, settings], [], "ACME").projects).toHaveLength(3);
+    serials.values![4] = ["", "", "", "", "", "", "", START + 1];
+    expect(() => parseGanttSheet([serials, settings], [], "ACME")).toThrow("合いません");
   });
 
   it("タブで形を見分ける（一覧が無くガントチャートがあればガントチャート形式）", async () => {
