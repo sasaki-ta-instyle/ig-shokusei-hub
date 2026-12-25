@@ -157,6 +157,7 @@ export { personCost, sumPersonCosts, type PersonCost, type PersonCostIn, type Pe
 export { personalMonthly, type PersonalMonthly, type PersonalMonthRow } from "./personal-monthly";
 export { monthlyActual, monthlyBudget, monthlyPlanLines, sumPl, sumPlanPl } from "./monthly";
 export { recurringToolSpend, shokuseiToolExpenses, shokuseiToolMonthly, type ShokuseiToolIn } from "./shokusei-tools";
+export { staffPayExpenses, staffPayOn, staffPaySpend, type StaffMemberIn, type StaffPayIn } from "./staff-pay";
 export {
   agencyActualByCompany,
   agencyActualTotal,

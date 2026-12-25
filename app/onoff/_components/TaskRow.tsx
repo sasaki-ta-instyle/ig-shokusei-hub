@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { ActionForm, Button, Input, Select, Textarea } from "@/components/ui";
 import type { HrTaskStatus } from "@/db/schema";
 import { hubPrimaryDefault } from "@/lib/onoff/cases";
+import { STAFF_PAY_BASES, STAFF_PAY_BASIS_LABEL } from "@/lib/master-labels";
 import type { HubOptions } from "@/lib/onoff/task-queries";
 import type { TaskView } from "@/lib/onoff/task-view";
 import { deleteAdhocTask, resetTaskDue, setTaskStatus, updateCaseInputs, updateTask } from "../cases/actions";
@@ -192,6 +193,20 @@ function HubPanel({ t, hub, options }: { t: TaskView; hub: NonNullable<TaskView[
             options={[{ value: "", label: "選んでください", disabled: true }, ...(options?.shokusei ?? []).map((s) => ({ value: s.id, label: s.name }))]}
           />
           <Select label="上長" id={`hub-lead-${t.id}`} name="leadMemberId" defaultValue="" options={[{ value: "", label: "なし" }, ...(options?.leads ?? []).map((x) => ({ value: x.id, label: x.name }))]} />
+          {/* 社員以外（アルバイト・派遣・業務委託）は時給か月額。主な職制の PL の社員以外の人件費に自動で入る */}
+          {hub.category !== null && hub.category !== "employee" ? (
+            <>
+              <Select
+                label="数え方 *"
+                id={`hub-pay-basis-${t.id}`}
+                name="payBasis"
+                required
+                defaultValue={hub.category === "contractor" ? "monthly" : "hourly"}
+                options={STAFF_PAY_BASES.map((b) => ({ value: b, label: STAFF_PAY_BASIS_LABEL[b] }))}
+              />
+              <Input label="金額（円） *" id={`hub-pay-amount-${t.id}`} name="payAmount" type="number" min={1} step={1} required hint="主な職制の PL の社員以外の人件費に入ります（時給は承認済みのログの時間 × 時給）" />
+            </>
+          ) : null}
         </div>
       </ActionForm>
     );

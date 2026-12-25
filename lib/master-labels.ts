@@ -1,5 +1,5 @@
 /** マスタの表示名（業態・役割）。値の漏れは Record<…> の型で分かる。クライアントからも読める。 */
-import type { BusinessType, EmploymentCategory, MemberRole } from "@/db/schema";
+import type { BusinessType, EmploymentCategory, MemberRole, StaffPayBasis } from "@/db/schema";
 
 /** 業態の並び（選択肢・比率の表の列・並べ替えの順）。other は区分が決まっていない会社。 */
 export const BUSINESS_TYPES = [
@@ -58,6 +58,10 @@ export const EMPLOYMENT_CATEGORY_LABEL: Record<EmploymentCategory, string> = {
   dispatch: "派遣",
   contractor: "業務委託",
 };
+/** 社員以外の人の時給・月額の数え方（staff_pays.basis）。 */
+export const STAFF_PAY_BASES = ["hourly", "monthly"] as const satisfies readonly StaffPayBasis[];
+export const STAFF_PAY_BASIS_LABEL: Record<StaffPayBasis, string> = { hourly: "時給", monthly: "月額" };
+
 /** グレード I の人の呼び名（グループ会社の社長。人件費ではなく経費で持つ）。 */
 export const PRESIDENT_LABEL = "社長";
 

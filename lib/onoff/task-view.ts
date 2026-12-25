@@ -2,10 +2,10 @@
  * 手順 1 行の表示用の形（今週やること・案件のページで使う。ig-onoff の src/lib/views.ts）。純関数。
  * クライアント部品（app/onoff/_components/TaskRow.tsx）に渡すので、Date は文字列にしておく。
  */
-import type { HrCase, HrCaseTask, HrTaskStatus } from "@/db/schema";
+import type { EmploymentCategory, HrCase, HrCaseTask, HrTaskStatus } from "@/db/schema";
 import { caseEmails } from "./cases";
 import { caseBaseLabel, fmtDate, isoDate } from "./dates";
-import { INPUT_KEYS, isHubKey, type HubKey, type InputKey } from "./options";
+import { EMPLOYMENT_CATEGORY, INPUT_KEYS, isHubKey, type Employment, type HubKey, type InputKey } from "./options";
 
 export type TaskView = {
   id: number;
@@ -51,6 +51,8 @@ export type HubView = {
   /** 登録のときに入れておく値。 */
   /** shokuseiId：案件の職制（入社のとき選んだもの。主な職制の初期値）。 */
   prefill: { name: string; email: string; joinDate: string; shokuseiId: number | null };
+  /** 案件の雇用区分から決まる職制ハブの雇用区分。決められない古い値は null（登録のときに止める）。社員以外なら登録で時給・月額を入れる。 */
+  category: EmploymentCategory | null;
 };
 
 export function isInputKey(k: string | null): k is InputKey {
@@ -77,7 +79,14 @@ export function toTaskView({ t, c, teamName, assigneeName, doneByName, hubMember
     doneInfo:
       t.status === "DONE" && t.doneAt ? `完了 ${fmtDate(new Date(t.doneAt.getTime() + 9 * 3600_000))}${doneByName ? `・${doneByName}` : ""}` : null,
     input: isInputKey(key) ? { key, label: INPUT_KEYS[key], value: c[key] ?? "" } : null,
-    hub: isHubKey(key) ? { key, member: hubMember ?? null, prefill: { name: c.name, email: caseEmails(c.email)[0] ?? "", joinDate: isoDate(c.joinDate), shokuseiId: c.shokuseiId } } : null,
+    hub: isHubKey(key)
+      ? {
+          key,
+          member: hubMember ?? null,
+          prefill: { name: c.name, email: caseEmails(c.email)[0] ?? "", joinDate: isoDate(c.joinDate), shokuseiId: c.shokuseiId },
+          category: Object.hasOwn(EMPLOYMENT_CATEGORY, c.employment) ? EMPLOYMENT_CATEGORY[c.employment as Employment] : null,
+        }
+      : null,
     caseRef: { id: c.id, name: c.name, kind: c.kind, base: caseBaseLabel(c) },
   };
 }

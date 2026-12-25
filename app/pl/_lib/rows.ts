@@ -82,6 +82,8 @@ export function plRows(
   recurringToolPaid?: string | null,
   /** 代行の契約があるか・売上の実績が未入力の月（表示用）。省略は代行なし。 */
   agency?: { hasContracts: boolean; missingMonths: readonly string[] },
+  /** 社員以外の人件費のうち、単価から自動で入れた使った分（表示用の文字。無ければ null・省略）。 */
+  staffPayPaid?: string | null,
 ): PlRow[] {
   const view = { showLabor: labor.show, agencyLaborDerived: labor.agencyLaborDerived };
   const plan = snapshot ? planResult(snapshot) : null;
@@ -122,7 +124,8 @@ export function plRows(
       "staffLaborCost",
       "社員以外の人件費",
       [
-        "派遣・業務委託・アルバイト・社長（支払済み）。社外支出の種類「派遣・業務委託・アルバイト・社長」で入れる",
+        "派遣・業務委託・アルバイト・社長（支払済み）。主な職制がこの職制の社員以外の人は、入退社で入れた時給・月額から自動で入る。それ以外は社外支出の種類「派遣・業務委託・アルバイト・社長」で入れる",
+        staffPayPaid && labor.show ? `うち時給・月額から ${staffPayPaid}` : null,
         legacyPlan ? "目標は分ける前に確定したため無い" : null,
         labor.show ? null : "円は職制長・上長が見られます",
       ]

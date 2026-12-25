@@ -12,7 +12,7 @@ import { showGeneralRatio } from "@/lib/general-ratio";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { DownloadSimple, Wallet as WalletIcon } from "@phosphor-icons/react/dist/ssr";
 import { db, schema } from "@/db/client";
 import { ActionForm, Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
@@ -115,7 +115,19 @@ export default async function PlPage({
     },
     result.recurringTool.paid > 0 ? man(result.recurringTool.paid) : null,
     { hasContracts: result.agency !== null, missingMonths: agencyMissingMonths.map(monthLabel) },
+    result.staffPay.paid > 0 ? man(result.staffPay.paid) : null,
   );
+  // 社員以外の期間なのに時給・月額が無い人（その分は社員以外の人件費に入っていない）。円を見られる人にだけ出す
+  const missingStaffPayNames =
+    showLabor && result.missingStaffPayMemberIds.length > 0
+      ? (
+          await db
+            .select({ name: schema.members.name })
+            .from(schema.members)
+            .where(inArray(schema.members.id, [...result.missingStaffPayMemberIds]))
+            .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
+        ).map((m) => m.name)
+      : [];
   const basis = result.basis;
   // 給与の内訳（給与・法定福利費）は管理者だけ。職制長などには人件費（込み）までを出す
   const showSalary = can(actor, "master.edit", null);
@@ -233,7 +245,12 @@ export default async function PlPage({
         ) : null}
         {result.expensedHours > 0 ? (
           <p className="mt-3 text-xs text-muted">
-            使った時間のうち {formatHours(result.expensedHours)} は社長・社員以外（アルバイト・派遣・業務委託）の時間です。社員以外の人件費（社外支出の種類「派遣・業務委託・アルバイト・社長」）で持つので、人件費の円には入りません。
+            使った時間のうち {formatHours(result.expensedHours)} は社長・社員以外（アルバイト・派遣・業務委託）の時間です。社員以外の人件費で持つので、人件費の円には入りません。
+          </p>
+        ) : null}
+        {missingStaffPayNames.length > 0 ? (
+          <p className="mt-3 text-xs text-error">
+            社員以外（アルバイト・派遣・業務委託）なのに時給・月額が入っていない人がいて、その分は社員以外の人件費に入っていません：{missingStaffPayNames.join("、")}。入退社の社員のページで時給か月額を入れてください。
           </p>
         ) : null}
         {result.missingWage || result.unapproved.missingWage ? (

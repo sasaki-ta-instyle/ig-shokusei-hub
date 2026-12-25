@@ -830,6 +830,34 @@ export const employmentChanges = pgTable(
   (t) => [unique("employment_changes_member_effective_uq").on(t.memberId, t.effectiveOn)],
 );
 
+/** 社員以外（アルバイト・派遣・業務委託）の人の費用の数え方。hourly = 時給 × 承認済みのログの時間、monthly = 月額。 */
+export const staffPayBasisEnum = pgEnum("staff_pay_basis", ["hourly", "monthly"]);
+export type StaffPayBasis = (typeof staffPayBasisEnum.enumValues)[number];
+
+/**
+ * 社員以外（アルバイト・派遣・業務委託）の人の単価の履歴（適用日ごと）。その人の主な職制の PL の「社員以外の人件費」に自動で入る
+ * （lib/pl/staff-pay.ts）。amount = 0 の行はそこでやめる。雇用区分が社員の週・月には使わない。
+ */
+export const staffPays = pgTable(
+  "staff_pays",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    effectiveOn: date("effective_on").notNull(),
+    basis: staffPayBasisEnum("basis").notNull(),
+    /** 円。時給か月額（basis による）。 */
+    amount: integer("amount").notNull(),
+    note: text("note"),
+    createdBy: integer("created_by")
+      .notNull()
+      .references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("staff_pays_member_effective_uq").on(t.memberId, t.effectiveOn), check("staff_pays_amount_nonneg", sql`${t.amount} >= 0`)],
+);
+
 /** 報酬（月収・年収、円）の履歴。 */
 export const compensationRecords = pgTable(
   "compensation_records",

@@ -63,6 +63,8 @@ export type ExpenseIn = {
   spentOn: string;
   /** 職制インフラ（毎月）から作った行（lib/pl/shokusei-tools.ts）。登録した社外支出は省略。 */
   recurringTool?: true;
+  /** 社員以外の人の単価から作った行（lib/pl/staff-pay.ts）。登録した社外支出は省略。 */
+  staffPay?: true;
 };
 
 /** 会社 id が無い行（グループ全体向けなど）の内訳キー。 */

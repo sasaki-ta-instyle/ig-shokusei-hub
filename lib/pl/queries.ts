@@ -32,6 +32,7 @@ import { monthlyPayroll, type PayrollMonth } from "./payroll";
 import { personCost, type PersonCost, type PersonCostAccountIn } from "./person-cost";
 import { parsePlanSnapshot } from "./plan";
 import { shokuseiToolExpenses, type ShokuseiToolIn } from "./shokusei-tools";
+import { staffPayExpenses } from "./staff-pay";
 import { computeAgency, type AgencyContractIn, type AgencyResult } from "./agency";
 import { computeShokuseiPl, planPl, type CompanyPl, type PlPlanResult, type PlResult, type ShokuseiPlInput, type ShokuseiPlResult } from "./pl";
 import type { CompanyRatioSet } from "./company-ratio";
@@ -134,6 +135,65 @@ async function loadToolsByMember(): Promise<Map<number, MemberTool[]>> {
     })
     .from(schema.memberTools);
   return groupByMember(rows);
+}
+
+/**
+ * 社員以外の人の費用（lib/pl/staff-pay.ts）を、その職制・期の社外支出の行にする。
+ * 主な職制がこの職制のメンバー（アーカイブ済みも）のうち、雇用区分の行か単価の行があるものだけ読む（社員だけの職制では何も読まない）。
+ */
+async function loadStaffPayExpenses(shokuseiId: number, period: PeriodRow, today: string) {
+  const months = periodMonths(period.startDate, period.endDate);
+  const M = schema.members;
+  const rows = await db
+    .select({ id: M.id, hireDate: M.hireDate, archivedAt: M.archivedAt })
+    .from(M)
+    .where(
+      and(
+        eq(M.primaryShokuseiId, shokuseiId),
+        or(
+          sql`exists (select 1 from ${schema.employmentChanges} e where e.member_id = ${M.id})`,
+          sql`exists (select 1 from ${schema.staffPays} p where p.member_id = ${M.id})`,
+        ),
+      ),
+    );
+  if (rows.length === 0) return { expenses: [], missingMemberIds: [] };
+  const ids = rows.map((r) => r.id);
+  const [employment, pays, logs] = await Promise.all([
+    db
+      .select({ memberId: schema.employmentChanges.memberId, effectiveOn: schema.employmentChanges.effectiveOn, category: schema.employmentChanges.category })
+      .from(schema.employmentChanges)
+      .where(inArray(schema.employmentChanges.memberId, ids)),
+    db
+      .select({ memberId: schema.staffPays.memberId, effectiveOn: schema.staffPays.effectiveOn, basis: schema.staffPays.basis, amount: schema.staffPays.amount })
+      .from(schema.staffPays)
+      .where(inArray(schema.staffPays.memberId, ids)),
+    db
+      .select({ memberId: schema.workLogs.memberId, companyId: schema.workLogs.companyId, weekStart: schema.workLogs.weekStart, hours: schema.workLogs.hours })
+      .from(schema.workLogs)
+      .where(
+        and(
+          inArray(schema.workLogs.memberId, ids),
+          gte(schema.workLogs.weekStart, period.startDate),
+          lte(schema.workLogs.weekStart, period.endDate),
+          approvedLog,
+        ),
+      ),
+  ]);
+  const employmentOf = groupByMember(employment);
+  const paysOf = groupByMember(pays);
+  return staffPayExpenses({
+    shokuseiId,
+    months,
+    today,
+    members: rows.map((r) => ({
+      id: r.id,
+      hireDate: r.hireDate,
+      archivedOn: r.archivedAt ? todayIso(r.archivedAt) : null,
+      employment: employmentOf.get(r.id) ?? [],
+      pays: paysOf.get(r.id) ?? [],
+    })),
+    logs: logs.map((l) => ({ ...l, hours: Number(l.hours) })),
+  });
 }
 
 /** 職制インフラ（その職制の全行）。 */
@@ -508,6 +568,7 @@ export async function loadAgencyLaborDerived(shokuseiId: number): Promise<boolea
  * - タスク：この職制が依頼元（プロジェクトの職制）か受け手のもの。検収済みは検収日が期内のもの、未検収はすべて（約束済み）
  * - ログ：この職制として書かれ、週が期内で、承認済みのもの
  * - 社外支出：この職制・この期のもの ＋ 職制インフラ（毎月。lib/pl/shokusei-tools.ts が月ごとの行にする）
+ *   ＋ 主な職制がこの職制の社員以外の人の単価から出した社員以外の人件費（lib/pl/staff-pay.ts）
  * wageOf を渡さなければ loadWageLookup で読む（何職制も続けて出すときは 1 回読んで渡す）。
  */
 export async function loadShokuseiPlInput(
@@ -518,7 +579,7 @@ export async function loadShokuseiPlInput(
   const period = await getPeriod(periodId);
   const today = options.today ?? todayIso();
 
-  const [wageOf, payroll, companies, companyRatios, ratioRows, assignmentRows, taskRows, logRows, expenseRows, shokuseiTools] = await Promise.all([
+  const [wageOf, payroll, companies, companyRatios, ratioRows, assignmentRows, taskRows, logRows, expenseRows, shokuseiTools, staffPay] = await Promise.all([
     options.wageOf ?? loadWageLookup(),
     loadPayrollByMonth(shokuseiId, period),
     loadCompanies(periodId),
@@ -577,6 +638,7 @@ export async function loadShokuseiPlInput(
       .from(schema.expenses)
       .where(and(eq(schema.expenses.shokuseiId, shokuseiId), eq(schema.expenses.periodId, periodId))),
     loadShokuseiTools(shokuseiId),
+    loadStaffPayExpenses(shokuseiId, period, today),
   ]);
 
   const tasks: TaskIn[] = taskRows.map(({ status, ...t }) => ({ ...t, canceled: status === "canceled" }));
@@ -611,7 +673,8 @@ export async function loadShokuseiPlInput(
       status: e.status,
       amount: e.amount,
       spentOn: e.spentOn,
-    })).concat(shokuseiToolExpenses({ shokuseiId, months: periodMonths(period.startDate, period.endDate), tools: shokuseiTools, today })),
+    })).concat(shokuseiToolExpenses({ shokuseiId, months: periodMonths(period.startDate, period.endDate), tools: shokuseiTools, today }), staffPay.expenses),
+    missingStaffPayMemberIds: staffPay.missingMemberIds,
     today,
     asOfWeekStart: mondayOf(today),
     periodEnd: period.endDate,

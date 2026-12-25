@@ -12,7 +12,8 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { assertCan } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
-import { EMPLOYMENT_CATEGORY_LABEL } from "@/lib/master-labels";
+import { EMPLOYMENT_CATEGORY_LABEL, STAFF_PAY_BASIS_LABEL } from "@/lib/master-labels";
+import { readStaffPay } from "@/lib/members/staff-pay";
 import { insertEmploymentChange } from "@/lib/members/employment";
 import { archiveMemberFromOnoff, createHubMember } from "@/lib/members/hub-member";
 import { hubEmploymentRow } from "@/lib/onoff/options";
@@ -63,13 +64,16 @@ export async function registerHubMember(_prev: ActionResult, fd: FormData): Prom
       if (person.memberId) throw new v.ValidationError("すでに職制ハブのメンバーにひも付いています");
       // 雇用区分は作る前に決める（選択肢に無い古い値なら止める）
       const employment = hubEmploymentRow(c, todayIso());
+      // 社員以外は時給か月額が要る（主な職制の PL の社員以外の人件費に自動で入る。lib/pl/staff-pay.ts）。適用日は雇用区分と同じ
+      const pay = employment.category === "employee" ? null : readStaffPay(fd, { min: 1 });
       const m = await createHubMember(tx, input);
       await insertEmploymentChange(tx, { memberId: m.id, ...employment, createdBy: actor.id });
+      if (pay) await tx.insert(schema.staffPays).values({ memberId: m.id, effectiveOn: employment.effectiveOn, ...pay, note: employment.note, createdBy: actor.id });
       await tx.update(P).set({ memberId: m.id, updatedAt: new Date() }).where(eq(P.id, person.id));
       // 名前・メールはメンバーの値に、メンバーの入社日は社員の入社日にそろえる
       await syncMemberPair(tx, m.id);
       await tx.update(T).set(taskStatusPatch("DONE", actor.id, new Date())).where(eq(T.id, t.id));
-      await writeAudit(tx, actor, { entity: "person", entityId: person.id, personId: person.id, action: "職制ハブに登録", summary: `${c.name}：職制ハブのメンバー「${input.name}」（${input.email}、${EMPLOYMENT_CATEGORY_LABEL[employment.category]}）を作成してひも付け` });
+      await writeAudit(tx, actor, { entity: "person", entityId: person.id, personId: person.id, action: "職制ハブに登録", summary: `${c.name}：職制ハブのメンバー「${input.name}」（${input.email}、${EMPLOYMENT_CATEGORY_LABEL[employment.category]}${pay ? `・${STAFF_PAY_BASIS_LABEL[pay.basis]} ${pay.amount.toLocaleString("ja-JP")} 円` : ""}）を作成してひも付け` });
       await writeAudit(tx, actor, { entity: "task", entityId: t.id, personId: person.id, action: "完了", summary: `${c.name}：${t.title}` });
       return input.name;
     });

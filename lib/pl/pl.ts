@@ -10,6 +10,7 @@ import { companyRatioBudget, type CompanyRatioLine, type CompanyRatioSet } from 
 import { externalSpend } from "./expenses";
 import { agencyActualByCompany, agencyActualTotal, agencyPlanTotal, type AgencyResult } from "./agency";
 import { recurringToolSpend } from "./shokusei-tools";
+import { staffPaySpend } from "./staff-pay";
 import { laborCommitted, laborCost, logHours, recentWeeklyAverageCost, remainingWeeks, expensedHours } from "./labor";
 import { internalOrders, internalOrdersCommitted, internalSales, isInternalOrder } from "./orders";
 import { NO_COMPANY, type AssignmentIn, type CompanyIn, type CompanyKey, type ExpenseIn, type RatioIn, type TaskIn, type WorkLogIn } from "./types";
@@ -108,6 +109,8 @@ export type ShokuseiPlInput = {
   /** today を含む週の月曜。 */
   asOfWeekStart: string;
   periodEnd: string;
+  /** 社員以外の期間なのに単価（staff_pays）が無い人（主な職制がこの職制。lib/pl/staff-pay.ts）。省略は無し。 */
+  missingStaffPayMemberIds?: readonly number[];
 };
 
 /** 予算の 2 つの出し方。使っているのは kind の方、もう片方は比べる数字。 */
@@ -196,6 +199,10 @@ export type ShokuseiPlResult = {
   expensedHours: number;
   /** 社外支出のうち職制インフラ（毎月）の分（lib/pl/shokusei-tools.ts）。 */
   recurringTool: { paid: number; committed: number };
+  /** 社員以外の人件費のうち、単価から自動で入れた分（lib/pl/staff-pay.ts）。 */
+  staffPay: { paid: number; committed: number };
+  /** 社員以外の期間なのに単価が無い人。その分は社員以外の人件費に入っていない。 */
+  missingStaffPayMemberIds: readonly number[];
   /** 代行（実績の合計は actual.agencySales、目標の合計は plan）。代行のプロジェクトが無ければ null。 */
   agency: (AgencyResult & { plan: number }) | null;
 };
@@ -278,6 +285,8 @@ export function computeShokuseiPl(input: ShokuseiPlInput): ShokuseiPlResult {
     missingWage: labor.missingWage || avg.missingWage,
     expensedHours: expensedHours(input.logs, id, wageOf),
     recurringTool: recurringToolSpend(input.expenses, id),
+    staffPay: staffPaySpend(input.expenses, id),
+    missingStaffPayMemberIds: input.missingStaffPayMemberIds ?? [],
     agency: agency ? { ...agency, plan: agencyPlanTotal(agency) } : null,
   };
 }

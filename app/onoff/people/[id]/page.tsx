@@ -15,8 +15,21 @@ import { caseBaseLabel, fmtDate } from "@/lib/onoff/dates";
 import { loadAuditLogs } from "@/lib/onoff/queries";
 import { todayIso } from "@/lib/dates";
 import { loadEmploymentRows } from "@/lib/members/employment";
-import { employmentOn } from "@/lib/pl/wage";
+import { employmentOn, isNonEmployee } from "@/lib/pl/wage";
+import { staffPayOn } from "@/lib/pl/staff-pay";
+import type { EmploymentChangeIn } from "@/lib/pl/wage";
+
+/** 今の社員以外の期間が始まった日（記録を古い順に見て、社員から社員以外に変わった最後の日）。今が社員なら today。 */
+function nonEmployeeSince(rows: readonly EmploymentChangeIn[], today: string): string {
+  let since: string | null = null;
+  for (const r of [...rows].filter((x) => x.effectiveOn <= today).sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn))) {
+    if (r.category === "employee") since = null;
+    else since ??= r.effectiveOn;
+  }
+  return since ?? today;
+}
 import { EmploymentEditor } from "../../../admin/tabs/EmploymentEditor";
+import { StaffPayEditor } from "../../../admin/tabs/StaffPayEditor";
 import { AccountFields } from "../../_components/AccountFields";
 import { PersonFields, type LinkedMemberView } from "../../_components/PersonFields";
 import { can } from "@/lib/authz";
@@ -55,6 +68,15 @@ export default async function OnoffPersonPage({
   const linkedMember = hubMembers.find((m) => m.id === p.memberId) ?? null;
   const linked: LinkedMemberView | null = linkedMember ? { ...linkedMember, canEditMember: can(actor, "master.edit", null) } : null;
   const employmentRows = p.memberId !== null ? ((await loadEmploymentRows([p.memberId])).get(p.memberId) ?? []) : null;
+  // 社員以外の人の時給・月額（主な職制の PL の社員以外の人件費に自動で入る）
+  const staffPayRows =
+    p.memberId !== null
+      ? await db
+          .select({ id: schema.staffPays.id, effectiveOn: schema.staffPays.effectiveOn, basis: schema.staffPays.basis, amount: schema.staffPays.amount, note: schema.staffPays.note })
+          .from(schema.staffPays)
+          .where(eq(schema.staffPays.memberId, p.memberId))
+          .orderBy(desc(schema.staffPays.effectiveOn))
+      : [];
   const today = todayIso();
   const live = accounts.filter((r) => r.a.status !== "DELETED");
   const gone = accounts.filter((r) => r.a.status === "DELETED");
@@ -214,6 +236,17 @@ export default async function OnoffPersonPage({
           {p.memberId !== null && employmentRows !== null ? (
             <Card title="職制ハブの雇用区分">
               <EmploymentEditor memberId={p.memberId} rows={employmentRows} current={employmentOn(employmentRows, today)} today={today} />
+            </Card>
+          ) : null}
+          {/* 今が社員以外か、記録があるときだけ（社員だけの人には出さない） */}
+          {p.memberId !== null && employmentRows !== null && (isNonEmployee(employmentOn(employmentRows, today)) || staffPayRows.length > 0) ? (
+            <Card title="社員以外の時給・月額">
+              <StaffPayEditor
+                memberId={p.memberId}
+                rows={staffPayRows}
+                current={staffPayOn(staffPayRows, today)}
+                defaultEffectiveOn={staffPayRows.length > 0 ? today : nonEmployeeSince(employmentRows, today)}
+              />
             </Card>
           ) : null}
           <Fold title="社員情報を編集">
