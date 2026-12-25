@@ -169,14 +169,31 @@ describe("authz", () => {
     const sub = { memberId: 20, shokuseiIds: [CR], leadMemberId: 10, role: "member" as const };
     const prLead = { memberId: 22, shokuseiIds: [PR], leadMemberId: null, role: "lead" as const };
     const prTrioMember = { memberId: 21, shokuseiIds: [PR], leadMemberId: 99, role: "member" as const };
-    expect(can(admin, "log.approve", { logShokuseiId: CR, author: sub })).toBe(true);
-    expect(can(chief, "log.approve", { logShokuseiId: PR, author: prLead })).toBe(true);
+    expect(can(admin, "log.approve", { logShokuseiId: CR, author: sub, authorPrimaryShokuseiId: CR })).toBe(true);
+    expect(can(chief, "log.approve", { logShokuseiId: PR, author: prLead, authorPrimaryShokuseiId: PR })).toBe(true);
     // 上長のいるメンバーのログは上長が承認する（職制長はメンバー全員までは見ない）
-    expect(can(chief, "log.approve", { logShokuseiId: PR, author: prTrioMember })).toBe(false);
-    expect(can(chief, "log.approve", { logShokuseiId: CR, author: sub })).toBe(false);
-    expect(can(lead, "log.approve", { logShokuseiId: CR, author: sub })).toBe(true);
-    expect(can(lead, "log.approve", { logShokuseiId: PR, author: prTrioMember })).toBe(false);
-    expect(can(member, "log.approve", { logShokuseiId: PR, author: prLead })).toBe(false);
+    expect(can(chief, "log.approve", { logShokuseiId: PR, author: prTrioMember, authorPrimaryShokuseiId: PR })).toBe(false);
+    expect(can(chief, "log.approve", { logShokuseiId: CR, author: sub, authorPrimaryShokuseiId: CR })).toBe(false);
+    expect(can(lead, "log.approve", { logShokuseiId: CR, author: sub, authorPrimaryShokuseiId: CR })).toBe(true);
+    expect(can(lead, "log.approve", { logShokuseiId: PR, author: prTrioMember, authorPrimaryShokuseiId: PR })).toBe(false);
+    expect(can(member, "log.approve", { logShokuseiId: PR, author: prLead, authorPrimaryShokuseiId: PR })).toBe(false);
+  });
+
+  it("兼務先の職制として書いたログは、上長ラインではなくその兼務先の職制長が承認する", () => {
+    // 主な職制は CR、兼務で PR。上長は id 10（lead の見え方の人）
+    const crossMember = { memberId: 30, shokuseiIds: [CR, PR], leadMemberId: 10, role: "member" as const };
+    const asPr = { logShokuseiId: PR, author: crossMember, authorPrimaryShokuseiId: CR };
+    const asCr = { logShokuseiId: CR, author: crossMember, authorPrimaryShokuseiId: CR };
+    expect(can(chief, "log.approve", asPr)).toBe(true); // PR の職制長（上長ラインでなくても）
+    expect(can(lead, "log.approve", asPr)).toBe(false); // does not let the primary-line lead approve rows written for another shokusei
+    expect(can(lead, "log.approve", asCr)).toBe(true); // 主な職制の行は今までどおり上長
+    expect(can(chief, "log.approve", asCr)).toBe(false); // PR の職制長は CR の行を承認しない
+    const crChief = actor("chief", { id: 40, primaryShokuseiId: CR, shokuseiIds: new Set([CR]) });
+    expect(can(crChief, "log.approve", asPr)).toBe(false); // 兼務先にいない職制長は承認しない
+    expect(can(admin, "log.approve", asPr)).toBe(true);
+    expect(can(member, "log.approve", asPr)).toBe(false);
+    // 主な職制が無い人は上長ラインのまま
+    expect(can(lead, "log.approve", { ...asPr, authorPrimaryShokuseiId: null })).toBe(true);
   });
 
   it("台帳：admin 全員、chief は自職制の上長＋上長のいない人、lead 部下＋自分、member 自分だけ", () => {
@@ -320,7 +337,7 @@ describe("オーナー（members.is_owner）— 評価面談で全員のペー�
     expect(can(owner, "r360.admin", null)).toBe(false);
     expect(can(owner, "project.editContent", privateElsewhere)).toBe(false);
     expect(can(owner, "archive.delete", null)).toBe(false);
-    expect(can(owner, "log.approve", { logShokuseiId: CR, author: someone })).toBe(false);
+    expect(can(owner, "log.approve", { logShokuseiId: CR, author: someone, authorPrimaryShokuseiId: CR })).toBe(false);
   });
 
   it("isOwner が無い・false の人は広がらない", () => {

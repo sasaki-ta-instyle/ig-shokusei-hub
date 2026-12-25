@@ -103,7 +103,7 @@ export async function getPendingForApprover(actor: Actor): Promise<PendingLog[]>
   return rows
     .filter((r) => {
       const m = members.get(r.memberId);
-      return m !== undefined && can(actor, "log.approve", { logShokuseiId: r.shokuseiId, author: m.ref });
+      return m !== undefined && can(actor, "log.approve", { logShokuseiId: r.shokuseiId, author: m.ref, authorPrimaryShokuseiId: m.primaryShokuseiId });
     })
     .map((r) => ({ ...r, hours: Number(r.hours), memberName: members.get(r.memberId)!.name }));
 }

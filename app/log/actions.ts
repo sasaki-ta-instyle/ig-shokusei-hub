@@ -207,11 +207,11 @@ export async function approveLogs(_prev: ActionFormResult, fd: FormData): Promis
     if (logs.some((l) => l.approvedAt !== null)) throw new v.ValidationError("すでに承認済みの行が含まれています。画面を更新してください");
     if (logs.some((l) => l.memberId === actor.id)) throw new v.ValidationError("自分のログは承認できません");
 
-    const refs = new Map((await loadMemberRefs([...new Set(logs.map((l) => l.memberId))])).map((m) => [m.id, m.ref]));
+    const refs = new Map((await loadMemberRefs([...new Set(logs.map((l) => l.memberId))])).map((m) => [m.id, m]));
     for (const l of logs) {
       const author = refs.get(l.memberId);
       if (!author) throw new v.ValidationError("ログを書いたメンバーが見つかりません");
-      assertCan(actor, "log.approve", { logShokuseiId: l.shokuseiId, author }); // 1 行でも権限外なら 403
+      assertCan(actor, "log.approve", { logShokuseiId: l.shokuseiId, author: author.ref, authorPrimaryShokuseiId: author.primaryShokuseiId }); // 1 行でも権限外なら 403
     }
 
     const r = await db

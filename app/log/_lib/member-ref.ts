@@ -7,7 +7,7 @@ import { db, schema } from "@/db/client";
 import type { MemberRef } from "@/lib/authz";
 import { employeesOnly } from "@/lib/members/scope";
 
-export type MemberWithRef = { id: number; name: string; archived: boolean; ref: MemberRef };
+export type MemberWithRef = { id: number; name: string; archived: boolean; primaryShokuseiId: number | null; ref: MemberRef };
 
 /** ids を省くと全メンバー。社員だけ（外部の人は台帳・目標シート・組織図・人のページの対象にしないので返さない）。 */
 export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWithRef[]> {
@@ -50,6 +50,7 @@ export async function loadMemberRefs(ids?: readonly number[]): Promise<MemberWit
         id: r.id,
         name: r.name,
         archived: r.archivedAt !== null,
+        primaryShokuseiId: r.primaryShokuseiId,
         ref: { memberId: r.id, shokuseiIds: [...s], leadMemberId: r.leadMemberId, role: r.role, upperLeadIds: upperOf(r.id) },
       };
     });

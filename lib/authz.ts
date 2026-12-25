@@ -104,7 +104,11 @@ export type Resources = {
   /** ログ入力（自分の分だけ）。 */
   "log.write": { memberId: number };
   /** ログ承認。log の職制と、ログを書いたメンバー。 */
-  "log.approve": { logShokuseiId: number; author: MemberRef };
+  /**
+   * authorPrimaryShokuseiId：書いた人の主な職制。兼務先の職制として書いた行（logShokuseiId ≠ 主な職制）は、
+   * 上長ラインではなく、その兼務先の職制長が承認する（兼務先の仕事の中身を見られるのはその職制の長のため）。
+   */
+  "log.approve": { logShokuseiId: number; author: MemberRef; authorPrimaryShokuseiId: number | null };
   /** 自分のログを承認なしで実績に入れる（書いた時点で本人の承認済み）。職制長（実務の役割）だけ。上に承認する人がいないため。 */
   "log.selfApprove": { memberId: number };
   /** 台帳（工数・コスト）閲覧。対象メンバー。人ごとの円を出すかは cost.viewByMember で別に判定する。 */
@@ -244,6 +248,10 @@ export const isExternalActor = (actor: Actor) => actor.isExternal === true;
  * 職制長が台帳を見て・ログを承認する相手：自職制の上長。「直属の上長が見る」を上にのばしたもので、メンバー全員の台帳までは見ない。
  * 上長がいない人と、職制長が上長を兼ねている人は職制長が見る（design.md §8-8）。
  */
+/** 兼務先の職制として書いたログか（主な職制が無い人は上長ラインのまま）。 */
+const isCrossShokuseiLog = (r: { logShokuseiId: number; authorPrimaryShokuseiId: number | null }) =>
+  r.authorPrimaryShokuseiId !== null && r.logShokuseiId !== r.authorPrimaryShokuseiId;
+
 const chiefCovers = (a: Actor, r: MemberRef) =>
   r.shokuseiIds.some((id) => inOwnShokusei(a, id)) && (r.role === "lead" || r.leadMemberId === null || r.leadMemberId === a.id);
 
@@ -372,9 +380,9 @@ export const RULES: { [A in Action]: Rule<A> } = {
       case "admin":
         return true;
       case "chief":
-        return inOwnShokusei(a, r.logShokuseiId) && chiefCovers(a, r.author);
+        return inOwnShokusei(a, r.logShokuseiId) && (isCrossShokuseiLog(r) || chiefCovers(a, r.author));
       case "lead":
-        return r.author.leadMemberId === a.id;
+        return !isCrossShokuseiLog(r) && r.author.leadMemberId === a.id;
       case "member":
         return false;
     }
