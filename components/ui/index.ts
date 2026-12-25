@@ -13,3 +13,4 @@ export { ActionForm, type ActionFormResult } from "./ActionForm";
 export { SortTh, type SortAction } from "./SortTh";
 export { ItemIcon, IconPicker } from "./ItemIcon";
 export { Tooltip } from "./Tooltip";
+export { GradeChip } from "./GradeChip";

@@ -6,9 +6,10 @@
  * ダッシュボード（タスク・ログ・月別）は本人か、台帳を見られる人（ledger.view）のときだけ。
  * 入退社（./OnoffBlock.tsx）は onoff.use の人だけ。社員台帳にひも付いていなければ出さない。
  */
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ActionForm, Badge, Budoux, Card, EmptyState, Input, PageHeader, Table, Td, Th } from "@/components/ui";
+import { ActionForm, Badge, Budoux, Card, EmptyState, GradeChip, Input, PageHeader, Table, Td, Th } from "@/components/ui";
 import { HomeDashboard } from "@/app/_components/HomeDashboard";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { can, type Actor } from "@/lib/authz";
@@ -153,7 +154,7 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
       {gradeView || access.detail || personal ? (
         <Reveal title="グレード・年齢" note="グレード・前回の昇降格・年齢" className="mb-8" defaultOpen={ownerView}>
           <div className="grid grid-cols-3 gap-3">
-            {gradeView ? <Fact label="グレード" value={grade ?? "未登録"} /> : null}
+            {gradeView ? <Fact label="グレード" value={grade ? <GradeChip grade={grade} /> : "未登録"} /> : null}
             {access.detail ? (
               <Fact
                 label="前回の昇降格"
@@ -228,7 +229,9 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
                       return (
                       <tr key={g.id}>
                         <Td className="tabular-nums whitespace-nowrap">{formatYearMonth(g.effectiveOn)}</Td>
-                        <Td className="whitespace-nowrap font-medium">{g.grade}</Td>
+                        <Td className="whitespace-nowrap">
+                          <GradeChip grade={g.grade} className="text-xs" />
+                        </Td>
                         {compensation ? (
                           <>
                             <Td num className="whitespace-nowrap">{pay ? formatYen(pay.monthlySalary) : "-"}</Td>
@@ -553,7 +556,7 @@ function EditBlock({ title, how, children }: { title: string; how: string; child
   );
 }
 
-function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
   return (
     <div className="rounded-[var(--r)] bg-surface px-4 py-3">
       <div className="text-xs text-muted">{label}</div>

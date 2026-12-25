@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DownloadSimple, LockSimple } from "@phosphor-icons/react/dist/ssr";
-import { ActionForm, Badge, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
+import { ActionForm, Badge, EmptyState, GradeChip, PageHeader, Table, Td, Th } from "@/components/ui";
 import { requireActorPage } from "@/lib/session";
 import { loadMemberRefs } from "@/app/log/_lib/member-ref";
 import { withBasePath } from "@/lib/base-path";
@@ -159,7 +159,7 @@ function OverviewTable({ rows, period, showGrade, showMoney }: { rows: GoalOverv
             <Link href={`/goals/${r.memberId}${goalPeriodQuery(period)}`}>{r.name}</Link>
           </Td>
           <Td>{r.shokusei ?? dash}</Td>
-          {showGrade ? <Td>{r.grade ?? dash}</Td> : null}
+          {showGrade ? <Td>{r.grade ? <GradeChip grade={r.grade} className="text-xs" /> : dash}</Td> : null}
           <Td>
             <div className="flex flex-wrap items-center gap-2">
               {r.filled ? <Badge tone="info">記入中</Badge> : <Badge>未記入</Badge>}

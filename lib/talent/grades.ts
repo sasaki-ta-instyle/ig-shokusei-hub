@@ -59,6 +59,13 @@ const LAST_YEAR = Math.max(...SALARY_TABLE.keys());
 
 const RANK = new Map(GRADES.map((g, i) => [g.key, GRADES.length - i]));
 
+const TIER = new Map(GRADES.map((g) => [g.key, g.tier]));
+
+/** グレードの段（I / N / S / T / Y / L / E）。知らないグレードは null。 */
+export function gradeTier(grade: string): string | null {
+  return TIER.get(grade) ?? null;
+}
+
 export function isGrade(v: unknown): v is string {
   return typeof v === "string" && RANK.has(v);
 }

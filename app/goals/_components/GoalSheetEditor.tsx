@@ -11,7 +11,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowSquareOut, CheckSquare, Square } from "@phosphor-icons/react";
-import { ActionForm, Badge, Card, Input, Table, Td, Textarea, Th } from "@/components/ui";
+import { ActionForm, Badge, Card, GradeChip, Input, Table, Td, Textarea, Th } from "@/components/ui";
 import { formatManAuto } from "@/lib/format";
 import type { GoalHints, GoalLinkView, LinkChoices } from "@/lib/goals/links";
 import {
@@ -644,7 +644,7 @@ function GradeSection({
       {grade ? (
         <div className="mb-4 inline-flex items-center gap-3 rounded-[var(--r)] bg-surface-2 px-4 py-2">
           <span className="text-sm text-muted">今のグレード</span>
-          <span className="font-display text-base font-bold">{grade}</span>
+          <GradeChip grade={grade} />
         </div>
       ) : null}
       <Table
@@ -669,8 +669,8 @@ function GradeSection({
             return (
               <tr key={r.key} className={sel}>
                 {i === 0 ? (
-                  <Td rowSpan={t.rows.length} className="bg-surface-2! text-center align-middle font-display text-lg font-bold">
-                    {t.tier}
+                  <Td rowSpan={t.rows.length} className="bg-surface-2! text-center align-middle text-lg">
+                    <GradeChip grade={t.rows[0].key} label={t.tier} />
                   </Td>
                 ) : null}
                 {i === 0 ? (

@@ -185,8 +185,8 @@ export function MembersTab({
 /** 雇用区分の欄：代表 → 社長（グレード I）→ 雇用区分（社員・アルバイト・派遣・業務委託）。社員以外は区分ごとに色を変える。 */
 function PersonKindBadge({ member }: { member: Pick<MemberRow, "isOwner" | "isPresident" | "employmentNow"> }) {
   const label = personKindLabel({ isOwner: member.isOwner, isPresident: member.isPresident, category: member.employmentNow });
-  // 代表・社長は区分の色ではなく、社員より少し濃い地の色
-  const tone = member.isOwner || member.isPresident ? "default" : EMPLOYMENT_CATEGORY_TONE[member.employmentNow];
+  // 代表・社長は区分の色ではなく反転（墨の地に白い字）
+  const tone = member.isOwner || member.isPresident ? "inverse" : EMPLOYMENT_CATEGORY_TONE[member.employmentNow];
   return <Badge tone={tone}>{label}</Badge>;
 }
 

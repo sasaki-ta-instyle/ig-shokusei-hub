@@ -303,3 +303,14 @@ describe("雇用区分の 4 つと表示", () => {
     expect(personKindLabel({ isOwner: false, isPresident: false, category: "employee" })).toBe("社員");
   });
 });
+
+describe("グレードの段", () => {
+  it("グレードから段（色）を引く。知らない値は null", async () => {
+    const { gradeTier, GRADES } = await import("@/lib/talent/grades");
+    expect(gradeTier("I")).toBe("I");
+    expect(gradeTier("t'")).toBe("T");
+    expect(gradeTier("E'")).toBe("E");
+    expect(gradeTier("X")).toBeNull();
+    expect(new Set(GRADES.map((g) => gradeTier(g.key)))).toEqual(new Set(["I", "N", "S", "T", "Y", "L", "E"]));
+  });
+});

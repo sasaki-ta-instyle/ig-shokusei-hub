@@ -12,7 +12,7 @@
  * 対象外の期は上に注意を出し、昇格は「対象外」、ボーナスはポイントなし・0 円にする（目標は書けるまま）。
  */
 import type { ReactNode } from "react";
-import { Badge, PageHeader } from "@/components/ui";
+import { Badge, GradeChip, PageHeader } from "@/components/ui";
 import { can, type Actor, type MemberRef } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -114,7 +114,7 @@ export async function GoalSheet({
       <section className="mb-6 grid grid-cols-4 gap-3" aria-label="表紙">
         <Fact label="名前" value={basic?.name ?? "—"} />
         <Fact label="職制" value={shokuseiLabel} />
-        <Fact label="グレード" value={grade ?? "—"} />
+        <Fact label="グレード" value={grade ? <GradeChip grade={grade} /> : "—"} />
         <Fact label="期" value={period.label} />
       </section>
       <GoalSheetEditor
@@ -150,7 +150,7 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-[var(--r)] bg-surface px-4 py-3">
       <div className="text-xs text-muted">{label}</div>

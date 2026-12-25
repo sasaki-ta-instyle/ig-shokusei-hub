@@ -8,7 +8,7 @@
 import type { Judgement, ProjectStatus, TaskStatus } from "@/db/schema";
 
 export type { Judgement, ProjectStatus, TaskStatus };
-export type BadgeTone = "default" | "info" | "success" | "warning" | "error" | "muted";
+export type BadgeTone = "default" | "info" | "success" | "warning" | "error" | "muted" | "inverse";
 
 export const PROJECT_STATUSES = [
   "todo",

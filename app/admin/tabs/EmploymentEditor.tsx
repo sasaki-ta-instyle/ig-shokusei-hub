@@ -16,9 +16,9 @@ export type EmploymentRowView = { id: number; effectiveOn: string; category: Emp
 
 const OPTIONS = EMPLOYMENT_CATEGORIES.map((c) => ({ value: c, label: EMPLOYMENT_CATEGORY_LABEL[c] }));
 
-/** 雇用区分ごとの札の色。社員は控えめ、社員以外は区分ごとに色を変えて一目で分かるようにする。 */
+/** 雇用区分ごとの札の色。社員は地の色、社員以外は区分ごとに色を変えて一目で分かるようにする。 */
 export const EMPLOYMENT_CATEGORY_TONE: Record<EmploymentCategory, BadgeTone> = {
-  employee: "muted",
+  employee: "default",
   part_time: "success",
   dispatch: "info",
   contractor: "warning",

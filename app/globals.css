@@ -57,6 +57,18 @@
   --color-badge-error-fg: #b91c1c;
   --color-badge-info-bg: #dbeafe;
   --color-badge-info-fg: #1d4ed8;
+  /* 反転（代表・社長など、1 人か少数の特別な立場） */
+  --color-badge-inverse-bg: var(--color-text);
+  --color-badge-inverse-fg: var(--color-bg);
+
+  /* グレードの段の色（グレード表の資料の色。I N S T Y L E の順） */
+  --color-grade-i: #231916;
+  --color-grade-n: #855b35;
+  --color-grade-s: #4a4397;
+  --color-grade-t: #13633b;
+  --color-grade-y: #1050a2;
+  --color-grade-l: #c5bd3a;
+  --color-grade-e: #ffffff;
 
   /*
    * 職制の色（組織図のスプレッドシートの部門の色を取り込んだもの。キーの一覧は lib/org/colors.ts）。
@@ -486,6 +498,30 @@ th.num .sort-th { flex-direction: row; justify-content: flex-end; width: 100%; }
 .badge-warning { background: var(--color-badge-warning-bg); color: var(--color-badge-warning-fg); }
 .badge-error { background: var(--color-badge-error-bg); color: var(--color-badge-error-fg); }
 .badge-info { background: var(--color-badge-info-bg); color: var(--color-badge-info-fg); }
+.badge-inverse { background: var(--color-badge-inverse-bg); color: var(--color-badge-inverse-fg); }
+
+/* グレードの札（components/ui/GradeChip）。地の色＝段の色。白い E だけは地に溶けるので細い線を付ける */
+.grade-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25em;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: #ffffff;
+}
+.grade-chip-I { background: var(--color-grade-i); }
+.grade-chip-N { background: var(--color-grade-n); }
+.grade-chip-S { background: var(--color-grade-s); }
+.grade-chip-T { background: var(--color-grade-t); }
+.grade-chip-Y { background: var(--color-grade-y); }
+.grade-chip-L { background: var(--color-grade-l); color: var(--color-text); }
+.grade-chip-E { background: var(--color-grade-e); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-border); }
+.grade-chip-unknown { background: var(--color-surface-2); color: var(--color-text-muted); }
 
 .tabs {
   display: inline-flex;
