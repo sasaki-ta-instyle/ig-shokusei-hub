@@ -4,7 +4,7 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageHeader, Table, Td, Th } from "@/components/ui";
+import { GradeChip, PageHeader, Table, Td, Th } from "@/components/ui";
 import { todayIso } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/authz";
@@ -34,6 +34,7 @@ export default async function PeoplePage() {
       >
         {people.map((p) => {
           const handle = handles.get(p.id);
+          const grade = can(actor, "talent.viewGrade", { memberId: p.id }) ? currentGrade(changes.filter((c) => c.memberId === p.id), today) : undefined;
           return (
             <tr key={p.id}>
               <Td className="font-medium">
@@ -41,7 +42,7 @@ export default async function PeoplePage() {
                 {handle ? null : <span className="ml-2 text-xs font-normal text-muted">ページなし（メール未登録など）</span>}
               </Td>
               <Td>{p.primaryShokuseiName ?? "—"}</Td>
-              <Td>{can(actor, "talent.viewGrade", { memberId: p.id }) ? (currentGrade(changes.filter((c) => c.memberId === p.id), today) ?? "—") : null}</Td>
+              <Td>{grade === undefined ? null : grade ? <GradeChip grade={grade} className="text-xs" /> : "—"}</Td>
               <Td className="tabular-nums">{formatDate(p.hireDate, { withYear: true })}</Td>
             </tr>
           );

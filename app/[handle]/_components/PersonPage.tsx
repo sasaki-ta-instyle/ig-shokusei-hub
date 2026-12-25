@@ -159,7 +159,14 @@ export async function PersonPage({ viewer, memberId }: { viewer: Actor; memberId
               <Fact
                 label="前回の昇降格"
                 value={lastChange ? formatDate(lastChange.date, { withYear: true }) : "なし"}
-                sub={lastChange ? `${lastChange.kind}（${lastChange.from} → ${lastChange.to}）` : undefined}
+                sub={
+                  lastChange ? (
+                    <span className="inline-flex items-center gap-1">
+                      {lastChange.kind}
+                      <GradeChip grade={lastChange.from} className="text-[10px]" />→<GradeChip grade={lastChange.to} className="text-[10px]" />
+                    </span>
+                  ) : undefined
+                }
               />
             ) : null}
             {personal ? (
@@ -556,7 +563,7 @@ function EditBlock({ title, how, children }: { title: string; how: string; child
   );
 }
 
-function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
+function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <div className="rounded-[var(--r)] bg-surface px-4 py-3">
       <div className="text-xs text-muted">{label}</div>
