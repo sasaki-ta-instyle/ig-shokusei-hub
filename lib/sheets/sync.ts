@@ -1,6 +1,7 @@
 /**
  * 会社DB の取り込み：会社のタスク表（スプレッドシート）→ sheet_projects / sheet_tasks（会社ごとに全件入れ替え）。
- * Google には SheetFetcher（lib/sheets/google-sheets.ts）越しにだけ触れる。テストやローカルの確認ではフィクスチャを返す fetcher を渡す。
+ * Google には TaskSheetSource（lib/sheets/google-sheets.ts）越しにだけ触れる。テストやローカルの確認ではフィクスチャを返す source を渡す。
+ * 表の形（一覧 / ガントチャート）の見分けは lib/sheets/read-task-sheet.ts。
  *
  * - 入れ替えは 1 トランザクション（delete → insert → company_sheet_syncs）。何度流しても同じ結果
  * - fail-closed：取得の失敗・見出しが無い・プロジェクトが 0 件・書き込みの失敗のときは、写しに触れず
@@ -11,10 +12,11 @@
  */
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db as defaultDb, schema, type DbClient } from "@/db/client";
-import type { SheetFetcher } from "./google-sheets";
+import type { TaskSheetSource } from "./google-sheets";
 import { reconcileCompanyLinks, type LinkOutcome } from "./link-apply";
 import { makeNameMatcher, makeShokuseiMatcher, splitPeople, stripAnnotations } from "./names";
-import { parseSheet, SHEET_RANGES, type ParsedSheet } from "./task-sheet";
+import { readTaskSheet } from "./read-task-sheet";
+import type { ParsedSheet } from "./task-sheet";
 
 export type SyncCounts = {
   projects: number;
@@ -139,14 +141,14 @@ const CHUNK = 500;
  */
 export async function syncCompanySheet(
   companyId: number,
-  fetcher: SheetFetcher,
+  source: TaskSheetSource,
   opts: { dryRun?: boolean; now?: Date; forceLinks?: boolean } = {},
   q: DbClient = defaultDb,
 ): Promise<SyncResult> {
   const dryRun = opts.dryRun === true;
   const now = opts.now ?? new Date();
   const [company] = await q
-    .select({ id: schema.companies.id, taskSheetId: schema.companies.taskSheetId })
+    .select({ id: schema.companies.id, name: schema.companies.name, taskSheetId: schema.companies.taskSheetId })
     .from(schema.companies)
     .where(eq(schema.companies.id, companyId));
   if (!company) return { companyId, ok: false, dryRun, error: "会社が見つかりません" };
@@ -159,7 +161,7 @@ export async function syncCompanySheet(
 
   let parsed: ParsedSheet;
   try {
-    parsed = parseSheet(await fetcher(company.taskSheetId, SHEET_RANGES));
+    parsed = await readTaskSheet(source, company.taskSheetId, company.name);
   } catch (err) {
     return fail(err instanceof Error ? err.message : String(err));
   }

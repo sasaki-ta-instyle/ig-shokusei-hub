@@ -9,7 +9,7 @@
 import { createSign } from "node:crypto";
 import { isSpreadsheetId } from "./sheet-id";
 import type { ValueRange } from "./task-sheet";
-import type { GridSheet, GridSheetProperties } from "@/lib/org/chart";
+import type { GridMerge, GridSheet, GridSheetProperties } from "@/lib/org/chart";
 
 export type SheetFetcher = (spreadsheetId: string, ranges: readonly string[]) => Promise<ValueRange[]>;
 
@@ -121,6 +121,36 @@ export function createGoogleSheetsFetcher(creds: SheetsCredentials, fetchImpl: t
     if (!Array.isArray(body.valueRanges)) throw new SheetFetchError("スプレッドシートの応答に valueRanges がありません");
     return body.valueRanges;
   };
+}
+
+// ─── 会社DB のタスク表：タブの一覧と結合（形の見分けとガントチャートの段階に使う） ──────────
+
+/** タブの名前と、そのタブの結合（セルの中身は読まない）。 */
+export type SheetTab = { title: string; merges: GridMerge[] };
+export type SheetTabsFetcher = (spreadsheetId: string) => Promise<SheetTab[]>;
+
+/** 会社DB のタスク表の読み口（lib/sheets/read-task-sheet.ts）。values＝batchGet、tabs＝タブの一覧と結合。 */
+export type TaskSheetSource = { values: SheetFetcher; tabs: SheetTabsFetcher };
+
+export function createGoogleSheetsTabsFetcher(creds: SheetsCredentials, fetchImpl: typeof fetch = fetch): SheetTabsFetcher {
+  return async (spreadsheetId) => {
+    if (!isSpreadsheetId(spreadsheetId)) throw new SheetFetchError("スプレッドシート ID の形が正しくありません");
+    const token = await fetchAccessToken(creds, fetchImpl);
+    const q = new URLSearchParams({ fields: "sheets(properties(title),merges)" });
+    const res = await fetchImpl(`${SHEETS_API}/${encodeURIComponent(spreadsheetId)}?${q.toString()}`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw await readError(res);
+    const body = (await res.json()) as { sheets?: GridSheet[] };
+    if (!Array.isArray(body.sheets)) throw new SheetFetchError("スプレッドシートの応答に sheets がありません");
+    return body.sheets.map((s) => ({ title: s.properties?.title ?? "", merges: s.merges ?? [] }));
+  };
+}
+
+export function createGoogleTaskSheetSource(creds: SheetsCredentials, fetchImpl: typeof fetch = fetch): TaskSheetSource {
+  return { values: createGoogleSheetsFetcher(creds, fetchImpl), tabs: createGoogleSheetsTabsFetcher(creds, fetchImpl) };
 }
 
 // ─── 組織図（lib/org/）：1 タブをセルの書式・メモ・結合ごと読む ──────────

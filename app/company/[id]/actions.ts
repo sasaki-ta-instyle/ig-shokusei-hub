@@ -7,7 +7,7 @@
 import { revalidatePath } from "next/cache";
 import { assertCan } from "@/lib/authz";
 import { requireActor } from "@/lib/session";
-import { createGoogleSheetsFetcher, sheetsCredentialsFromEnv } from "@/lib/sheets/google-sheets";
+import { createGoogleTaskSheetSource, sheetsCredentialsFromEnv } from "@/lib/sheets/google-sheets";
 import { syncCompanySheet } from "@/lib/sheets/sync";
 import { receiveSheetProject } from "../_lib/receive";
 import * as v from "@/lib/validate";
@@ -21,7 +21,7 @@ export async function resyncCompanySheet(_prev: ActionFormResult, fd: FormData):
   const creds = sheetsCredentialsFromEnv();
   if (!creds) return { ok: false, error: "スプレッドシートを読むためのアカウントが設定されていません" };
   // 管理者が押したときは、大きく崩れた日の守りを越えて職制DB にも反映する
-  const result = await syncCompanySheet(companyId, createGoogleSheetsFetcher(creds), { forceLinks: true });
+  const result = await syncCompanySheet(companyId, createGoogleTaskSheetSource(creds), { forceLinks: true });
   revalidatePath(`/company/${companyId}`);
   revalidatePath("/"); // ホームの「会社のプロジェクト」
   if (!result.ok) return { ok: false, error: `読み込めませんでした。前の内容のままです（${result.error}）` };

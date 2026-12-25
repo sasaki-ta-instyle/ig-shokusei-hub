@@ -1,5 +1,5 @@
 /**
- * 会社DB の取り込みを、Google の代わりに手元の JSON（batchGet と同じ形）で流す確認用スクリプト。
+ * 会社DB の取り込みを、Google の代わりに手元の JSON（batchGet と同じ形。ガントチャート形式は tabs に結合も）で流す確認用スクリプト。
  * e2e・マニュアル撮影用の DB（名前が _e2e か _manual で終わる）にだけ書く。それ以外の DB・NODE_ENV=production では止まる。
  *
  *   DATABASE_URL=postgres://localhost/ig_shokusei_hub_e2e pnpm exec tsx scripts/sheet-sync-local.ts --company=2 --fixture=path/to/values.json [--dry-run] [--force]
@@ -14,7 +14,8 @@ import fs from "node:fs";
 import { closeDb } from "@/db/client";
 import { syncCompanySheet } from "@/lib/sheets/sync";
 import { reconcileCompanyLinks } from "@/lib/sheets/link-apply";
-import type { ValueRange } from "@/lib/sheets/task-sheet";
+import { parseRangeName, type ValueRange } from "@/lib/sheets/task-sheet";
+import type { SheetTab } from "@/lib/sheets/google-sheets";
 
 function arg(name: string): string | null {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -43,8 +44,11 @@ async function main() {
   }
   const fixture = arg("fixture");
   if (!Number.isInteger(companyId) || companyId <= 0 || !fixture) throw new Error("--company=<id> --fixture=<path> を指定してください");
-  const ranges = (JSON.parse(fs.readFileSync(fixture, "utf8")) as { valueRanges: ValueRange[] }).valueRanges;
-  const result = await syncCompanySheet(companyId, async () => ranges, { dryRun: process.argv.includes("--dry-run"), forceLinks: force });
+  // フィクスチャ：{ valueRanges, tabs? }。tabs が無ければ valueRanges のタブ名を並べる（結合なし）
+  const data = JSON.parse(fs.readFileSync(fixture, "utf8")) as { valueRanges: ValueRange[]; tabs?: SheetTab[] };
+  const ranges = data.valueRanges;
+  const tabs = data.tabs ?? ranges.map((r) => ({ title: parseRangeName(r.range)?.tab ?? "", merges: [] }));
+  const result = await syncCompanySheet(companyId, { values: async () => ranges, tabs: async () => tabs }, { dryRun: process.argv.includes("--dry-run"), forceLinks: force });
   console.log(JSON.stringify(result, null, 2));
   if (!result.ok) process.exitCode = 1;
 }

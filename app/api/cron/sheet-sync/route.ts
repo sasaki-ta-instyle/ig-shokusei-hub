@@ -7,7 +7,7 @@
  * 1 社の失敗はその会社の写しを残して記録し、ほかの会社は続ける。
  */
 import { cronGate } from "@/lib/cron-auth";
-import { createGoogleSheetsFetcher, sheetsCredentialsFromEnv } from "@/lib/sheets/google-sheets";
+import { createGoogleTaskSheetSource, sheetsCredentialsFromEnv } from "@/lib/sheets/google-sheets";
 import { companiesWithSheet, syncCompanySheet } from "@/lib/sheets/sync";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +20,11 @@ async function handle(req: Request) {
   if (!creds) {
     return Response.json({ error: "GOOGLE_SHEETS_SA_EMAIL / GOOGLE_SHEETS_SA_PRIVATE_KEY が設定されていません" }, { status: 503 });
   }
-  const fetcher = createGoogleSheetsFetcher(creds);
+  const source = createGoogleTaskSheetSource(creds);
   const companies = await companiesWithSheet();
   const results = [];
   for (const c of companies) {
-    const r = await syncCompanySheet(c.id, fetcher, { dryRun });
+    const r = await syncCompanySheet(c.id, source, { dryRun });
     results.push({ name: c.name, ...r });
   }
   return Response.json({ ok: results.every((r) => r.ok), dryRun, results });
