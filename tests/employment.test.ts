@@ -1,5 +1,5 @@
 /**
- * 雇用区分（社員 / 社員以外）。社員以外（アルバイト・派遣・業務委託）は、グレード I（社長）と同じく
+ * 雇用区分（社員・アルバイト・派遣・業務委託）。社員以外（アルバイト・派遣・業務委託）は、グレード I（社長）と同じく
  * 職制 PL で人件費に入れず、社員以外の人件費（社外支出の staff）で持つ。
  * - 判定はその週の月曜（時給）・月末（人件費の素）に効いている行。行が無ければ社員
  * - 入退社の雇用区分 → 職制ハブの雇用区分（lib/onoff/options.ts の employmentCategoryOf / hubEmploymentRow）
@@ -35,7 +35,7 @@ const RULES: WorkRule[] = [
 const PERIOD = (w: string) => (w >= "2026-10-01" && w <= "2027-03-31" ? 15 : null);
 const STAFF = 1;
 const PART = 5;
-const NON: EmploymentChangeIn[] = [{ effectiveOn: "2026-04-01", category: "non_employee" }];
+const NON: EmploymentChangeIn[] = [{ effectiveOn: "2026-04-01", category: "part_time" }];
 
 function sources(over: Partial<WageSources> = {}): WageSources {
   return {
@@ -55,10 +55,10 @@ describe("employmentOn / isExpensedOn", () => {
     expect(employmentOn([], "2026-12-07")).toBe("employee");
     const rows: EmploymentChangeIn[] = [
       { effectiveOn: "2027-01-01", category: "employee" },
-      { effectiveOn: "2026-10-01", category: "non_employee" },
+      { effectiveOn: "2026-10-01", category: "part_time" },
     ];
     expect(employmentOn(rows, "2026-09-30")).toBe("employee");
-    expect(employmentOn(rows, "2026-10-01")).toBe("non_employee");
+    expect(employmentOn(rows, "2026-10-01")).toBe("part_time");
     expect(employmentOn(rows, "2027-01-01")).toBe("employee");
   });
 
@@ -118,7 +118,7 @@ describe("社員以外の人のログは人件費 0 円・時間は数える", (
 
 describe("切り替わる日（判定は週の月曜）", () => {
   it("社員 → 社員以外：切り替えの前の週は人件費、後の週は経費", () => {
-    const lookup = makeWageLookup(sources({ employment: new Map([[PART, [{ effectiveOn: "2027-01-01", category: "non_employee" }]]]) }));
+    const lookup = makeWageLookup(sources({ employment: new Map([[PART, [{ effectiveOn: "2027-01-01", category: "part_time" }]]]) }));
     expect(isExpensed(lookup(PART, "2026-12-28"))).toBe(false);
     expect(isExpensed(lookup(PART, "2027-01-04"))).toBe(true);
     const logs = [log(PART, "2026-12-28", 8), log(PART, "2027-01-04", 6)];
@@ -127,7 +127,7 @@ describe("切り替わる日（判定は週の月曜）", () => {
   });
 
   it("週の途中（水曜）からの切り替えは、その次の週から効く", () => {
-    const lookup = makeWageLookup(sources({ employment: new Map([[PART, [{ effectiveOn: "2026-12-09", category: "non_employee" }]]]) }));
+    const lookup = makeWageLookup(sources({ employment: new Map([[PART, [{ effectiveOn: "2026-12-09", category: "part_time" }]]]) }));
     expect(isExpensed(lookup(PART, "2026-12-07"))).toBe(false);
     expect(isExpensed(lookup(PART, "2026-12-14"))).toBe(true);
   });
@@ -139,7 +139,7 @@ describe("切り替わる日（判定は週の月曜）", () => {
           [
             PART,
             [
-              { effectiveOn: "2026-04-01", category: "non_employee" },
+              { effectiveOn: "2026-04-01", category: "part_time" },
               { effectiveOn: "2027-01-01", category: "employee" },
             ],
           ],
@@ -193,14 +193,14 @@ describe("monthlyPayroll（予算の元）は月末に社員以外の人を数�
   });
 
   it("月の途中で社員以外になったら、その月末から数えない（逆も）", () => {
-    const toNon = monthlyPayroll({ shokuseiId: 2, months, members: [part([{ effectiveOn: "2026-12-15", category: "non_employee" }])] })!;
+    const toNon = monthlyPayroll({ shokuseiId: 2, months, members: [part([{ effectiveOn: "2026-12-15", category: "part_time" }])] })!;
     expect(toNon.map((x) => x.salary)).toEqual([200_000, 200_000, 0, 0, 0, 0]);
     const toEmp = monthlyPayroll({
       shokuseiId: 2,
       months,
       members: [
         part([
-          { effectiveOn: "2026-04-01", category: "non_employee" },
+          { effectiveOn: "2026-04-01", category: "part_time" },
           { effectiveOn: "2027-02-01", category: "employee" },
         ]),
       ],
@@ -217,16 +217,16 @@ describe("入退社の雇用区分 → 職制ハブの雇用区分", () => {
       正社員: "employee",
       契約社員: "employee",
       管理監督者: "employee",
-      アルバイト週5日: "non_employee",
-      アルバイト週4日: "non_employee",
-      アルバイト週3日: "non_employee",
-      アルバイト週2日: "non_employee",
-      アルバイト週1日: "non_employee",
-      派遣: "non_employee",
-      業務委託: "non_employee",
+      アルバイト週5日: "part_time",
+      アルバイト週4日: "part_time",
+      アルバイト週3日: "part_time",
+      アルバイト週2日: "part_time",
+      アルバイト週1日: "part_time",
+      派遣: "dispatch",
+      業務委託: "contractor",
     });
     for (const e of EMPLOYMENTS) {
-      const expected = e === "派遣" || e === "業務委託" || e.startsWith("アルバイト") ? "non_employee" : "employee";
+      const expected = e === "派遣" ? "dispatch" : e === "業務委託" ? "contractor" : e.startsWith("アルバイト") ? "part_time" : "employee";
       expect(employmentCategoryOf(e), e).toBe(expected);
     }
   });
@@ -240,7 +240,7 @@ describe("入退社の雇用区分 → 職制ハブの雇用区分", () => {
   it("登録で入れる行：適用日は入社日（無ければ今日）、区分は雇用区分から", () => {
     expect(hubEmploymentRow({ employment: "アルバイト週3日", joinDate: new Date(Date.UTC(2027, 0, 5)) }, "2026-12-21")).toEqual({
       effectiveOn: "2027-01-05",
-      category: "non_employee",
+      category: "part_time",
       note: "入社の手続き（アルバイト週3日）",
     });
     expect(hubEmploymentRow({ employment: "正社員", joinDate: null }, "2026-12-21")).toEqual({
@@ -278,5 +278,28 @@ describe("canSetEmployment（雇用区分を記録できる人）", () => {
     expect(canSetEmployment(actorOf("chief", { isAdmin: true }))).toBe(false);
     expect(canSetEmployment(actorOf("member", { isOwner: true, isBackoffice: true }))).toBe(false);
     expect(canSetEmployment(null)).toBe(false);
+  });
+});
+
+describe("雇用区分の 4 つと表示", () => {
+  it("社員以外はアルバイト・派遣・業務委託（社員でないもの全部）", async () => {
+    const { isNonEmployee } = await import("@/lib/pl/wage");
+    const { EMPLOYMENT_CATEGORIES } = await import("@/lib/master-labels");
+    for (const c of EMPLOYMENT_CATEGORIES) expect(isNonEmployee(c)).toBe(c !== "employee");
+  });
+  it("派遣・業務委託の期間も人件費ではなく経費で持つ", async () => {
+    const { isExpensedOn } = await import("@/lib/pl/wage");
+    for (const category of ["dispatch", "contractor", "part_time"] as const) {
+      expect(isExpensedOn({ grades: [], employment: [{ effectiveOn: "2026-04-01", category }] }, "2026-05-01")).toBe(true);
+    }
+    expect(isExpensedOn({ grades: [], employment: [] }, "2026-05-01")).toBe(false);
+  });
+  it("一覧の表示は 代表 → 社長（グレード I）→ 雇用区分 の順", async () => {
+    const { personKindLabel } = await import("@/lib/master-labels");
+    expect(personKindLabel({ isOwner: true, isPresident: true, category: "employee" })).toBe("代表");
+    expect(personKindLabel({ isOwner: false, isPresident: true, category: "part_time" })).toBe("社長");
+    expect(personKindLabel({ isOwner: false, isPresident: false, category: "dispatch" })).toBe("派遣");
+    expect(personKindLabel({ isOwner: false, isPresident: false, category: "contractor" })).toBe("業務委託");
+    expect(personKindLabel({ isOwner: false, isPresident: false, category: "employee" })).toBe("社員");
   });
 });

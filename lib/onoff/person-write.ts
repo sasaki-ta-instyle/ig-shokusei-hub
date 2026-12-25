@@ -2,7 +2,7 @@
  * 職制ハブのメンバーにひも付いた社員を変える前の確かめ（server only。決まりは lib/onoff/person-owner.ts）。
  * 社員の画面・社員 CSV・案件からの写しの書き込みは、ここを通してから hr_people を更新し、そのあと syncMemberPair で組をそろえる。
  * - 名前・メール（メンバーが持つ）：owned = "reject" なら変えようとすると止める、"keep" なら写さない（案件からの写し）
- * - 雇用区分の文字を変えて区分（社員 / 社員以外）が変わるときは、適用日と一緒に employment_changes を 1 行足す（無ければ止める）
+ * - 雇用区分の文字を変えて区分（社員・アルバイト・派遣・業務委託）が変わるときは、適用日と一緒に employment_changes を 1 行足す（無ければ止める）
  */
 import "server-only";
 import { and, eq } from "drizzle-orm";

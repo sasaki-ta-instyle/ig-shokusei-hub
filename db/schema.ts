@@ -792,8 +792,8 @@ export const gradeChanges = pgTable(
   (t) => [unique("grade_changes_member_effective_uq").on(t.memberId, t.effectiveOn)],
 );
 
-/** 雇用区分。employee＝社員、non_employee＝社員以外（アルバイト・派遣・業務委託）。 */
-export const employmentCategoryEnum = pgEnum("employment_category", ["employee", "non_employee"]);
+/** 雇用区分。employee＝社員、part_time＝アルバイト、dispatch＝派遣、contractor＝業務委託（社員でないものが社員以外。lib/pl/wage.ts の isNonEmployee）。 */
+export const employmentCategoryEnum = pgEnum("employment_category", ["employee", "part_time", "dispatch", "contractor"]);
 export type EmploymentCategory = (typeof employmentCategoryEnum.enumValues)[number];
 
 /**

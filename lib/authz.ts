@@ -490,7 +490,7 @@ export const EXTERNAL_RULES: { readonly [A in Action]?: Rule<A> } = {
 };
 
 /**
- * メンバーの雇用区分（社員 / 社員以外）を記録する・消す。管理者（master.edit）と、入退社で登録する人（onoff.registerMember）。
+ * メンバーの雇用区分（社員・アルバイト・派遣・業務委託）を記録する・消す。管理者（master.edit）と、入退社で登録する人（onoff.registerMember）。
  * 労務が入社の流れで決め、管理者も直せる。新しい操作を足さず、2 つの判定の和にしている。
  */
 export function canSetEmployment(actor: Actor | null): boolean {

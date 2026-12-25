@@ -90,7 +90,7 @@ export async function updatePerson(_prev: ActionResult, fd: FormData): Promise<A
       const data = await guardLinkedPersonPatch(tx, before, fields, {
         owned: "reject",
         employmentEffectiveOn,
-        missingEffectiveOn: "雇用区分の社員 / 社員以外が変わります。「雇用区分の適用日」を入れてください",
+        missingEffectiveOn: "職制ハブの雇用区分（社員・アルバイト・派遣・業務委託）が変わります。「雇用区分の適用日」を入れてください",
         fix: "選択肢から選び直してください",
         actorId: actor.id,
       });

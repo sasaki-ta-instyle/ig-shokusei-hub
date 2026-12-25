@@ -1,6 +1,6 @@
 "use client";
 /**
- * メンバーの雇用区分（社員 / 社員以外）の今の値・履歴・記録・取り消し。入退社の社員ページ（雇用区分の持ち主）で使う。
+ * メンバーの雇用区分（社員・アルバイト・派遣・業務委託）の今の値・履歴・記録・取り消し。入退社の社員ページ（雇用区分の持ち主）で使う。
  * 管理 → メンバー には今の値と履歴を出すだけ（EmploymentBadge）。
  * 社員以外（アルバイト・派遣・業務委託）の週は、職制 PL で人件費に入れず社員以外の人件費で持つ。
  * 今の値（current）はサーバで出して渡す（lib/pl/wage.ts の employmentOn）。権限は保存側（app/admin/employment-actions.ts）で確かめる。
@@ -16,7 +16,7 @@ export type EmploymentRowView = { id: number; effectiveOn: string; category: Emp
 const OPTIONS = EMPLOYMENT_CATEGORIES.map((c) => ({ value: c, label: EMPLOYMENT_CATEGORY_LABEL[c] }));
 
 export function EmploymentBadge({ category }: { category: EmploymentCategory }) {
-  return <Badge tone={category === "non_employee" ? "info" : "muted"}>{EMPLOYMENT_CATEGORY_LABEL[category]}</Badge>;
+  return <Badge tone={category === "employee" ? "muted" : "info"}>{EMPLOYMENT_CATEGORY_LABEL[category]}</Badge>;
 }
 
 export function EmploymentEditor({
@@ -66,7 +66,7 @@ export function EmploymentEditor({
       ) : null}
       <ActionForm action={addEmploymentChange} submitLabel="雇用区分を記録" submitVariant="secondary" className="flex-wrap">
         <input type="hidden" name="memberId" value={memberId} />
-        <Select label="雇用区分" id={`employment-category-${memberId}`} name="category" required defaultValue={current === "employee" ? "non_employee" : "employee"} options={OPTIONS} />
+        <Select label="雇用区分" id={`employment-category-${memberId}`} name="category" required defaultValue={current === "employee" ? "part_time" : "employee"} options={OPTIONS} />
         <Input label="適用日" id={`employment-effectiveOn-${memberId}`} name="effectiveOn" type="date" required defaultValue={today} />
         <Input label="メモ（任意）" id={`employment-note-${memberId}`} name="note" maxLength={200} />
       </ActionForm>

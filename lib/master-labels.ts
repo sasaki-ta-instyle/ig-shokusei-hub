@@ -50,9 +50,23 @@ export function memberRoleLabel(role: MemberRole, isAdmin: boolean): string {
   return isAdmin ? `${ROLE_LABEL[role]}・${ADMIN_LABEL}` : ROLE_LABEL[role];
 }
 
-/** 雇用区分（employment_changes.category）。社員以外＝アルバイト・派遣・業務委託。 */
-export const EMPLOYMENT_CATEGORIES = ["employee", "non_employee"] as const satisfies readonly EmploymentCategory[];
+/** 雇用区分（employment_changes.category）。社員以外＝アルバイト・派遣・業務委託（社員でないもの全部）。 */
+export const EMPLOYMENT_CATEGORIES = ["employee", "part_time", "dispatch", "contractor"] as const satisfies readonly EmploymentCategory[];
 export const EMPLOYMENT_CATEGORY_LABEL: Record<EmploymentCategory, string> = {
   employee: "社員",
-  non_employee: "社員以外",
+  part_time: "アルバイト",
+  dispatch: "派遣",
+  contractor: "業務委託",
 };
+/** グレード I の人の呼び名（グループ会社の社長。人件費ではなく経費で持つ）。 */
+export const PRESIDENT_LABEL = "社長";
+
+/**
+ * 人の区分の表示（管理 → メンバーの「雇用区分」）。代表 → 社長（今日のグレードが I）→ 雇用区分 の順に 1 つ。
+ * 代表・社長は雇用区分の記録とは別の印で決まるので、記録より先に出す。
+ */
+export function personKindLabel(p: { isOwner: boolean; isPresident: boolean; category: EmploymentCategory }): string {
+  if (p.isOwner) return OWNER_LABEL;
+  if (p.isPresident) return PRESIDENT_LABEL;
+  return EMPLOYMENT_CATEGORY_LABEL[p.category];
+}

@@ -344,6 +344,13 @@
       "when": 1798103029695,
       "tag": "0048_project_members_rule",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798171149452,
+      "tag": "0049_employment_kinds",
+      "breakpoints": true
     }
   ]
 }

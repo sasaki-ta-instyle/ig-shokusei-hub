@@ -14,7 +14,7 @@ export type LinkedMemberView = { id: number; name: string; email: string | null;
 /**
  * 社員の入力欄（新規・編集で共通）。「職制ハブのメンバー」は、まだ誰ともひも付いていないメンバーと今のメンバー。空 = ひも付けない（外す）。
  * ひも付いた社員（linked）は、名前・メールを出すだけにする（直すのは職制ハブのメンバー）。在籍中のメンバーからはひも付けを外せない。
- * 雇用区分の社員 / 社員以外が変わるときは「雇用区分の適用日」が要る（職制ハブの雇用区分に 1 行足す）。
+ * 職制ハブの雇用区分（社員・アルバイト・派遣・業務委託）が変わるときは「雇用区分の適用日」が要る（職制ハブの雇用区分に 1 行足す）。
  */
 export function PersonFields({ p, hubMembers, linked = null }: { p?: HrPerson; hubMembers: HubMemberOption[]; linked?: LinkedMemberView | null }) {
   const extra = p?.emails.filter((e) => e !== p.email).join("\n") ?? "";
@@ -54,7 +54,7 @@ export function PersonFields({ p, hubMembers, linked = null }: { p?: HrPerson; h
             { value: "LEFT", label: "退職" },
           ]}
         />
-        {linked ? <Input label="雇用区分の適用日" name="employmentEffectiveOn" type="date" hint="社員 / 社員以外が変わるときだけ" /> : null}
+        {linked ? <Input label="雇用区分の適用日" name="employmentEffectiveOn" type="date" hint="社員・アルバイト・派遣・業務委託が変わるときだけ" /> : null}
         <Input label="入社日" name="joinDate" type="date" defaultValue={isoDate(p?.joinDate)} />
         <Input label="退職日" name="leaveDate" type="date" defaultValue={isoDate(p?.leaveDate)} />
       </div>

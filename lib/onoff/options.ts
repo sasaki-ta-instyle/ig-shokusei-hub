@@ -63,19 +63,19 @@ export type Employment = (typeof EMPLOYMENTS)[number];
 
 /**
  * 入退社の雇用区分 → 職制ハブの雇用区分（employment_changes.category）。
- * アルバイト・派遣・業務委託は社員以外（職制 PL で人件費に入れず、社員以外の人件費で持つ）。それ以外は社員。
+ * アルバイト・派遣・業務委託はそれぞれの区分（どれも社員以外。職制 PL で人件費に入れず、社員以外の人件費で持つ）。それ以外は社員。
  */
 export const EMPLOYMENT_CATEGORY: Readonly<Record<Employment, EmploymentCategory>> = {
   正社員: "employee",
   契約社員: "employee",
   管理監督者: "employee",
-  アルバイト週5日: "non_employee",
-  アルバイト週4日: "non_employee",
-  アルバイト週3日: "non_employee",
-  アルバイト週2日: "non_employee",
-  アルバイト週1日: "non_employee",
-  派遣: "non_employee",
-  業務委託: "non_employee",
+  アルバイト週5日: "part_time",
+  アルバイト週4日: "part_time",
+  アルバイト週3日: "part_time",
+  アルバイト週2日: "part_time",
+  アルバイト週1日: "part_time",
+  派遣: "dispatch",
+  業務委託: "contractor",
 };
 
 /**
@@ -84,7 +84,7 @@ export const EMPLOYMENT_CATEGORY: Readonly<Record<Employment, EmploymentCategory
  */
 export function employmentCategoryOf(employment: string, fix = "案件の雇用区分を選び直してください"): EmploymentCategory {
   if (!Object.hasOwn(EMPLOYMENT_CATEGORY, employment)) {
-    throw new ValidationError(`雇用区分「${employment}」は社員か社員以外かを決められません。${fix}`);
+    throw new ValidationError(`雇用区分「${employment}」は職制ハブの雇用区分（社員・アルバイト・派遣・業務委託）に決められません。${fix}`);
   }
   return EMPLOYMENT_CATEGORY[employment as Employment];
 }

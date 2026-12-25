@@ -71,7 +71,7 @@ describe("personCost", () => {
     expect(g.monthly.personalTools).toBe(3000);
     expect(g.monthly.nonPlAccounts).toBe(800);
     expect(g.missing[0]).toContain("グレード I");
-    const n = personCost(base({ employment: [{ effectiveOn: "2026-04-01", category: "non_employee" }] }), { today: TODAY, welfarePct: 15, perHead });
+    const n = personCost(base({ employment: [{ effectiveOn: "2026-04-01", category: "part_time" }] }), { today: TODAY, welfarePct: 15, perHead });
     expect(n.monthly.salary).toBe(0);
     expect(n.missing[0]).toContain("社員以外");
   });

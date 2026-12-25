@@ -525,8 +525,8 @@ describe("書くことになっている人（ログ・目標シート）", () =
     expect(ok(mem(1), facts({ person: { status: "ACTIVE", leaveDate: "2026-12-17" } }))).toBe("退職日のあと");
     expect(ok(mem(1), facts({ person: { status: "ACTIVE", leaveDate: "2026-12-18" } }))).toBeNull();
     expect(ok(mem(1), facts({ grades: [{ effectiveOn: "2020-01-01", grade: "I" }] }))).toBe("グレード I か社員以外");
-    expect(ok(mem(1), facts({ employment: [{ effectiveOn: "2026-12-01", category: "non_employee" }] }))).toBe("グレード I か社員以外");
-    expect(ok(mem(1), facts({ employment: [{ effectiveOn: "2026-12-15", category: "non_employee" }] }))).toBeNull(); // 週の月曜で見る
+    expect(ok(mem(1), facts({ employment: [{ effectiveOn: "2026-12-01", category: "part_time" }] }))).toBe("グレード I か社員以外");
+    expect(ok(mem(1), facts({ employment: [{ effectiveOn: "2026-12-15", category: "part_time" }] }))).toBeNull(); // 週の月曜で見る
   });
 });
 
@@ -566,7 +566,7 @@ describe("やったことログの未入力", () => {
       [1, facts({ hireDate: "2026-12-14" })], // 12/14 の週から
       [2, facts({ hireDate: null })],
       [3, facts({ grades: [{ effectiveOn: "2020-01-01", grade: "I" }] })],
-      [4, facts({ employment: [{ effectiveOn: "2020-01-01", category: "non_employee" }] })],
+      [4, facts({ employment: [{ effectiveOn: "2020-01-01", category: "part_time" }] })],
       [5, facts({ person: { status: "ACTIVE", leaveDate: "2026-12-17" } })], // 締め（12/18）より前に退職
     ]);
     const keys = run("2026-12-18", [], ms, f).map((i) => i.key);

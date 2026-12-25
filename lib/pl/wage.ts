@@ -169,8 +169,15 @@ export function gradeOn(changes: readonly GradeChangeIn[], date: string): string
 export function employmentOn(changes: readonly EmploymentChangeIn[], date: string): EmploymentCategory {
   const c = latestOn(changes, date);
   if (c === null) return "employee";
-  if (c.category !== "employee" && c.category !== "non_employee") throw new Error(`wage: invalid employment category ${String(c.category)}`);
+  if (!EMPLOYMENT_CATEGORY_SET.has(c.category)) throw new Error(`wage: invalid employment category ${String(c.category)}`);
   return c.category;
+}
+
+const EMPLOYMENT_CATEGORY_SET: ReadonlySet<string> = new Set<EmploymentCategory>(["employee", "part_time", "dispatch", "contractor"]);
+
+/** 社員以外（アルバイト・派遣・業務委託）か。職制 PL で人件費に入れず、社員以外の人件費で持つ。 */
+export function isNonEmployee(category: EmploymentCategory): boolean {
+  return category !== "employee";
 }
 
 /** 経費で持つかの材料（グレードと雇用区分の履歴）。 */
@@ -181,7 +188,7 @@ export type ExpensedSources = { grades: readonly GradeChangeIn[]; employment: re
  * 時給（週の月曜）と月の人件費の素（月末）で同じ判定を使う。
  */
 export function isExpensedOn(src: ExpensedSources, date: string): boolean {
-  return isPayUndisclosed(gradeOn(src.grades, date)) || employmentOn(src.employment, date) === "non_employee";
+  return isPayUndisclosed(gradeOn(src.grades, date)) || isNonEmployee(employmentOn(src.employment, date));
 }
 
 /**

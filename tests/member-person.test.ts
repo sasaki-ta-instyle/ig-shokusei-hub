@@ -73,8 +73,8 @@ describe("雇用区分の文字を変えたとき", () => {
     expect(employmentChangePlan("正社員", "契約社員", "employee")).toEqual({ kind: "none" });
   });
   it("区分が変われば change（適用日と一緒に 1 行）", () => {
-    expect(employmentChangePlan("正社員", "アルバイト週3日", "employee")).toEqual({ kind: "change", category: "non_employee" });
-    expect(employmentChangePlan(null, "正社員", "non_employee")).toEqual({ kind: "change", category: "employee" });
+    expect(employmentChangePlan("正社員", "アルバイト週3日", "employee")).toEqual({ kind: "change", category: "part_time" });
+    expect(employmentChangePlan(null, "正社員", "part_time")).toEqual({ kind: "change", category: "employee" });
   });
   it("選択肢に無い値・プロトタイプのキーは unknown（保存を止める）", () => {
     for (const bad of ["役員", "constructor", "__proto__"]) expect(employmentChangePlan("正社員", bad, "employee")).toEqual({ kind: "unknown", text: bad });
@@ -203,7 +203,7 @@ describe("社員 CSV：職制ハブにひも付いた社員", () => {
     expect(f.updates).toEqual([{ id: 1, patch: { joinDate: D("2024-04-01"), emails: ["taro@instyle.group"] } }]);
     expect(r.samples.join("\n")).toMatch(/氏名・メールは職制ハブのメンバーのまま/);
   });
-  it("雇用区分の社員 / 社員以外が変わる行は取り込まない（適用日が要る）。今の区分が分からないときも", async () => {
+  it("職制ハブの雇用区分が変わる行は取り込まない（適用日が要る）。今の区分が分からないときも", async () => {
     for (const employmentNow of [new Map([[10, "employee" as const]]), undefined]) {
       const f = store();
       const r = await importPeople([H, ["1", "見本 太郎", "", "アルバイト週3日", ""]], { people: [linked], employmentNow }, { dryRun: false }, f.s);

@@ -4,19 +4,19 @@
  * 外部の人（外部コンサル・派遣・業務委託。docs/spec.md §3「外部」）は「外部」の印・ログインのメール・有効期限・見てよい職制DB と会社DB をここで決める。
  * 外部の人は役割・印・職制・上長を持てず、上長の候補にも出さない（保存処理 lib/members/identity.ts の externalMemberError でも止める）。
  * canDelete（archive.delete）の人には、アーカイブした人の行に「削除」を出す（報酬・グレード・指標の値・上長メモも一緒に消える）。
- * 名前・メールはここが持ち主（保存すると入退社の社員にも写る）。入社日・雇用区分（社員 / 社員以外）の持ち主は入退社の社員なので、
+ * 名前・メールはここが持ち主（保存すると入退社の社員にも写る）。入社日・雇用区分（社員・アルバイト・派遣・業務委託）の持ち主は入退社の社員なので、
  * 一覧とモーダルには今の値だけを出し、直すのは入退社の社員のページ（lib/onoff/person-owner.ts）。
  */
 import { useState } from "react";
 import Link from "next/link";
 import { PencilSimple, UserPlus } from "@phosphor-icons/react";
 import { ActionForm, Badge, Button, Input, Modal, Select, Table, Td, Th, SortTh } from "@/components/ui";
-import { ADMIN_LABEL, EMPLOYMENT_CATEGORY_LABEL, EXTERNAL_LABEL, OWNER_LABEL, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
+import { ADMIN_LABEL, EMPLOYMENT_CATEGORY_LABEL, EXTERNAL_LABEL, OWNER_LABEL, personKindLabel, ROLE_LABEL, ROLE_OPTIONS } from "@/lib/master-labels";
 import type { EmploymentCategory, MemberRole } from "@/db/schema";
 import { saveMember, setAdminSort } from "../actions";
 import { deleteArchivedMember } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
-import { EmploymentBadge, type EmploymentRowView } from "./EmploymentEditor";
+import { type EmploymentRowView } from "./EmploymentEditor";
 import { formatDate } from "@/lib/format";
 import { PERSON_OWNED_NOTE } from "@/lib/onoff/person-owner";
 import { MemberCsvImport } from "./MemberCsvImport";
@@ -41,6 +41,8 @@ export type MemberRow = {
   employmentRows: EmploymentRowView[];
   /** 今日の雇用区分。 */
   employmentNow: EmploymentCategory;
+  /** 今日のグレードが I（社長）。 */
+  isPresident: boolean;
   /** 入社日（入退社の社員の入社日の写し）。 */
   hireDate: string | null;
   /** ひも付いた入退社の社員（入社日・雇用区分はそこで直す）。 */
@@ -127,7 +129,7 @@ export function MembersTab({
             <Td>{m.extraShokuseiIds.length ? m.extraShokuseiIds.map(nameOfShokusei).join("・") : "—"}</Td>
             <Td>{nameOfMember(m.leadMemberId)}</Td>
             <Td>
-              <EmploymentBadge category={m.employmentNow} />
+              <PersonKindBadge member={m} />
             </Td>
             <Td>{m.archived ? <Badge tone="muted">アーカイブ</Badge> : <Badge tone="success">在籍</Badge>}</Td>
             <Td>
@@ -180,6 +182,13 @@ export function MembersTab({
   );
 }
 
+/** 雇用区分の欄：代表 → 社長（グレード I）→ 雇用区分（社員・アルバイト・派遣・業務委託）。社員以外は色を付ける。 */
+function PersonKindBadge({ member }: { member: Pick<MemberRow, "isOwner" | "isPresident" | "employmentNow"> }) {
+  const label = personKindLabel({ isOwner: member.isOwner, isPresident: member.isPresident, category: member.employmentNow });
+  const plain = member.isOwner || member.isPresident || member.employmentNow === "employee";
+  return <Badge tone={plain ? "muted" : "info"}>{label}</Badge>;
+}
+
 /** 入社日・雇用区分（持ち主は入退社の社員。ここでは見るだけ）。 */
 function PersonOwnedSection({ member }: { member: MemberRow }) {
   return (
@@ -190,7 +199,7 @@ function PersonOwnedSection({ member }: { member: MemberRow }) {
         <dd className="tabular-nums">{member.hireDate ? formatDate(member.hireDate, { withYear: true }) : "未登録"}</dd>
         <dt className="text-muted">雇用区分</dt>
         <dd>
-          <EmploymentBadge category={member.employmentNow} />
+          <PersonKindBadge member={member} />
         </dd>
       </dl>
       {member.employmentRows.length > 0 ? (

@@ -17,6 +17,7 @@ import { isPayUndisclosed } from "../talent/grades";
 import {
   allowanceOn,
   employmentOn,
+  isNonEmployee,
   gradeOn,
   perHeadTotalOn,
   salaryOn,
@@ -86,7 +87,7 @@ export function personCost(input: PersonCostIn, ctx: { today: string; welfarePct
   // 月収
   let salary = 0;
   const payUndisclosed = isPayUndisclosed(gradeOn(input.grades, today));
-  const nonEmployee = employmentOn(input.employment, today) === "non_employee";
+  const nonEmployee = isNonEmployee(employmentOn(input.employment, today));
   if (payUndisclosed) missing.push("グレード I のため月収は入っていません");
   else if (nonEmployee) missing.push("社員以外（アルバイト・派遣・業務委託）のため月収は入っていません");
   else {
