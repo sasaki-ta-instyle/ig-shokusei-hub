@@ -6,6 +6,7 @@
  * - 職制長（log.selfApprove）は承認なし：書いた時点で本人の承認済みにし、自分で承認した行は直せる・消せる
  * - 承認は log.approve を 1 行ずつ判定し、1 行でも拒否なら全体を拒否する（fail-closed）。自分の行は承認できない
  */
+import { owningShokuseiId, rowShokuseiId } from "@/lib/log/work-shokusei";
 import { loadTaskRefs } from "@/app/p/_lib/data";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
@@ -45,8 +46,8 @@ async function parseLog(actor: Actor, fd: FormData) {
   const weekStart = v.isoDate(fd, "weekStart", "週");
   if (mondayOf(weekStart) !== weekStart) throw new v.ValidationError("週は月曜日の日付で指定してください");
 
-  const shokuseiId = v.id(fd, "shokuseiId", "職制");
-  if (!actor.shokuseiIds.has(shokuseiId)) throw new v.ValidationError("自分の職制（兼務を含む）から選んでください");
+  const chosenShokuseiId = v.id(fd, "shokuseiId", "職制");
+  if (!actor.shokuseiIds.has(chosenShokuseiId)) throw new v.ValidationError("自分の職制（兼務を含む）から選んでください");
 
   let companyId = v.optionalInt(fd, "companyId", "会社", { min: 1 });
   const projectId = v.optionalInt(fd, "projectId", "仕事", { min: 1 });
@@ -59,6 +60,8 @@ async function parseLog(actor: Actor, fd: FormData) {
       .where(and(eq(schema.companies.id, companyId), isNull(schema.companies.archivedAt)));
     if (!c) throw new v.ValidationError("会社が見つかりません");
   }
+  let projectShokuseiId: number | null = null;
+  let taskReceiverShokuseiId: number | null = null;
   if (projectId !== null) {
     const [p] = await db
       .select({
@@ -84,14 +87,16 @@ async function parseLog(actor: Actor, fd: FormData) {
       throw new v.ValidationError("会社と仕事の組み合わせが違います");
     }
     companyId = p.companyId ?? companyId; // 会社は仕事の会社を引き継ぐ
+    projectShokuseiId = p.shokuseiId;
   }
   if (taskId !== null) {
     if (projectId === null) throw new v.ValidationError("タスクを選ぶときは仕事も選んでください");
     const [t] = await db
-      .select({ projectId: schema.tasks.projectId })
+      .select({ projectId: schema.tasks.projectId, receiverShokuseiId: schema.tasks.receiverShokuseiId })
       .from(schema.tasks)
       .where(eq(schema.tasks.id, taskId));
     if (!t || t.projectId !== projectId) throw new v.ValidationError("タスクが選んだ仕事のものではありません");
+    taskReceiverShokuseiId = t.receiverShokuseiId;
   }
 
   // 会社DB のタスク（任意）：会社DB とつながっている仮想プロジェクトの、その PJ ID のタスクだけ
@@ -113,6 +118,13 @@ async function parseLog(actor: Actor, fd: FormData) {
       .limit(1);
     if (!hit) throw new v.ValidationError("会社DB のタスクが選んだ仕事のものではありません");
   }
+
+  // 行の職制は仕事・タスクの持ち主の職制に合わせる（兼務の人。lib/log/work-shokusei.ts）
+  const shokuseiId = rowShokuseiId(
+    chosenShokuseiId,
+    projectShokuseiId === null ? null : owningShokuseiId(projectShokuseiId, taskReceiverShokuseiId),
+    actor.shokuseiIds,
+  );
 
   const hours = v.decimal(fd, "hours", "時間", { min: 0.5, max: 80, scale: 1 });
   if ((Number(hours) * 2) % 1 !== 0) throw new v.ValidationError("時間は 0.5 刻みで入力してください");

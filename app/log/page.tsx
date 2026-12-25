@@ -4,6 +4,7 @@
  * 行ごとに「うち残業」を入れる（その行の時間以下・0.5 刻み。人件費では割増で数える）。
  * 自分の未承認の行だけ編集・削除できる。承認者（log.approve）には承認待ち一覧と一括承認を出す。
  */
+import { owningShokuseiId } from "@/lib/log/work-shokusei";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { asc, inArray, isNull } from "drizzle-orm";
@@ -93,7 +94,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     .map((t) => {
       const p = projects.find((x) => x.id === t.projectId)!;
       // 時間はそのタスクを持つ職制に付ける（依頼なら受け手、そうでなければプロジェクトの職制）。兼務の人が主な職制に付けてしまわないように
-      const owning = t.receiverShokuseiId ?? p.shokuseiId;
+      const owning = owningShokuseiId(p.shokuseiId, t.receiverShokuseiId);
       const shokuseiId = actor.shokuseiIds.has(owning) ? owning : null;
       return { taskId: t.id, projectId: t.projectId, companyId: p.companyId, title: t.title, shokuseiId };
     });
@@ -238,8 +239,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             options={{
               shokusei: myShokusei.map((s) => ({ id: s.id, name: s.name })),
               companies,
-              projects: projects.map((p) => ({ id: p.id, name: p.name, companyId: p.companyId })),
-              tasks: visibleTasks.map((t) => ({ id: t.id, name: t.title, projectId: t.projectId })),
+              projects: projects.map((p) => ({ id: p.id, name: p.name, companyId: p.companyId, shokuseiId: p.shokuseiId })),
+              tasks: visibleTasks.map((t) => ({ id: t.id, name: t.title, projectId: t.projectId, receiverShokuseiId: t.receiverShokuseiId })),
               sheetTasks: sheetTaskOptions,
             }}
             defaultShokuseiId={myShokusei[0].id}

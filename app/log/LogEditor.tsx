@@ -5,14 +5,15 @@
  * 「今週の担当タスクから行を作る」は、未保存の行を下書きとして足すだけ（時間を入れて保存する）。
  * 定例など毎回ある行は「コピー」（今週の行から）と「先週の行からコピー」で下書きにできる（copyOf。保存するまで DB には入らない）。
  */
+import { owningShokuseiId } from "@/lib/log/work-shokusei";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, ListChecks, Plus, Trash } from "@phosphor-icons/react";
 import type { ActionFormResult } from "@/components/ui";
 import { deleteLog, saveLog } from "./actions";
 
 export type Opt = { id: number; name: string };
-export type ProjectOpt = Opt & { companyId: number | null };
-export type TaskOpt = Opt & { projectId: number };
+export type ProjectOpt = Opt & { companyId: number | null; shokuseiId: number };
+export type TaskOpt = Opt & { projectId: number; receiverShokuseiId: number | null };
 /** 仮想プロジェクト（会社DB とつないだプロジェクト）で選べる会社DB のタスク。 */
 export type SheetTaskOpt = { projectId: number; taskNo: string; label: string };
 
@@ -227,6 +228,14 @@ function LogRow({
   );
   const tasks = useMemo(() => options.tasks.filter((t) => String(t.projectId) === projectId), [options.tasks, projectId]);
   const sheetTasks = useMemo(() => options.sheetTasks.filter((t) => String(t.projectId) === projectId), [options.sheetTasks, projectId]);
+  // 仕事・タスクを付けたら、行の職制はその持ち主の職制（自分がそこにもいるとき。サーバーも同じ決まりで保存する）
+  const fixedShokuseiId = useMemo(() => {
+    const p = options.projects.find((x) => String(x.id) === projectId);
+    if (!p) return null;
+    const t = options.tasks.find((x) => String(x.id) === taskId);
+    const owning = owningShokuseiId(p.shokuseiId, t?.receiverShokuseiId ?? null);
+    return options.shokusei.some((s) => s.id === owning) ? owning : null;
+  }, [options.projects, options.tasks, options.shokusei, projectId, taskId]);
   const formId = data.id ? `log-${data.id}` : undefined;
   const isDraft = data.id === null;
   const result: ActionFormResult = delState ?? state;
@@ -246,7 +255,12 @@ function LogRow({
       {data.id ? <input type="hidden" name="id" value={data.id} /> : null}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(0,1.6fr)_96px_96px] gap-3">
         <Labeled label="職制">
-          {options.shokusei.length > 1 ? (
+          {options.shokusei.length > 1 && fixedShokuseiId !== null ? (
+            <>
+              <input type="hidden" name="shokuseiId" value={fixedShokuseiId} />
+              <div className="py-2 text-sm" title="仕事・タスクの職制に付きます">{options.shokusei.find((s) => s.id === fixedShokuseiId)?.name ?? "—"}</div>
+            </>
+          ) : options.shokusei.length > 1 ? (
             <select name="shokuseiId" className="select" defaultValue={data.shokuseiId} required>
               {options.shokusei.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
