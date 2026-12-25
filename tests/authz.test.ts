@@ -506,6 +506,17 @@ describe("会社DB（company.view）", () => {
   it("未ログインは見られない", () => {
     expect(can(null, "company.view", null)).toBe(false);
   });
+  it("見られる職制が空の会社DB は全員、決めた会社DB は自職制（兼務も）がどれかに入っている人と管理者・代表だけ", () => {
+    const owner = actor("member", { isOwner: true, primaryShokuseiId: null, shokuseiIds: new Set() });
+    const open = { companyId: 1, viewerShokuseiIds: [] };
+    const limited = { companyId: 1, viewerShokuseiIds: [CR] };
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", open))).toEqual([true, true, true, true, true]);
+    expect([admin, chief, lead, member, owner].map((a) => can(a, "company.view", limited))).toEqual([true, false, false, false, true]);
+    const concurrent = actor("member", { shokuseiIds: new Set([PR, CR]) });
+    expect(can(concurrent, "company.view", limited)).toBe(true);
+    // 管理者でも、メンバーとして見ているときは職制で決まる
+    expect(can(actor("member", { isAdmin: true }), "company.view", limited)).toBe(false);
+  });
 });
 
 describe("組織図（org.view）", () => {

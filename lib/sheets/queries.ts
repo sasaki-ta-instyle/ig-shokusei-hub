@@ -8,12 +8,20 @@ import { companiesWithSheet } from "./sync";
 import type { SyncCounts } from "./sync";
 import { memberCompanyProjects, type MemberCompanyProject } from "./member-projects";
 import { CLOSED_STATUSES } from "./view";
+import { visibleCompanyDbs } from "./access";
+import type { Actor } from "@/lib/authz";
 
 export { companiesWithSheet };
 
+/** 会社DB の中身。見てよいかは呼ぶ側で company.view（company を companyDbRef に渡す）を通す。 */
 export async function loadCompanyDb(companyId: number) {
   const [company] = await db
-    .select({ id: schema.companies.id, name: schema.companies.name, taskSheetId: schema.companies.taskSheetId })
+    .select({
+      id: schema.companies.id,
+      name: schema.companies.name,
+      taskSheetId: schema.companies.taskSheetId,
+      dbViewerShokuseiIds: schema.companies.dbViewerShokuseiIds,
+    })
     .from(schema.companies)
     .where(and(eq(schema.companies.id, companyId), isNull(schema.companies.archivedAt), isNotNull(schema.companies.taskSheetId)));
   if (!company || !company.taskSheetId) return null;
@@ -24,7 +32,7 @@ export async function loadCompanyDb(companyId: number) {
   ]);
   const sync = syncRows[0] ?? null;
   return {
-    company: { id: company.id, name: company.name, taskSheetId: company.taskSheetId },
+    company: { id: company.id, name: company.name, taskSheetId: company.taskSheetId, dbViewerShokuseiIds: company.dbViewerShokuseiIds },
     sync: sync ? { ...sync, counts: sync.counts as Partial<SyncCounts> } : null,
     projects,
     tasks,
@@ -35,8 +43,13 @@ export async function loadCompanyDb(companyId: number) {
  * 人のページの「会社のプロジェクト」。会社DB を出す会社の写しから、その人が責任者か、担当・作業に関わる人になっている
  * プロジェクトを選ぶ（選び方は lib/sheets/member-projects.ts）。タスクは担当か関わる人がその人の行だけ読む。
  */
-export async function loadMemberCompanyProjects(memberId: number, today: string): Promise<(MemberCompanyProject & { linkedProjectId: number | null })[]> {
-  const companies = await companiesWithSheet();
+export async function loadMemberCompanyProjects(
+  viewer: Actor,
+  memberId: number,
+  today: string,
+): Promise<(MemberCompanyProject & { linkedProjectId: number | null })[]> {
+  // 見ている人（viewer）が見てよい会社DB だけ
+  const companies = visibleCompanyDbs(viewer, await companiesWithSheet());
   if (companies.length === 0) return [];
   const ids = companies.map((c) => c.id);
   const [projects, tasks] = await Promise.all([
@@ -98,8 +111,9 @@ export async function loadActiveLinks(companyIds: readonly number[]): Promise<Ma
 export const linkKey = (companyId: number, pjId: string) => `${companyId}\u0000${pjId}`;
 
 /** 職制DB の一覧に出す「会社DB から（まだ受けていない）」：その職制が一致した、まだ受けていない会社DB のプロジェクト。 */
-export async function loadSheetDrafts(shokuseiId: number) {
-  const companies = await companiesWithSheet();
+export async function loadSheetDrafts(viewer: Actor, shokuseiId: number) {
+  // 見ている人（viewer）が見てよい会社DB だけ
+  const companies = visibleCompanyDbs(viewer, await companiesWithSheet());
   if (companies.length === 0) return [];
   const ids = companies.map((c) => c.id);
   const [rows, links] = await Promise.all([

@@ -351,6 +351,13 @@
       "when": 1798171149452,
       "tag": "0049_employment_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798178721982,
+      "tag": "0050_company_db_access",
+      "breakpoints": true
     }
   ]
 }

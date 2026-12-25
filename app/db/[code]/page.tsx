@@ -330,7 +330,7 @@ export default async function ShokuseiDbPage({ params, searchParams }: Props) {
 
 /** 会社DB から（まだ受けていない）：畳める節。受ける人には主を選んで受けるボタン、ほかの人には一覧だけ。 */
 async function SheetDrafts({ actor, shokuseiId, masters }: { actor: Actor; shokuseiId: number; masters: Awaited<ReturnType<typeof loadMasters>> }) {
-  const drafts = await loadSheetDrafts(shokuseiId);
+  const drafts = await loadSheetDrafts(actor, shokuseiId);
   if (drafts.length === 0) return null;
   const canReceive = can(actor, "company.linkProject", { shokuseiId });
   const owners = ownerCandidates(masters.members.filter((m) => !m.isExternal), shokuseiId);

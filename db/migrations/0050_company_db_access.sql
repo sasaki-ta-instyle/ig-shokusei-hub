@@ -1,0 +1,2 @@
+ALTER TABLE "companies" ADD COLUMN "db_sort_order" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "companies" ADD COLUMN "db_viewer_shokusei_ids" integer[] DEFAULT '{}'::integer[] NOT NULL;

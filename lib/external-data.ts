@@ -9,6 +9,7 @@ import { db, schema } from "@/db/client";
 import { can, type Actor } from "@/lib/authz";
 import { externalCompanyRows, externalVisibleTasks } from "@/lib/external";
 import { loadCompanyDb } from "@/lib/sheets/queries";
+import { companyDbRef } from "@/lib/sheets/access";
 import { loadTasks, loadVisibleProjects, refOf, type ProjectWithMembers } from "@/app/p/_lib/data";
 import type { ProjectStatus } from "@/lib/status";
 import type { TaskStatus } from "@/db/schema";
@@ -152,9 +153,9 @@ export type ExternalCompanyView = {
  * 見てよい会社でなければ null。スプレッドシートの ID・読み込みの詳細は返さない。
  */
 export async function loadExternalCompany(actor: Actor, companyId: number): Promise<ExternalCompanyView | null> {
-  if (actor.isExternal !== true || !can(actor, "company.view", { companyId })) return null;
+  if (actor.isExternal !== true) return null;
   const data = await loadCompanyDb(companyId);
-  if (!data) return null;
+  if (!data || !can(actor, "company.view", companyDbRef(data.company))) return null;
   const rows = externalCompanyRows(actor.id, data.projects, data.tasks);
   const names = await loadNames();
   const label = (memberId: number | null, raw: string | null) => names.person(memberId)?.name ?? raw;
@@ -203,13 +204,18 @@ export async function loadExternalScope(actor: Actor): Promise<{ shokusei: { id:
     cids.length === 0
       ? []
       : db
-          .select({ id: schema.companies.id, name: schema.companies.name, taskSheetId: schema.companies.taskSheetId })
+          .select({
+            id: schema.companies.id,
+            name: schema.companies.name,
+            taskSheetId: schema.companies.taskSheetId,
+            dbViewerShokuseiIds: schema.companies.dbViewerShokuseiIds,
+          })
           .from(schema.companies)
           .where(and(inArray(schema.companies.id, cids), isNull(schema.companies.archivedAt)))
           .orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id)),
   ]);
   return {
     shokusei,
-    companies: companies.filter((c) => c.taskSheetId !== null && can(actor, "company.view", { companyId: c.id })).map((c) => ({ id: c.id, name: c.name })),
+    companies: companies.filter((c) => c.taskSheetId !== null && can(actor, "company.view", companyDbRef(c))).map((c) => ({ id: c.id, name: c.name })),
   };
 }

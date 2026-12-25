@@ -1,10 +1,10 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ActionForm, Input, Select, Table, Td, Th, SortTh } from "@/components/ui";
 import { monthLabel, periodMonths } from "@/lib/pl";
 import { loadBrandsByCompany, loadCompaniesSorted } from "../_lib/sorting";
 import { BUSINESS_TYPE_OPTIONS } from "@/lib/master-labels";
-import { saveBrand, saveCompany, saveCompanySalesActuals, setAdminSort } from "../actions";
+import { saveBrand, saveCompany, saveCompanyDb, saveCompanySalesActuals, setAdminSort } from "../actions";
 import { deleteArchivedBrand, deleteArchivedCompany } from "../delete-actions";
 import { DeleteArchivedForm } from "./DeleteArchivedForm";
 
@@ -90,10 +90,82 @@ export async function CompaniesTab({ periodId, readOnly, canDelete }: { periodId
         </section>
       )}
 
+      <CompanyDbSection companies={companies} readOnly={readOnly} />
+
       <SalesActualsSection periodId={periodId} companies={companies} readOnly={readOnly} />
 
       <BrandsSection companies={companies} brands={brands} readOnly={readOnly} canDelete={canDelete} />
     </div>
+  );
+}
+
+/**
+ * 会社DB（タスク表のスプレッドシート ID が入っていてアーカイブしていない会社）の並びと見られる職制。
+ * 並びはサイドバーの「会社 DB」の順（小さい順、同じなら会社の並び順）。見られる職制を選ばなければ社員は全員見られる。
+ * 選んだら、自職制（兼務も）がそのどれかに入っている人と、管理者・代表だけが見られる（lib/authz の company.view）。
+ */
+async function CompanyDbSection({
+  companies,
+  readOnly,
+}: {
+  companies: { id: number; name: string; taskSheetId: string | null; archivedAt: Date | null; dbSortOrder: number; dbViewerShokuseiIds: number[]; sortOrder: number }[];
+  readOnly: boolean;
+}) {
+  const dbs = companies
+    .filter((c) => c.taskSheetId !== null && c.archivedAt === null)
+    .sort((a, b) => a.dbSortOrder - b.dbSortOrder || a.sortOrder - b.sortOrder || a.id - b.id);
+  if (dbs.length === 0) return null;
+  const shokusei = await db
+    .select({ id: schema.shokusei.id, name: schema.shokusei.name })
+    .from(schema.shokusei)
+    .where(isNull(schema.shokusei.archivedAt))
+    .orderBy(asc(schema.shokusei.sortOrder), asc(schema.shokusei.id));
+  return (
+    <section className="card">
+      <h4 className="mb-2">会社DB</h4>
+      <p className="mb-4 text-sm text-muted">並びはメニューの「会社 DB」の順です。見られる職制を選ばなければ、全員が見られます。</p>
+      <Table
+        dense
+        head={
+          <tr>
+            <Th>会社</Th>
+            <Th num>並び</Th>
+            <Th>見られる職制</Th>
+            <Th />
+          </tr>
+        }
+      >
+        {dbs.map((c) => {
+          const f = `company-db-${c.id}`;
+          return (
+            <tr key={c.id}>
+              <Td className="whitespace-nowrap">{c.name}</Td>
+              <Td num>
+                <Input form={f} name="dbSortOrder" type="number" min={0} defaultValue={c.dbSortOrder} disabled={readOnly} className="text-right" aria-label={`${c.name} の会社DB の並び`} />
+              </Td>
+              <Td>
+                <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
+                  <legend className="sr-only">{c.name} の会社DB を見られる職制</legend>
+                  {shokusei.map((s) => (
+                    <label key={s.id} className="flex items-center gap-2 text-sm">
+                      <input form={f} type="checkbox" name="viewerShokuseiIds" value={s.id} defaultChecked={c.dbViewerShokuseiIds.includes(s.id)} disabled={readOnly} />
+                      {s.name}
+                    </label>
+                  ))}
+                </fieldset>
+              </Td>
+              <Td>
+                {readOnly ? null : (
+                  <ActionForm id={f} action={saveCompanyDb}>
+                    <input type="hidden" name="id" value={c.id} />
+                  </ActionForm>
+                )}
+              </Td>
+            </tr>
+          );
+        })}
+      </Table>
+    </section>
   );
 }
 

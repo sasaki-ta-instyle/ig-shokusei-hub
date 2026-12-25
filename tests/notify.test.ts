@@ -354,6 +354,7 @@ describe("会社DB の担当", () => {
     id: 21,
     companyId: 2,
     companyName: "メビウス製薬",
+    dbViewerShokuseiIds: [],
     syncOk: true,
     taskNo: "T001",
     title: "LP の原稿",
@@ -389,6 +390,13 @@ describe("会社DB の担当", () => {
     expect(lines.filter((l) => l.startsWith("_"))).toEqual(["_今日まで_", "_3日後_", "_7日後_"]);
     expect(digests[0].sections[0].count).toBe(3);
     expect(lines.join("\n")).not.toMatch(/12\/22|1\/5/);
+  });
+
+  it("見られる職制を決めた会社DB のタスクは、その職制にいない担当には送らない", () => {
+    expect(run([ctask({ dbViewerShokuseiIds: [2] })]).digests.map((d) => d.memberId)).toEqual([5]);
+    const { digests, skipped } = run([ctask({ dbViewerShokuseiIds: [9] })]);
+    expect(digests).toEqual([]);
+    expect(skipped.map((s) => s.memberId)).toEqual([5]);
   });
 
   it("プロジェクト一覧に無ければ PJ ID、PJ も無ければ会社名だけを添える", () => {

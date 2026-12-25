@@ -202,11 +202,14 @@ export async function syncCompanySheet(
   return { companyId, ok: true, dryRun, counts: resolved.counts, links };
 }
 
-/** タスク表のスプレッドシート ID が入っている（アーカイブしていない）会社。 */
+/**
+ * タスク表のスプレッドシート ID が入っている（アーカイブしていない）会社。会社DB の並び（db_sort_order → 会社の並び順）。
+ * 見てよいかは呼ぶ側で絞る（lib/sheets/access.ts の visibleCompanyDbs）。
+ */
 export async function companiesWithSheet(q: DbClient = defaultDb) {
   return q
-    .select({ id: schema.companies.id, name: schema.companies.name })
+    .select({ id: schema.companies.id, name: schema.companies.name, dbViewerShokuseiIds: schema.companies.dbViewerShokuseiIds })
     .from(schema.companies)
     .where(and(isNull(schema.companies.archivedAt), isNotNull(schema.companies.taskSheetId)))
-    .orderBy(asc(schema.companies.sortOrder), asc(schema.companies.id));
+    .orderBy(asc(schema.companies.dbSortOrder), asc(schema.companies.sortOrder), asc(schema.companies.id));
 }

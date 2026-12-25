@@ -18,6 +18,8 @@ export type DueCompanyTask = {
   id: number;
   companyId: number;
   companyName: string;
+  /** その会社DB を見られる職制（companies.db_viewer_shokusei_ids。空 = 社員は全員）。見てよくない担当には送らない。 */
+  dbViewerShokuseiIds: readonly number[];
   /** 最後の読み込みが成功しているか（company_sheet_syncs.ok。読み込みの行が無ければ false）。 */
   syncOk: boolean;
   taskNo: string;
@@ -51,7 +53,7 @@ export function companyTaskItems(tasks: readonly DueCompanyTask[], today: Date, 
         url: companyUrl(t.companyId),
         stage,
         sortKey: `${isoDate(t.dueDate)}#${String(t.companyId).padStart(9, "0")}#${t.taskNo}#${String(t.id).padStart(9, "0")}`,
-        visibleTo: canSeeCompanyDb,
+        visibleTo: canSeeCompanyDb({ id: t.companyId, dbViewerShokuseiIds: t.dbViewerShokuseiIds }),
       });
     }
   }
@@ -72,6 +74,7 @@ export const companyTasksProvider: DigestProvider = {
         id: T.id,
         companyId: C.id,
         companyName: C.name,
+        dbViewerShokuseiIds: C.dbViewerShokuseiIds,
         syncOk: S.ok,
         taskNo: T.taskNo,
         title: T.title,
@@ -94,6 +97,7 @@ export const companyTasksProvider: DigestProvider = {
           id: r.id,
           companyId: r.companyId,
           companyName: r.companyName,
+          dbViewerShokuseiIds: r.dbViewerShokuseiIds,
           syncOk: r.syncOk === true,
           taskNo: r.taskNo,
           title: r.title,

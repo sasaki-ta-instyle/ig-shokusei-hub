@@ -3,7 +3,7 @@
  * 項目の出し分けは lib/authz.ts の can() で決める（見た目だけ。実際の拒否は各ページ・API が行う）。
  * 職制 DB 一覧は DB の shokusei（アーカイブ除く）から作る。member には在籍の職制と見られるプロジェクトがある職制だけ出す。管理者はそこで追加・名前変更・削除できる（SidebarShokusei）。
  * 組織図（/org）はメンバーの次（org.view：ログインしている人は全員。代表も）。
- * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社（company.view：ログインしている社員は全員。代表も）。
+ * 会社 DB 一覧は、タスク表のスプレッドシート ID が入っている会社のうち、見てよいもの（company.view：見られる職制を決めていなければ社員は全員。代表も）。会社DB の並び順。
  * 外部の人（spec §3「外部」）はホームと、見てよい職制DB・会社DB だけ（ExternalSidebar）。マニュアル・管理・見え方の切り替えは出さない。
  */
 import { asc, isNull } from "drizzle-orm";
@@ -20,6 +20,7 @@ import { showR360Nav } from "@/lib/talent/access";
 import { showGoalNav } from "@/lib/goals/access";
 import { manualLinksFor } from "@/lib/manual-links";
 import { companiesWithSheet } from "@/lib/sheets/queries";
+import { visibleCompanyDbs } from "@/lib/sheets/access";
 import { ADMIN_LABEL, EXTERNAL_LABEL, memberRoleLabel, OWNER_LABEL, ROLE_LABEL } from "@/lib/master-labels";
 import { loadExternalScope } from "@/lib/external-data";
 
@@ -40,7 +41,7 @@ export async function Sidebar({ actor, authMode }: { actor: Actor; authMode: Aut
           .orderBy(asc(schema.members.sortOrder), asc(schema.members.id))
       : Promise.resolve([]),
     pageHandleOf(actor.id),
-    can(actor, "company.view", null) ? companiesWithSheet() : Promise.resolve([]),
+    can(actor, "company.view", null) ? companiesWithSheet().then((rows) => visibleCompanyDbs(actor, rows)) : Promise.resolve([]),
   ]);
 
   // 管理者以外は「在籍する職制」と「見られるプロジェクト（アサインされた他職制のもの）がある職制」の DB だけ出す（他は開いても空なので）

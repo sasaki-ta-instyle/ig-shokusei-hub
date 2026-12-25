@@ -183,6 +183,13 @@ export const companies = pgTable("companies", {
   sortOrder: integer("sort_order").notNull().default(0),
   /** 会社DB に毎朝写すタスク表（Google スプレッドシート）の ID。null = 会社DB を出さない（spec「会社DB」・lib/sheets/）。 */
   taskSheetId: text("task_sheet_id"),
+  /** 会社DB の並び（サイドバーの「会社 DB」。小さい順、同じなら sort_order）。会社の並び順とは別に決める。 */
+  dbSortOrder: integer("db_sort_order").notNull().default(0),
+  /**
+   * 会社DB を見られる職制（自職制＝主な職制か兼務がどれかに入っている社員）。空 = ログインしている社員は全員。
+   * 管理者（管理者として見ているとき）と代表は空でなくても見られる（lib/authz の company.view）。
+   */
+  dbViewerShokuseiIds: integer("db_viewer_shokusei_ids").array().notNull().default(sql`'{}'::integer[]`),
   archivedAt: archivedAt(),
 });
 

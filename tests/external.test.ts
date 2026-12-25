@@ -158,22 +158,22 @@ describe("can()：外部の人の表", () => {
 
   it("company.view：指定の会社だけ。会社を指さない（null）判定は拒否", () => {
     const a = external();
-    expect(can(a, "company.view", { companyId: ALLOWED_COMPANY })).toBe(true);
-    expect(can(a, "company.view", { companyId: OTHER_COMPANY })).toBe(false);
+    expect(can(a, "company.view", { companyId: ALLOWED_COMPANY, viewerShokuseiIds: [] })).toBe(true);
+    expect(can(a, "company.view", { companyId: OTHER_COMPANY, viewerShokuseiIds: [] })).toBe(false);
     expect(can(a, "company.view", null)).toBe(false);
   });
 
   it("見てよい範囲が空なら何も見えない", () => {
     const a = external({ externalShokuseiIds: new Set(), externalCompanyIds: new Set() });
     expect(can(a, "project.view", asMember)).toBe(false);
-    expect(can(a, "company.view", { companyId: ALLOWED_COMPANY })).toBe(false);
+    expect(can(a, "company.view", { companyId: ALLOWED_COMPANY, viewerShokuseiIds: [] })).toBe(false);
   });
 
   it("org.view・company.view は社員には今までどおり（外部の人だけ外す）", () => {
     const staff: Actor = { ...external(), isExternal: false, externalShokuseiIds: undefined, externalCompanyIds: undefined };
     expect(can(staff, "org.view", null)).toBe(true);
     expect(can(staff, "company.view", null)).toBe(true);
-    expect(can(staff, "company.view", { companyId: OTHER_COMPANY })).toBe(true);
+    expect(can(staff, "company.view", { companyId: OTHER_COMPANY, viewerShokuseiIds: [] })).toBe(true);
     expect(can(external(), "org.view", null)).toBe(false);
   });
 });

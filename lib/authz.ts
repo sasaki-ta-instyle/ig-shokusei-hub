@@ -76,6 +76,9 @@ export type MemberRef = {
   upperLeadIds?: readonly number[];
 };
 
+/** 会社DB の判定に渡す形（lib/sheets/queries.ts の companyDbRef が作る）。 */
+export type CompanyDbRef = { companyId: number; viewerShokuseiIds: readonly number[] };
+
 /** 操作ごとの resource の型。null は対象を取らない操作。 */
 export type Resources = {
   /** /admin を開く（chief は閲覧のみ）。 */
@@ -202,11 +205,12 @@ export type Resources = {
   /** 目標シートの一覧（上長会）の CSV。管理者として見ている管理者と代表。円の列は行ごとに talent.viewCompensation で出し分ける。 */
   "goal.exportCsv": null;
   /**
-   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。ログインしている社員は全員（代表も）。
+   * 会社DB（/company/[id]。会社のタスク表スプレッドシートの写し）を見る。
    * 読み取り専用で、書く操作は無い（直すのはスプレッドシート）。companyId はその会社、null は「会社DB という機能」（会社を問わない）。
+   * viewerShokuseiIds はその会社DB を見られる職制（companies.db_viewer_shokusei_ids）。空ならログインしている社員は全員（代表も）。
    * 外部の人は external_access で指定した会社だけ（null は拒否）。
    */
-  "company.view": { companyId: number } | null;
+  "company.view": CompanyDbRef | null;
   /**
    * 会社DB のプロジェクトを職制DB で「受ける」（仮想プロジェクトを作ってつなぐ。spec §11「職制DB とつなぐ」）。
    * shokuseiId は会社DB のそのプロジェクトの職制（スプレッドシートの「職制」が一致した職制）。その職制の職制長と、管理者として見ている管理者。
@@ -462,9 +466,13 @@ export const RULES: { [A in Action]: Rule<A> } = {
   "goal.closePeriod": (a) => a.role === "admin" && !isOwner(a),
   "goal.exportCsv": (a) => a.role === "admin" || isOwner(a),
 
-  // 会社DB は会社で共有しているスプレッドシートの写しなので、ログインしている社員は全員見られる（未ログインは can が先に拒否）。
+  // 会社DB は会社で共有しているスプレッドシートの写しなので、見られる職制を決めていなければ、ログインしている社員は全員見られる
+  // （未ログインは can が先に拒否）。決めていれば、自職制がそのどれかに入っている人と、管理者として見ている管理者・代表だけ。
+  // null（会社DB という機能）は社員なら通す。会社ごとの判定は会社を渡したときにする。
   // 外部の人は EXTERNAL_RULES が判定する（ここには来ない。来ても通さない）
-  "company.view": (a) => !isExternalActor(a),
+  "company.view": (a, r) =>
+    !isExternalActor(a) &&
+    (r === null || r.viewerShokuseiIds.length === 0 || a.role === "admin" || isOwner(a) || r.viewerShokuseiIds.some((id) => a.shokuseiIds.has(id))),
   // 受けるのは、会社DB のそのプロジェクトの職制の職制長と管理者だけ（代表は見るだけ。外部の人は EXTERNAL_RULES に無いので拒否）
   "company.linkProject": (a, r) => !isOwner(a) && (a.role === "admin" || (a.role === "chief" && inOwnShokusei(a, r.shokuseiId))),
   // 組織図は社内の全員に共有している表の写しなので、ログインしている社員は全員見られる。外部の人には出さない

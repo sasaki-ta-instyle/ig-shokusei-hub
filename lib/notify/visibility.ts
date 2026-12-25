@@ -5,6 +5,7 @@
  */
 import { can, type Actor, type ProjectRef } from "@/lib/authz";
 import type { NotifyMember } from "./digest";
+import { companyDbRef, type CompanyDbAccess } from "@/lib/sheets/access";
 
 export function notifyActor(m: NotifyMember): Actor {
   return {
@@ -27,7 +28,8 @@ export function canSeeProject(ref: ProjectRef): (m: NotifyMember) => boolean {
   return (m) => can(notifyActor(m), "project.view", ref);
 }
 
-/** m が会社DB を見てよいか（lib/authz の company.view。会社ごとに分けない。今はログインしている社員は全員。外部の人は false）。 */
-export function canSeeCompanyDb(m: NotifyMember): boolean {
-  return can(notifyActor(m), "company.view", null);
+/** m がその会社DB を見てよいか（lib/authz の company.view。会社ごとの見られる職制も見る。外部の人は false）。 */
+export function canSeeCompanyDb(company: CompanyDbAccess): (m: NotifyMember) => boolean {
+  const ref = companyDbRef(company);
+  return (m) => can(notifyActor(m), "company.view", ref);
 }

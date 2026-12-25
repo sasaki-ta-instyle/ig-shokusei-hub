@@ -5,7 +5,7 @@
  * 絞り込み（タスク・ガント）：状態（既定は完了・停止を隠す）・担当（自分も）・PJ。URL に持ち、タブを行き来しても保つ。
  * 表は見出しで、ガントは「並び」で並べ替えられる。並びは人ごとに覚える（lib/user-sort.ts。キーは companyProjects / companyTasks / companyGantt）。
  * プロジェクトの表とガントは大分類のまとまりの中で並ぶ（大分類の順はスプレッドシートの順）。部品と置き方は職制 DB（app/db/[code]）にそろえる。
- * 権限は company.view（ログインしている人は全員）。会社DB には書かない。
+ * 権限は company.view（見られる職制を決めていなければ社員は全員。決めていればその職制の人と管理者・代表）。会社DB には書かない。
  * プロジェクトの表の「職制で」は職制DB とのつながり（spec §11「職制DB とつなぐ」）：受けた（仮想プロジェクトへのリンク）／受ける（company.linkProject の人だけ）／まだ／—（職制が一致しない）。
  * メンバーに一致した人は人のページへのリンクで出し、一致しない名前はシートの文字のまま出す。
  */
@@ -34,6 +34,7 @@ import { todayIso } from "@/lib/dates";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { loadPageHandles } from "@/lib/talent/queries";
 import { linkKey, loadActiveLinks, loadCompanyDb } from "@/lib/sheets/queries";
+import { companyDbRef } from "@/lib/sheets/access";
 import { loadMasters } from "@/app/p/_lib/data";
 import { defaultOwnerId, ownerCandidates } from "@/app/p/_lib/owners";
 import { ReceiveForm } from "../_components/ReceiveForm";
@@ -76,10 +77,10 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = idParam((await params).id);
-  // 外部の人には、見てよい会社の名前だけ title に出す
+  // 見てよい会社の名前だけ title に出す
   const actor = await getActor();
-  const allowed = id !== null && (!actor?.isExternal || can(actor, "company.view", { companyId: id }));
-  const data = id === null || !allowed ? null : await loadCompanyDb(id);
+  const loaded = id === null ? null : await loadCompanyDb(id);
+  const data = loaded && can(actor, "company.view", companyDbRef(loaded.company)) ? loaded : null;
   const title = `${data?.company.name ?? "会社"} 会社DB | 職制ハブ`;
   return { title, openGraph: { title } };
 }
@@ -112,7 +113,8 @@ export default async function CompanyDbPage({ params, searchParams }: Props) {
   assertCan(actor, "company.view", null);
   const companyId = idParam((await params).id);
   const data = companyId === null ? null : await loadCompanyDb(companyId);
-  if (!data) notFound();
+  // 見られる職制を決めた会社DB は、見てよくない人には無いものとして出す（会社名も出さない）
+  if (!data || !can(actor, "company.view", companyDbRef(data.company))) notFound();
   const { company, sync, projects, tasks } = data;
   const sp = await searchParams;
   const tabRaw = param(sp, "tab");

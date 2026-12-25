@@ -49,7 +49,7 @@ shokusei_rates     id, shokusei_id→, period_id→, hourly_rate int  (unique sh
 work_rules         id, effective_on date unique (適用開始日。次のルールの前日まで効く), start_time text 'HH:MM', end_time text 'HH:MM', break_minutes int,
                    fixed_overtime_hours numeric(5,1) (月の固定残業), overtime_premium numeric(4,2) (≥1), summer_leave_days int (年の夏期休暇),
                    year_end_from / year_end_to text 'MM-DD' (年末年始休暇。終わりを含む)
-companies          id, name unique, business_type enum('cosme','food','apparel','consult','media','invest','other'), sort_order, task_sheet_id text null (会社DB に写すタスク表のスプレッドシート ID。§11), archived_at
+companies          id, name unique, business_type enum('cosme','food','apparel','consult','media','invest','other'), sort_order, task_sheet_id text null (会社DB に写すタスク表のスプレッドシート ID。§11), db_sort_order int default 0 (会社DB の並び。§11), db_viewer_shokusei_ids int[] default {} (会社DB を見られる職制。空 = 社員は全員。§11), archived_at
 brands             id, company_id→, name, sort_order, archived_at  (unique company×name。会社の下のブランド・プロジェクト。組織図の「会社/ブランド/プロジェクト」の 2 段目で、ブランドとプロジェクトは同じ段として扱う)
 company_budgets    id, company_id→, period_id→, sales_budget int  (unique company×period)
 company_sales_actuals id, company_id→, month date (月の 1 日), amount int (0 以上), created_by→members null, updated_at
@@ -231,7 +231,7 @@ hr_*               入退社（§9）：hr_teams（担当区分）/ hr_team_memb
 | 目標シートの経営評価（`goal.editMgmt`。上長会で決めた値を入れる） | ◯ | ✕ | ✕ | ✕ |
 | 目標シートの期を締める・締めを外す（`goal.closePeriod`） | ◯ | ✕ | ✕ | ✕ |
 | 目標シートの一覧の CSV（`goal.exportCsv`。代表も） | ◯ | ✕ | ✕ | ✕ |
-| 会社DB を見る（`company.view`。§11。代表も見られる。会社DB には書かない。外部の人は見てよい会社だけ、下の「外部」） | ◯ | ◯ | ◯ | ◯ |
+| 会社DB を見る（`company.view`。§11。代表も見られる。見られる職制を決めた会社DB は、その職制の人と管理者・代表だけ。会社DB には書かない。外部の人は見てよい会社だけ、下の「外部」） | ◯ | ◯ | ◯ | ◯ |
 | 会社DB のプロジェクトを職制DB で受ける（`company.linkProject`。§11「職制DB とつなぐ」。chief は会社DB でそのプロジェクトの職制になっている職制にいる人だけ。代表・外部の人は ✕） | ◯ | ◯ | ✕ | ✕ |
 | 組織図を見る（`org.view`。§12。代表も見られる。読み込み元の設定・読み直しは master.edit。外部の人は ✕） | ◯ | ◯ | ◯ | ◯ |
 | 入退社を使う（`onoff.use`：画面を見る・手順のチェック・手続き／社員／アカウント／貸与物の追加と変更・CSV）。chief・lead・member の列は「労務・総務」の印（members.is_backoffice）のある人だけ◯、印が無ければ ✕。代表は印があっても ✕ | ◯ | 印のある人 | 印のある人 | 印のある人 |
@@ -590,7 +590,7 @@ AUTH_MODE=open では本人確認が無いため、回答・結果・運用を�
 - 入退社の手順を受け取るのは「労務・総務」の印のある人だけ（管理者でも印が無ければ送らない。代表には送らない）。`/onoff` を開ける範囲（`onoff.use`）とは別。期限切れでも上長には送らない（入退社の中身を印の無い人へ出さないため。上の人に上げるなら担当区分に入れる）
 - 入退社で作るアカウントには節を作らない（プロジェクトのタスクで進めるので、タスクの節に載る）
 - 依頼の行はプロジェクトにひも付くので、宛先ごとに `project.view` で落とす。提案の行は、提案を見てよい人（提案した人と返事をする人）にしか宛てないので落とさない
-- 会社DB の担当の行は、宛先ごとに `company.view` で落とす（今はログインしている人は全員通る）。行のリンクはその会社の会社DB のタスクタブを担当＝自分で開く（`/company/<id>?tab=tasks&assignee=me`）。行はタスク名・会社名・プロジェクト名（プロジェクト一覧に無ければ PJ ID）・期日
+- 会社DB の担当の行は、宛先ごとに `company.view`（その会社の見られる職制も見る）で落とす。行のリンクはその会社の会社DB のタスクタブを担当＝自分で開く（`/company/<id>?tab=tasks&assignee=me`）。行はタスク名・会社名・プロジェクト名（プロジェクト一覧に無ければ PJ ID）・期日
 - 依頼の返事が来ていないことは、依頼元にも「タスクの期日」とは別の節で知らせる。タスクの期日の節は今までどおり担当者と主に届く
 
 ### ログの未入力（`lib/notify/providers/logs.ts`）
@@ -663,6 +663,7 @@ sheet_tasks               id, company_id→companies cascade, task_no (T001 / D0
   - 大項目＝プロジェクト（大分類＝区分の見出し、責任者＝大項目の行の担当の 1 人目、状態＝中項目の無い大項目の行の状態）。中項目＝タスク。大項目だけの行でも担当・優先度・状態・小項目・段階のどれかがあれば、大項目の名前のタスクにする
   - タスク：小項目＝完了要件、担当の 1 人目＝担当・2 人目以降＝作業に関わる人、開始・期日＝その行の段階（開始日のマスの名前と、結合の終わり）の最初の日と最後の日、備考＝段階の名前と日付
   - ID が無いので、PJ ID＝区分の略（見出しから会社名を外した残り）＋大項目の名前の短いハッシュ、No.＝PJ ID＋タスクの名前の短いハッシュ（重なれば -2 …）。行を動かしても変わらず、名前を変えると別のものになる
+  - 職制の欄が無いので、プロジェクトの職制は空（職制DB では受けられない）
   - fail-closed：タブ・見出し・年度開始日が無い／カレンダーの日がずれている／読む区分が無い／プロジェクトが 0 件なら失敗
 - `task-sheet.ts`（純関数 `parseSheet`）：一覧形式。タブ「プロジェクト一覧」「タスク一覧」「完了・停止」。見出しは 4 行目、データは 5 行目から。列は見出しの文字で引く（括弧書きの説明は外して比べる。列が増えても読めるよう A〜Z 列を読む）
   - プロジェクト一覧：PJ ID / 大分類 / 中分類 / ゴール / 責任者 / 職制 / 状態。件数の列（未完了のタスク・うち期日を過ぎたもの・うち期日なし）は読まずにハブで数える。PJ ID が空の行は飛ばし、同じ PJ ID の 2 行目以降も飛ばして警告
@@ -698,7 +699,7 @@ CRON_SECRET=$(grep -E '^CRON_SECRET=' "$ENV_FILE" | head -n1 | cut -d= -f2- | tr
 
 ### 権限
 
-`company.view`：ログインしている社員は全員（管理者・職制長・上長・メンバー・代表）。会社で共有しているスプレッドシートの写しなので、職制や役割で分けない。外部の人は見てよい会社だけで、自分が関わる行だけを読むだけの表で見る（§3「外部」）。写しに書く操作は無い。職制DB で受ける（`company.linkProject`）のは、そのプロジェクトの職制の職制長と管理者（下の「職制DB とつなぐ」）。読み込みの失敗の中身・一致しなかった名前・警告は `master.view`（管理画面を開ける人）にだけ出す。
+`company.view`：会社ごとに見られる職制（`companies.db_viewer_shokusei_ids`）を決められる。空ならログインしている社員は全員（管理者・職制長・上長・メンバー・代表）。会社で共有しているスプレッドシートの写しなので、ふだんは職制や役割で分けない。決めた会社DB は、自職制（主な職制と兼務）がそのどれかに入っている人と、管理者として見ている管理者・代表だけが見られる（会社の中の一部の職制だけで使う表のため）。見てよくない人には、サイドバーにも出さず、ページは 404、ホームの「会社のプロジェクト」・職制DB の「会社DB から」・毎朝の Slack にも出さない（`lib/sheets/access.ts` の visibleCompanyDbs）。サイドバーの並びは `companies.db_sort_order` の小さい順（同じなら会社の並び順）で、会社の並び順とは別に決める。どちらも管理 → 会社と売上予算 の「会社DB」で決める。外部の人は見てよい会社だけで、自分が関わる行だけを読むだけの表で見る（§3「外部」）。写しに書く操作は無い。職制DB で受ける（`company.linkProject`）のは、そのプロジェクトの職制の職制長と管理者（下の「職制DB とつなぐ」）。読み込みの失敗の中身・一致しなかった名前・警告は `master.view`（管理画面を開ける人）にだけ出す。
 
 ### 画面（`app/company/[id]/page.tsx`）
 

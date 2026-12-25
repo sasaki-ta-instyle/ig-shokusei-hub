@@ -6,7 +6,7 @@
  */
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { budgetBasisEnum, businessTypeEnum, memberRoleEnum } from "@/db/schema";
 import { setMemberPassword, hashPassword, validateNewPassword } from "@/lib/auth";
@@ -298,6 +298,33 @@ export async function saveCompany(_prev: ActionResult, fd: FormData): Promise<Ac
     });
     await applyGlobalOrder("companies", periodId);
     return companyId ? "会社を保存しました" : "会社を追加しました";
+  });
+}
+
+/**
+ * 会社DB の並びと見られる職制（1 社分）。見られる職制は何も選ばなければ社員は全員（lib/authz の company.view）。
+ * 選べるのはアーカイブしていない職制だけ。
+ */
+export async function saveCompanyDb(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const companyId = v.id(fd, "id", "会社");
+    const dbSortOrder = v.int(fd, "dbSortOrder", "会社DB の並び", { min: 0, max: 100000 });
+    const viewers = v.idList(fd, "viewerShokuseiIds", "見られる職制");
+    if (viewers.length > 0) {
+      const found = await db
+        .select({ id: schema.shokusei.id })
+        .from(schema.shokusei)
+        .where(and(inArray(schema.shokusei.id, viewers), isNull(schema.shokusei.archivedAt)));
+      if (found.length !== viewers.length) throw new v.ValidationError("見られる職制は一覧から選んでください");
+    }
+    const [cur] = await db.select({ id: schema.companies.id }).from(schema.companies).where(eq(schema.companies.id, companyId));
+    if (!cur) throw new v.ValidationError("会社が見つかりません");
+    await db
+      .update(schema.companies)
+      .set({ dbSortOrder, dbViewerShokuseiIds: viewers.sort((a, b) => a - b) })
+      .where(eq(schema.companies.id, companyId));
+    revalidatePath("/", "layout");
+    return "会社DB の設定を保存しました";
   });
 }
 

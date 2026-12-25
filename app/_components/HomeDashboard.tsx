@@ -83,7 +83,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
   ]);
   const myProjects = await loadMyProjectStats(subjectId, new Set(projects.map((p) => p.id)));
   // 会社DB は見られる人（company.view）だけ読む
-  const companyProjects = can(actor, "company.view", null) ? await loadMemberCompanyProjects(subjectId, today) : [];
+  const companyProjects = can(actor, "company.view", null) ? await loadMemberCompanyProjects(actor, subjectId, today) : [];
   // プロジェクトの頭に出す職制名（終わった職制のプロジェクトも名前を出す）
   const allShokuseiName = new Map(
     (await db.select({ id: schema.shokusei.id, name: schema.shokusei.name }).from(schema.shokusei)).map((s) => [s.id, s.name]),
