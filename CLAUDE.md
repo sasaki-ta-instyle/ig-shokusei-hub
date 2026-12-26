@@ -162,7 +162,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 3. 誰として動くかは `lib/session.ts` の `getActor()` / `requireActorPage()`（ページ）/ `requireActor()`（Action・API）で取る。cookie を直接読まない
 4. 外から来た文字列で `Record` を引くときは `Object.hasOwn` / `Set.has` を使う（prototype キー対策）。入力の検証は `lib/validate.ts`
 5. リンクは Next の `<Link>`（basePath 自動）。`fetch` や素の URL は `withBasePath()` を通す
-6. middleware の matcher は `_next/static` `_next/image` `favicon.ico` だけを除外している。拡張子付きの API（CSV 等）も保護対象なので、公開したいパスは `PUBLIC_PATHS` に明示して足す
+6. middleware の matcher は `_next/static` `_next/image` `favicon.ico` と `brand/`（`public/brand/` の favicon・OGP 画像）だけを除外している。拡張子付きの API（CSV 等）も保護対象なので、公開したいパスは `PUBLIC_PATHS` に明示して足す
 
 ---
 
@@ -213,7 +213,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 
 ## ページタイトルと OGP
 
-`app/layout.tsx` の metadata に `職制ハブ | INSTYLE GROUP` と OGP（`https://app.instyle.group/_shared/static/ogp.jpg`）を設定済み。社内用なので `robots: noindex, nofollow`。各ページは `title` を `<内容> | 職制ハブ` の形で上書きしてよい。
+`app/layout.tsx` の metadata に `職制ハブ | INSTYLE GROUP` と、職制ハブの印（`public/brand/` の `icon.png`・`apple-icon.png`・`ogp.png`。マニュアルも同じ画像を使う）を設定済み。社内用なので `robots: noindex, nofollow`。各ページは `title` を `<内容> | 職制ハブ` の形で上書きしてよい。
 
 ---
 

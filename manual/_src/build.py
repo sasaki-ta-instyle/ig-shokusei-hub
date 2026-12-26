@@ -110,12 +110,13 @@ def build(name: str) -> None:
 <meta property="og:title" content="{meta['title']}">
 <meta property="og:description" content="{meta['description']}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="https://cpc.instyle.group/_shared/static/ogp.jpg">
+<meta property="og:image" content="https://app.instyle.group/ig-shokusei-hub/brand/ogp.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="https://cpc.instyle.group/_shared/static/favicon.png">
+<link rel="icon" href="https://app.instyle.group/ig-shokusei-hub/brand/icon.png">
+<link rel="apple-touch-icon" href="https://app.instyle.group/ig-shokusei-hub/brand/apple-icon.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gen-interface-jp@0.5.0/all.css">
 <style>
 {css}

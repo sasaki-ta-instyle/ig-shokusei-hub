@@ -8,7 +8,8 @@ import { getAuthMode } from "@/lib/auth-mode";
 const PROD_SITE_URL = "https://app.instyle.group/ig-shokusei-hub";
 const SITE_URL =
   process.env.VERCEL === "1" && process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : PROD_SITE_URL;
-const ASSETS = "https://app.instyle.group/_shared/static";
+// 職制ハブの印（public/brand/）。ログイン前の画面や Slack・Notion のリンクプレビューからも取れるよう middleware の matcher で保護から外している。
+const BRAND = `${SITE_URL}/brand`;
 const TITLE = "職制ハブ | INSTYLE GROUP";
 const DESCRIPTION = "職制ごとのプロジェクト・タスク・やったことログから、業務台帳と職制 PL までをつなぐ社内アプリ";
 
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
-  icons: { icon: `${ASSETS}/favicon.png`, apple: `${ASSETS}/favicon.png` },
+  icons: { icon: `${BRAND}/icon.png`, apple: `${BRAND}/apple-icon.png` },
   openGraph: {
     type: "website",
     siteName: "INSTYLE GROUP",
@@ -28,13 +29,13 @@ export const metadata: Metadata = {
     url: PROD_SITE_URL,
     title: TITLE,
     description: DESCRIPTION,
-    images: [{ url: `${ASSETS}/ogp.jpg`, width: 1200, height: 630 }],
+    images: [{ url: `${BRAND}/ogp.png`, width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
     title: TITLE,
     description: DESCRIPTION,
-    images: [`${ASSETS}/ogp.jpg`],
+    images: [`${BRAND}/ogp.png`],
   },
 };
 
