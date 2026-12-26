@@ -372,6 +372,13 @@
       "when": 1798184929170,
       "tag": "0052_staff_pays",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798266294076,
+      "tag": "0053_notion_sync",
+      "breakpoints": true
     }
   ]
 }

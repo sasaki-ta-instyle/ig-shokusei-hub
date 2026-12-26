@@ -1758,3 +1758,31 @@ export const orgChart = pgTable(
 );
 
 export type OrgChartRow = typeof orgChart.$inferSelect;
+
+/**
+ * Notion への写し（lib/notion。docs/spec.md §13）。職制ハブが正で、Notion は Claude・Duet が現状を読むための見るだけの写し。
+ * notion_databases：写し先の DB（プロジェクト・タスクの 2 つ）。親ページ（env NOTION_PARENT_PAGE_ID）の下に初回に作って ID を覚える。
+ */
+export const notionKindEnum = pgEnum("notion_kind", ["project", "task"]);
+export type NotionKind = (typeof notionKindEnum.enumValues)[number];
+
+export const notionDatabases = pgTable("notion_databases", {
+  kind: notionKindEnum("kind").primaryKey(),
+  /** 作った親ページ。親ページの env を変えたら作り直す。 */
+  parentPageId: text("parent_page_id").notNull(),
+  databaseId: text("database_id").notNull(),
+  createdAt: createdAt(),
+});
+
+/** 写した行（1 行 = Notion の 1 ページ）。fingerprint が同じなら書かない（書き込みの回数を抑える）。 */
+export const notionRows = pgTable(
+  "notion_rows",
+  {
+    kind: notionKindEnum("kind").notNull(),
+    localId: integer("local_id").notNull(),
+    pageId: text("page_id").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.localId] })],
+);
