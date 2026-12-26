@@ -123,9 +123,9 @@ export function createNotionClient(token: string, fetchImpl: typeof fetch = fetc
       if (!r.id) throw new Error("Notion が DB の ID を返しませんでした");
       return r.id;
     },
-    async updateDatabaseSchema(databaseId, schema) {
+    async updateDatabase(databaseId, { title, schema }) {
       try {
-        await call("PATCH", `/databases/${databaseId}`, { properties: schemaBody(schema) });
+        await call("PATCH", `/databases/${databaseId}`, { title: richText(title), properties: schemaBody(schema) });
         return "ok";
       } catch (e) {
         if (missing(e)) return "missing";

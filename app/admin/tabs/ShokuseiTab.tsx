@@ -15,6 +15,7 @@ const COLOR_OPTIONS = [{ value: SHOKUSEI_COLOR_DEFAULT, label: "色なし" }, ..
  * 人件費は単価ではなく、メンバーの実際の給与から出した時給で数える（勤務ルールのタブ）。
  * 給与の合計と手当・1 人あたりの費用の合計（予算を今の人件費から出すときに使う。design.md §4-8）は、主な職制がその職制のメンバーの報酬・手当から自動で出す（lib/pl/payroll.ts）。
  * 人数の少ない職制だと個人の給与が分かるので、管理者にだけ出す。
+ * Notion は、その職制の公開プロジェクトとタスクを毎朝 Notion の DB（職制ごと）に写すか（lib/notion。Claude・Duet が現状を読むため）。
  * 色は職制の色（組織図の部門の色。lib/org/colors.ts）。サイドバー・職制 DB の見出し・ガントの職制のまとまりに小さく出る。
  * canDelete（archive.delete）の人には、アーカイブした行に「削除」を出す（単価・業態比率・会社 × 職制の比率も一緒に消える）。
  */
@@ -37,6 +38,7 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
             {readOnly ? null : <Th num>給与の合計（期・自動）</Th>}
             {readOnly ? null : <Th num>手当・ツール（期・自動）</Th>}
             <SortTh {...sp} column="sortOrder" num>並び順</SortTh>
+            <Th>Notion に写す</Th>
             <SortTh {...sp} column="archived">アーカイブ</SortTh>
             <Th />
           </tr>
@@ -70,6 +72,10 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
               )}
               <Td num><Input form={f} name="sortOrder" type="number" min={0} defaultValue={s.sortOrder} disabled={readOnly} className="min-w-20 text-right" /></Td>
               <Td>
+                <input form={f} type="hidden" name="notionField" value="1" />
+                <input form={f} type="checkbox" name="notionSync" defaultChecked={s.notionSync} disabled={readOnly} aria-label={`${s.name} を Notion に写す`} />
+              </Td>
+              <Td>
                 <input form={f} type="checkbox" name="archived" defaultChecked={s.archivedAt !== null} disabled={readOnly} aria-label="アーカイブ" />
               </Td>
               <Td>
@@ -94,6 +100,10 @@ export async function ShokuseiTab({ periodId, readOnly, canDelete }: { periodId:
           給与の合計は、主な職制がこの職制のメンバーの月収（報酬の履歴）を期の 6 か月分、月ごとに足した額です（法定福利費を含めない）。手当・ツールは、同じメンバーの確定拠出・家賃補助・交通費と個人のツール、管理 → 1 人あたりの費用 の月額を月ごとに足した額です（職制インフラは社外支出なので入りません）。兼務・代理の人は主な職制の方で数え、グレード I（社長）と雇用区分が社員以外（アルバイト・派遣・業務委託）の人は人件費ではなく社員以外の人件費（社外支出に種類「派遣・業務委託・アルバイト・社長」で入れる）で持つので数えません。報酬は人のページか CSV で、手当・個人のツールは人のページの「個人インフラ」で入れます。PL ではこれに法定福利費（給与・家賃補助・交通費に掛ける）を足した人件費を、予算が下回らない最低限の額として出し、予算の出し方を「今の人件費から」にした期は人件費の割合で割った額を予算にします。管理者にだけ表示しています。
         </p>
       )}
+
+      <p className="text-xs text-muted">
+        Notion に写す：チェックした職制の公開プロジェクトとタスクを、毎朝 8:00 に Notion の「職制名｜プロジェクト」「職制名｜タスク」に写します。Claude・Duet がプロジェクトの現状を読むためのもので、Notion 側は見るだけです（直しても次の朝に戻ります）。非公開のプロジェクト・円・工数・ログは写しません。チェックを外すと、その職制の Notion のページはゴミ箱に入ります。
+      </p>
 
       {readOnly ? null : (
         <section className="card">

@@ -781,15 +781,16 @@ org_chart   1 行だけ（id = 1、check）。spreadsheet_id null, sheet_gid int
 
 ## 13. Notion への写し（`lib/notion/`）
 
-Claude・Duet がプロジェクトの現状を読めるように、公開プロジェクトとそのタスクを Notion の DB に写す。職制ハブが正で、Notion は見るだけの写し（Notion で直しても次の写しで戻る）。Claude・Duet は Notion のコネクタで読めるので、職制ハブに AI 用の口を別に作らずに済む。
+Claude・Duet がプロジェクトの現状を読めるように、職制ごとに公開プロジェクトとそのタスクを Notion の DB に写す。職制ハブが正で、Notion は見るだけの写し（Notion で直しても次の写しで戻る）。Claude・Duet は Notion のコネクタで読めるので、職制ハブに AI 用の口を別に作らずに済む。
 
-- 写すもの：アーカイブしていない公開プロジェクト（`is_private=false`）と、そのタスク（終わったもの・中止も）。非公開・アーカイブにしたプロジェクトと、そのタスクは Notion のページをゴミ箱に入れる
+- 写す職制：管理 → 職制と単価 の「Notion に写す」（`shokusei.notion_sync`）をチェックした、アーカイブしていない職制。職制ごとに DB を分ける（職制ごとに共有先を変えられ、Claude・Duet も職制単位で読めるため）
+- 写すもの：その職制のアーカイブしていない公開プロジェクト（`is_private=false`）と、そのタスク（終わったもの・中止も）。非公開・アーカイブにしたプロジェクトと、そのタスクは Notion のページをゴミ箱に入れる。プロジェクトの職制が変わったら、古い職制の DB のページをゴミ箱に入れて新しい職制の DB に作る。「Notion に写す」を外した・アーカイブした職制のページもゴミ箱に入れる（DB は残す）
 - 写さないもの：円（予算・人件費・オーダー金額）・工数・ログの中身・評価・人の情報。ログは職制ハブでも見られる人が限られる（`ledger.view`）ため
 - 見える範囲：職制ハブではメンバーは自職制の公開プロジェクトしか見られない。写し先の親ページは、見せてよい人（と Duet を動かす人）だけに共有する。全社に共有すると、職制をまたいで見えるようになる
-- Notion の DB：親ページ（env `NOTION_PARENT_PAGE_ID`）の下に「職制ハブ｜プロジェクト」「職制ハブ｜タスク」を初回に作り、ID を `notion_databases` に覚える。毎回、列をそろえる（人が列を消したり型を変えても戻る）。DB が消されていたら作り直し、親ページの env を変えたら新しい親の下に作り直す
+- Notion の DB：親ページ（env `NOTION_PARENT_PAGE_ID`）の下に、職制ごとに「<職制名>｜プロジェクト」「<職制名>｜タスク」を初回に作り、ID を `notion_databases`（職制 × 種類）に覚える。毎回、名前と列をそろえる（職制名を変えたら DB の名前も変わる。人が列を消したり型を変えても戻る）。DB が消されていたら作り直し、親ページの env を変えたら新しい親の下に作り直す
   - プロジェクト：プロジェクト（名前）・職制・会社・ブランド・ステータス・主・メンバー・期間・KGI・進捗メモ・タスク数・完了タスク・期限切れタスク（終わっていないもののうち期日が今日より前）・次の期日・最終更新（プロジェクトとタスクの更新の新しい方）・職制ハブ（リンク）・ハブID
   - タスク：タスク・プロジェクト（プロジェクトの DB へのリレーション）・職制・親タスク・担当・ステータス・期間（開始〜期日）・完了日・受け手の職制（オーダー）・最終更新・職制ハブ・ハブID
   - 人は Notion のユーザーに結びつけず、名前を選択肢で入れる
-- 書き方：行ごとに中身の指紋（`notion_rows.fingerprint`）を覚え、同じなら書かない。人が Notion でページを消していたら作り直す。Notion の書き込み上限（1 秒に約 3 回）に合わせて 350ms 空けて 1 本ずつ書き、429 は Retry-After だけ待つ（`lib/notion/client.ts`。Notion の API の形はこのファイルだけが知る）。1 行の失敗は errors に出して続け、その行は次の回に書き直す
+- 書き方：行ごとに書いた先の職制とページ・中身の指紋（`notion_rows`）を覚え、同じなら書かない。人が Notion でページを消していたら作り直す。Notion の書き込み上限（1 秒に約 3 回）に合わせて 350ms 空けて 1 本ずつ書き、429 は Retry-After だけ待つ（`lib/notion/client.ts`。Notion の API の形はこのファイルだけが知る）。1 行の失敗は errors に出して続け、その行は次の回に書き直す。職制の DB を用意できない（親ページに接続していない等）ときは、その職制をやめて次の職制へ
 - API：`POST /api/cron/notion-sync`（GET も可）。ヘッダ `X-Cron-Secret`（= `CRON_SECRET`）。env `NOTION_TOKEN`（Notion の内部インテグレーション。親ページに接続しておく）・`NOTION_PARENT_PAGE_ID`（親ページの URL か ID）・`APP_ORIGIN` のどれかが無ければ 503 で何も書かない。`?dryRun=1` は Notion にも DB にも書かずに、作る・直す・消すの件数を返す
-- いつ：サーバの deploy ユーザーの crontab が `/var/www/_shared/scripts/ig-shokusei-hub-notion-sync.sh` を呼ぶ（会社DB の読み込みと同じ形のスクリプト。結果は `/var/www/app/ig-shokusei-hub/shared/notion-sync.log`）
+- いつ：毎朝 8:05（日本時間。8:00 の会社DB の読み込みでつないだプロジェクトの名前が変わったあと）。サーバの deploy ユーザーの crontab が `5 8 * * * /var/www/_shared/scripts/ig-shokusei-hub-notion-sync.sh` を呼ぶ（会社DB の読み込みと同じ形のスクリプト。結果は `/var/www/app/ig-shokusei-hub/shared/notion-sync.log`）

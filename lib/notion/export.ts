@@ -1,7 +1,8 @@
 /**
  * 職制ハブ → Notion の写しの中身（純関数）。どの行を写し、どの列に何を入れ、何を作る・直す・消すかを決める。
  *
- * 写すのは、アーカイブしていない公開プロジェクト（非公開は出さない）と、そのタスク。
+ * 写すのは、Notion に写すと決めた職制（shokusei.notion_sync）の、アーカイブしていない公開プロジェクト（非公開は出さない）と、そのタスク。
+ * Notion の DB は職制ごとに分ける（「<職制名>｜プロジェクト」「<職制名>｜タスク」）。
  * 円（予算・人件費・オーダー金額）・工数・ログの中身・評価は出さない（ログはハブでも見られる人が限られるため）。
  * Notion は見るだけの写しで、Notion で直しても次の写しで戻る。
  */
@@ -10,8 +11,8 @@ import type { ProjectStatus, TaskStatus } from "@/db/schema";
 import { PROJECT_STATUS, TASK_STATUS } from "@/lib/status";
 import type { NotionProps, NotionSchema } from "./types";
 
-export const PROJECT_DB_TITLE = "職制ハブ｜プロジェクト";
-export const TASK_DB_TITLE = "職制ハブ｜タスク";
+export const projectDbTitle = (shokuseiName: string) => `${shokuseiName}｜プロジェクト`;
+export const taskDbTitle = (shokuseiName: string) => `${shokuseiName}｜タスク`;
 export const DB_DESCRIPTION = "職制ハブの写しです（見るだけ）。ここで直しても次の写しで職制ハブの内容に戻ります。直すときは職制ハブで。";
 
 export const PROJECT_SCHEMA = {

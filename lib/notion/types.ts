@@ -21,8 +21,8 @@ export type NotionProps = Readonly<Record<string, NotionValue>>;
 /** Notion を触る口（client.ts が本物、テストは差し替え）。 */
 export interface NotionPort {
   createDatabase(input: { parentPageId: string; title: string; description: string; schema: NotionSchema }): Promise<string>;
-  /** 列をそろえる（足りない列を足し、型を戻す）。DB が消されていれば "missing"。 */
-  updateDatabaseSchema(databaseId: string, schema: NotionSchema): Promise<"ok" | "missing">;
+  /** 名前と列をそろえる（足りない列を足し、型を戻す）。DB が消されていれば "missing"。 */
+  updateDatabase(databaseId: string, input: { title: string; schema: NotionSchema }): Promise<"ok" | "missing">;
   createPage(databaseId: string, props: NotionProps): Promise<string>;
   /** ページが消されていれば "missing"（呼ぶ側で作り直す）。 */
   updatePage(pageId: string, props: NotionProps): Promise<"ok" | "missing">;

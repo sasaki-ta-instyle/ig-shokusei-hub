@@ -225,6 +225,8 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
     const hourlyRate = v.int(fd, "hourlyRate", "社内外注の単価", { min: 0, max: 1_000_000 });
     // 色（職制の色。lib/org/colors.ts）。欄が無いフォーム（追加）は今の色のまま
     const color = fd.has("color") ? { color: parseShokuseiColor(fd.get("color")) } : {};
+    // Notion に写すか（lib/notion）。欄のある一覧の行だけ（notionField の印）。追加では写さない
+    const notion = fd.has("notionField") ? { notionSync: v.bool(fd, "notionSync") } : {};
 
     await db.transaction(async (tx) => {
       let sid: number;
@@ -233,7 +235,7 @@ export async function saveShokusei(_prev: ActionResult, fd: FormData): Promise<A
         if (!cur) throw new v.ValidationError("職制が見つかりません");
         // アーカイブ日時は、すでにアーカイブ済みならそのまま
         const archivedAt = values.archivedAt ? (cur.archivedAt ?? values.archivedAt) : null;
-        await tx.update(schema.shokusei).set({ ...values, ...color, archivedAt }).where(eq(schema.shokusei.id, shokuseiId));
+        await tx.update(schema.shokusei).set({ ...values, ...color, ...notion, archivedAt }).where(eq(schema.shokusei.id, shokuseiId));
         sid = shokuseiId;
       } else {
         const [row] = await tx.insert(schema.shokusei).values({ ...values, ...color }).returning({ id: schema.shokusei.id });

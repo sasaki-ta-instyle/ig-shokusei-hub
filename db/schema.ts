@@ -155,6 +155,8 @@ export const shokusei = pgTable("shokusei", {
   name: text("name").notNull(),
   color: text("color").notNull().default("default"),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Notion に写すか（lib/notion。docs/spec.md §13）。写す職制ごとに Notion の DB を分ける。管理 → 職制と単価 で決める。 */
+  notionSync: boolean("notion_sync").notNull().default(false),
   archivedAt: archivedAt(),
 });
 
@@ -1761,18 +1763,25 @@ export type OrgChartRow = typeof orgChart.$inferSelect;
 
 /**
  * Notion への写し（lib/notion。docs/spec.md §13）。職制ハブが正で、Notion は Claude・Duet が現状を読むための見るだけの写し。
- * notion_databases：写し先の DB（プロジェクト・タスクの 2 つ）。親ページ（env NOTION_PARENT_PAGE_ID）の下に初回に作って ID を覚える。
+ * notion_databases：写し先の DB（職制ごとにプロジェクト・タスクの 2 つ）。親ページ（env NOTION_PARENT_PAGE_ID）の下に初回に作って ID を覚える。
  */
 export const notionKindEnum = pgEnum("notion_kind", ["project", "task"]);
 export type NotionKind = (typeof notionKindEnum.enumValues)[number];
 
-export const notionDatabases = pgTable("notion_databases", {
-  kind: notionKindEnum("kind").primaryKey(),
-  /** 作った親ページ。親ページの env を変えたら作り直す。 */
-  parentPageId: text("parent_page_id").notNull(),
-  databaseId: text("database_id").notNull(),
-  createdAt: createdAt(),
-});
+export const notionDatabases = pgTable(
+  "notion_databases",
+  {
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id, { onDelete: "cascade" }),
+    kind: notionKindEnum("kind").notNull(),
+    /** 作った親ページ。親ページの env を変えたら作り直す。 */
+    parentPageId: text("parent_page_id").notNull(),
+    databaseId: text("database_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.shokuseiId, t.kind] })],
+);
 
 /** 写した行（1 行 = Notion の 1 ページ）。fingerprint が同じなら書かない（書き込みの回数を抑える）。 */
 export const notionRows = pgTable(
@@ -1780,6 +1789,10 @@ export const notionRows = pgTable(
   {
     kind: notionKindEnum("kind").notNull(),
     localId: integer("local_id").notNull(),
+    /** 書いた先の職制（その職制の DB のページ）。プロジェクトの職制が変わったら古い方を消して新しい方に作る。 */
+    shokuseiId: integer("shokusei_id")
+      .notNull()
+      .references(() => shokusei.id, { onDelete: "cascade" }),
     pageId: text("page_id").notNull(),
     fingerprint: text("fingerprint").notNull(),
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),

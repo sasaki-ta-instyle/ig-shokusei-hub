@@ -1,5 +1,5 @@
 {
-  "id": "aab78abf-169e-41c1-b644-42da1e14548e",
+  "id": "b25f87f9-c22f-47a7-b19c-c0a87944d063",
   "prevId": "3f0dd867-4a5a-4465-97ff-d3e33e45fa37",
   "version": "7",
   "dialect": "postgresql",
@@ -4232,11 +4232,17 @@
       "name": "notion_databases",
       "schema": "",
       "columns": {
+        "shokusei_id": {
+          "name": "shokusei_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "kind": {
           "name": "kind",
           "type": "notion_kind",
           "typeSchema": "public",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "parent_page_id": {
@@ -4260,8 +4266,30 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "foreignKeys": {
+        "notion_databases_shokusei_id_shokusei_id_fk": {
+          "name": "notion_databases_shokusei_id_shokusei_id_fk",
+          "tableFrom": "notion_databases",
+          "tableTo": "shokusei",
+          "columnsFrom": [
+            "shokusei_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notion_databases_shokusei_id_kind_pk": {
+          "name": "notion_databases_shokusei_id_kind_pk",
+          "columns": [
+            "shokusei_id",
+            "kind"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -4280,6 +4308,12 @@
         },
         "local_id": {
           "name": "local_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shokusei_id": {
+          "name": "shokusei_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
@@ -4305,7 +4339,21 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "notion_rows_shokusei_id_shokusei_id_fk": {
+          "name": "notion_rows_shokusei_id_shokusei_id_fk",
+          "tableFrom": "notion_rows",
+          "tableTo": "shokusei",
+          "columnsFrom": [
+            "shokusei_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {
         "notion_rows_kind_local_id_pk": {
           "name": "notion_rows_kind_local_id_pk",
@@ -6402,6 +6450,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "notion_sync": {
+          "name": "notion_sync",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "archived_at": {
           "name": "archived_at",
