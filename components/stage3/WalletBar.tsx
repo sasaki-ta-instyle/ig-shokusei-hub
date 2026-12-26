@@ -1,6 +1,7 @@
 /**
  * 財布の小さな棒（使った｜約束済み｜使える残り）。数字は lib/pl の Wallet をそのまま使う。
  * 色は段差の 3 段（濃い = 使った、中 = 約束済み、薄い = 残り）。色だけに頼らず凡例と数字を必ず並べる。
+ * 開いたときに棒が左から伸びる（globals.css の .motion-bar）。
  * 予算を超えたとき（残りがマイナス）は棒の全長を「使った＋約束済み」にして、超えた分を赤字として示す。
  */
 import { formatManAuto } from "@/lib/format";
@@ -23,7 +24,7 @@ export function WalletBar({ wallet, compact }: { wallet: Wallet; compact?: boole
   return (
     <div>
       <div
-        className={`flex w-full gap-[2px] overflow-hidden rounded-[var(--r-sm)] bg-surface ${compact ? "h-2" : "h-3"}`}
+        className={`motion-bar flex w-full gap-[2px] overflow-hidden rounded-[var(--r-sm)] bg-surface ${compact ? "h-2" : "h-3"}`}
         role="img"
         aria-label={`予算 ${man(wallet.budget)}、使った ${man(wallet.used)}、約束済み ${man(wallet.committed)}、使える残り ${man(wallet.remaining)}`}
       >

@@ -26,6 +26,7 @@ import { orderResponseLabel, orderResponseOf, orderResponseTone } from "@/lib/or
 import { can } from "@/lib/authz";
 import { weekCapacity } from "@/lib/capacity";
 import { addDays, mondayOf, todayIso } from "@/lib/dates";
+import { Group } from "@/components/motion/Group";
 import { formatDate, formatHours, formatManAuto, formatPct, formatYen } from "@/lib/format";
 import { monthLabel, monthOf, periodMonths, shiftMonth, sumHours, type PersonalMonthly, type Wallet } from "@/lib/pl";
 import { getCurrentPeriod, getMemberLedger, getShokuseiMonthly, getShokuseiPl, loadWorkRules, type MonthlyRow } from "@/lib/pl/queries";
@@ -153,7 +154,8 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
         {period ? `${period.label}（${formatDate(period.startDate, { withYear: true })}〜${formatDate(period.endDate, { withYear: true })}）・` : ""}今週 {formatDate(week)}〜{formatDate(sunday)}
       </p>
 
-      <div className="mb-8 grid grid-cols-5 gap-3">
+      {/* 開いたときにタイルを左から順に出す（ig-motion の group）。各タイルは包みの高さいっぱいに伸ばす */}
+      <Group className="mb-8 grid grid-cols-5 gap-3" itemClassName="grid">
         <Tile
           label="今週のログ"
           value={`${formatHours(weekTotal)} / ${formatHours(cap.hours)}`}
@@ -209,7 +211,7 @@ export async function HomeDashboard({ viewer: actor, subjectId }: { viewer: Acto
         ) : (
           <Tile label="参加プロジェクト" value={`${joined.length} 件`} sub={overdueCount > 0 ? `遅れているタスク ${overdueCount}` : "遅れているタスクなし"} />
         )}
-      </div>
+      </Group>
 
       <div className="mb-12 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
         <section>

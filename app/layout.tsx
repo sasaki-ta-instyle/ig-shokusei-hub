@@ -3,6 +3,7 @@ import "./globals.css";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { getActor } from "@/lib/session";
 import { getAuthMode } from "@/lib/auth-mode";
+import { MotionThemeProvider } from "@/components/motion/MotionThemeProvider";
 
 // 本番（ConoHa）は basePath 込みの絶対 URL。Vercel プレビューでは VERCEL_URL を基準にする。
 const PROD_SITE_URL = "https://app.instyle.group/ig-shokusei-hub";
@@ -57,6 +58,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         />
       </head>
       <body>
+        {/* 動き（ig-motion）はフラットの値で。OS の「視差効果を減らす」に関係なく常に再生する */}
+        <MotionThemeProvider theme="flat">
         {actor ? (
           <div className="app-shell">
             <Sidebar actor={actor} authMode={authMode} />
@@ -65,6 +68,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         ) : (
           <main>{children}</main>
         )}
+        </MotionThemeProvider>
       </body>
     </html>
   );
