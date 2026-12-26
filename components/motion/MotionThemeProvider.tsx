@@ -8,7 +8,7 @@ import {
   type MotionTokenSet,
 } from './tokens';
 
-type MotionThemeContextValue = { theme: MotionTheme; reduced: boolean };
+type MotionThemeContextValue = { theme: MotionTheme; reduced: boolean; overrides?: Partial<MotionTokenSet> };
 
 const MotionThemeContext = createContext<MotionThemeContextValue>({
   theme: 'liquid',
@@ -20,6 +20,8 @@ export type MotionThemeProviderProps = {
   theme?: MotionTheme;
   /** 既定 false = OS 設定に関係なく常に再生。アクセシビリティ要件のある案件だけ true（控えめモード） */
   reduced?: boolean;
+  /** テーマの値を一部だけ差し替える（職制ハブで足したもの。CSS 側の --motion-* と同じ値にそろえる） */
+  overrides?: Partial<MotionTokenSet>;
   children: ReactNode;
 };
 
@@ -31,8 +33,8 @@ export type MotionThemeProviderProps = {
  * 見る人の Mac の設定でデモの動きが消えるのを防ぐため。motion 側にも reducedMotion="never" を渡す。
  * アクセシビリティ対応が要件の案件だけ `reduced` を true にして控えめにする（手動 opt-in）。
  */
-export function MotionThemeProvider({ theme = 'liquid', reduced = false, children }: MotionThemeProviderProps) {
-  const value = useMemo(() => ({ theme, reduced }), [theme, reduced]);
+export function MotionThemeProvider({ theme = 'liquid', reduced = false, overrides, children }: MotionThemeProviderProps) {
+  const value = useMemo(() => ({ theme, reduced, overrides }), [theme, reduced, overrides]);
   return (
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
       <MotionThemeContext.Provider value={value}>{children}</MotionThemeContext.Provider>
@@ -55,9 +57,9 @@ export type ResolvedMotionTokens = MotionTokenSet & {
  * 控えめモード時は y / scale / blur を 0、duration を 0.15s に畳む。
  */
 export function useMotionTokens(): ResolvedMotionTokens {
-  const { theme, reduced } = useContext(MotionThemeContext);
+  const { theme, reduced, overrides } = useContext(MotionThemeContext);
   return useMemo(() => {
-    const base = motionTokens[theme];
+    const base = { ...motionTokens[theme], ...overrides };
     return { ...(reduced ? reduceTokens(base) : base), theme, reduced };
-  }, [theme, reduced]);
+  }, [theme, reduced, overrides]);
 }

@@ -4,6 +4,7 @@
  * 更新が近い契約（30 日以内）も出す。「自分」では自分の担当区分のサービスだけ。
  * 作るアカウント（職制ハブのインフラにあって利用中のアカウントが無いもの。lib/onoff/infra-load.ts）の件数も出し、その一覧へつなぐ。
  */
+import { Group } from "@/components/motion/Group";
 import Link from "next/link";
 import { and, asc, eq, inArray, lte, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db/client";
@@ -77,14 +78,15 @@ export default async function OnoffHomePage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader eyebrow="THIS WEEK" title="今週やること" description={`${scopeLabel}・今日は ${fmtDate(today, true)}`} />
 
-      <div className="mb-6 grid grid-cols-4 gap-4">
+      {/* 4 枚は左から順に出す（ig-motion の group） */}
+      <Group className="mb-6 grid grid-cols-4 gap-4" itemClassName="grid">
         <Stat label="期限切れ" value={buckets[0].items.length} tone={buckets[0].items.length ? "warn" : undefined} />
         <Stat label="今週の期日" value={buckets[1].items.length} />
         <Stat label="未完了の手順（合計）" value={rows.length} />
         <Link href="/onoff/services/missing" className="block text-inherit no-underline">
           <Stat label="作るアカウント" value={missing.length} sub="職制ハブのツールにあって、アカウントが無いもの" tone={missing.length ? "warn" : undefined} />
         </Link>
-      </div>
+      </Group>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <Tabs ariaLabel="表示する担当" active={whoKey(who)} items={filters.map((f) => ({ key: f.key, label: f.label, href: f.key === "me" ? "/onoff" : `/onoff?who=${f.key}` }))} />

@@ -12,6 +12,8 @@ const SITE_URL =
 // 職制ハブの印（public/brand/）。ログイン前の画面や Slack・Notion のリンクプレビューからも取れるよう middleware の matcher で保護から外している。
 const BRAND = `${SITE_URL}/brand`;
 const TITLE = "職制ハブ | INSTYLE GROUP";
+// フラットの既定より少し強め（リキッドの距離・時間から、ぼかしだけ抜いた値）
+const MOTION_OVERRIDES = { durationEnter: 0.48, enterY: 24, enterScale: 0.94, stagger: 0.08 } as const;
 const DESCRIPTION = "職制ごとのプロジェクト・タスク・やったことログから、業務台帳と職制 PL までをつなぐ社内アプリ";
 
 // 全ページがログイン（cookie）に依存するので静的生成しない。CI の build に AUTH_MODE が無くても通るようにする意味もある。
@@ -58,8 +60,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         />
       </head>
       <body>
-        {/* 動き（ig-motion）はフラットの値で。OS の「視差効果を減らす」に関係なく常に再生する */}
-        <MotionThemeProvider theme="flat">
+        {/* 動き（ig-motion）はフラットを少し強めた値で（globals.css の --motion-* と同じ）。OS の「視差効果を減らす」に関係なく常に再生する */}
+        <MotionThemeProvider theme="flat" overrides={MOTION_OVERRIDES}>
         {actor ? (
           <div className="app-shell">
             <Sidebar actor={actor} authMode={authMode} />

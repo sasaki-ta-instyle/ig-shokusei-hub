@@ -1,7 +1,7 @@
 /**
  * 財布の小さな棒（使った｜約束済み｜使える残り）。数字は lib/pl の Wallet をそのまま使う。
  * 色は段差の 3 段（濃い = 使った、中 = 約束済み、薄い = 残り）。色だけに頼らず凡例と数字を必ず並べる。
- * 開いたときに棒が左から伸びる（globals.css の .motion-bar）。
+ * 開いたときに棒が左から、使った → 約束済み → 残り の順に伸びる（globals.css の .motion-bar）。
  * 予算を超えたとき（残りがマイナス）は棒の全長を「使った＋約束済み」にして、超えた分を赤字として示す。
  */
 import { formatManAuto } from "@/lib/format";
@@ -28,8 +28,8 @@ export function WalletBar({ wallet, compact }: { wallet: Wallet; compact?: boole
         role="img"
         aria-label={`予算 ${man(wallet.budget)}、使った ${man(wallet.used)}、約束済み ${man(wallet.committed)}、使える残り ${man(wallet.remaining)}`}
       >
-        {segs.map((s) => (
-          <div key={s.key} className={`${s.cls} h-full first:rounded-l-[var(--r-sm)] last:rounded-r-[var(--r-sm)]`} style={{ width: pct(s.value) }} title={`${s.label} ${man(s.value)}`} />
+        {segs.map((s, i) => (
+          <div key={s.key} className={`${s.cls} h-full first:rounded-l-[var(--r-sm)] last:rounded-r-[var(--r-sm)]`} style={{ width: pct(s.value), animationDelay: `${i * 120}ms` }} title={`${s.label} ${man(s.value)}`} />
         ))}
       </div>
       {compact ? null : (

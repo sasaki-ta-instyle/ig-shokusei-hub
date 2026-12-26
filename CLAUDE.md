@@ -205,7 +205,7 @@ pnpm dev                         # http://localhost:3017/ig-shokusei-hub/
 - Drizzle ORM 0.36 + `pg`（ConoHa Postgres）
 - `swr`（クライアントの再取得）/ `@dnd-kit/core`（ガント等のドラッグ）/ vitest
 - アイコン: **Phosphor Icons**（`@phosphor-icons/react`。サーバコンポーネントでは `@phosphor-icons/react/dist/ssr`）。lucide は使わない
-- 動き: **ig-motion（フラット）**。部品は `components/motion/`（ig-motion の React 版をそのまま写したもの。直すときは元の Skill 側も揃える）、CSS の値は `globals.css` の `--motion-*`。今入れているのは、ホームのタイルを順に出す（`Group`）・ボタンを押すと縮む（`.btn:active`）・モーダルの出現（`.modal[open]`）・財布の棒が伸びる（`.motion-bar`）の 4 つ。業務アプリなので見せ場（TextReveal・Shimmer・BorderTrail 等）は使わない。一覧・入力・頻繁に触る操作には動きを付けない。OS の「視差効果を減らす」は見ない（常に再生）
+- 動き: **ig-motion（フラットを少し強めた値）**。部品は `components/motion/`（ig-motion の React 版を写したもの。`MotionThemeProvider` の `overrides` だけ職制ハブで足した）。値は `app/layout.tsx` の `MOTION_OVERRIDES`（React）と `globals.css` の `--motion-*`（CSS）の 2 か所で、必ず同じにそろえる（24px 浮かぶ・0.48 秒・0.94 倍から・0.08 秒ずつ）。入れているのは、ホームのタイル・PL の財布 4 枚・入退社の 4 枚を順に出す（`Group`）、PL の「使える残り」の数字が増える（`AnimatedNumber`、1 画面 1 つだけ）、ボタンを押すと縮む（`.btn:active`）、モーダルの出現（`.modal[open]`）、財布の棒が区切りごとに伸びる（`.motion-bar`）。業務アプリなので見せ場（TextReveal・Shimmer・BorderTrail 等）は使わない。表・一覧・入力・頻繁に触る操作には動きを付けない。OS の「視差効果を減らす」は見ない（常に再生）
 - リッチテキスト（BlockNote）は未導入。必要になった段階で入れる
 
 ## 日本語改行 — BudouX

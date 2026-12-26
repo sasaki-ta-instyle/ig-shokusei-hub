@@ -31,6 +31,8 @@ import { WalletBar } from "@/components/stage3/WalletBar";
 import { BadParam, getPlanSnapshot, resolvePlContext } from "./_lib/context";
 import { EXPENSE_KIND_LABEL, EXPENSE_KINDS, EXPENSE_STATUS_LABEL, EXPENSE_STATUSES } from "./_lib/labels";
 import { plRows, type PlRowValue } from "./_lib/rows";
+import { Group } from "@/components/motion/Group";
+import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { agencyContractAmountVisible, expenseDetailVisible, plKeyVisible, walletView, type PlAmountView } from "./_lib/visibility";
 import { addShokuseiTool, confirmPlan, createExpense, deleteShokuseiTool } from "./actions";
 
@@ -200,7 +202,8 @@ export default async function PlPage({
         </div>
         {wv.kind === "full" ? (
           <>
-            <div className="grid grid-cols-4 gap-3">
+            {/* 財布の 4 枚は左から順に出し、「使える残り」は数字が増える（ig-motion の group・count） */}
+            <Group className="grid grid-cols-4 gap-3" itemClassName="grid">
               <WalletTile label="予算" value={wv.wallet.budget} lines={[["期初に固定した額", null]]} />
               <WalletTile
                 label="使った"
@@ -222,8 +225,8 @@ export default async function PlPage({
                   ["社外支出（予定・発注済み）", wv.wallet.committedBreakdown.external],
                 ]}
               />
-              <WalletTile label="使える残り" value={wv.wallet.remaining} emphasis lines={[["この中なら新しい使い道を足しても赤字にならない", null]]} />
-            </div>
+              <WalletTile label="使える残り" value={wv.wallet.remaining} emphasis count lines={[["この中なら新しい使い道を足しても赤字にならない", null]]} />
+            </Group>
             <div className="mt-4">
               <WalletBar wallet={wv.wallet} />
             </div>
@@ -828,12 +831,20 @@ async function ShokuseiToolsSection({ shokuseiId, months, showYen, editable }: {
   );
 }
 
+/** 万円の数字を 0 から増やす。止まったときの表記は formatManAuto と同じ（端数があれば小数 1 桁、マイナスは「−」）。 */
+function CountMan({ yen }: { yen: number }) {
+  const abs = Math.abs(yen);
+  const decimals = abs % 10000 === 0 ? 0 : 1;
+  return <AnimatedNumber value={Number((abs / 10000).toFixed(decimals))} decimals={decimals} prefix={yen < 0 ? "−" : ""} suffix=" 万" />;
+}
+
 function WalletTile({
   label,
   value,
   lines,
   emphasis,
   text,
+  count,
 }: {
   label: string;
   /** null は「まだ出せない」（— と表示）。text があればそちらを出す（時間など）。 */
@@ -841,11 +852,13 @@ function WalletTile({
   text?: string;
   lines: [string, number | null][];
   emphasis?: boolean;
+  /** 数字を 0 から増やして見せる（1 画面 1 つまで。財布の「使える残り」だけ） */
+  count?: boolean;
 }) {
   return (
     <div className={`rounded-[var(--r)] px-4 py-3 ${emphasis ? "bg-text text-inverse" : "bg-surface"}`}>
       <div className={`text-xs ${emphasis ? "" : "text-muted"}`}>{label}</div>
-      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value !== null && value < 0 ? "text-error" : ""}`}>{text ?? (value === null ? "—" : man(value))}</div>
+      <div className={`tabular-nums mt-1 font-display text-2xl font-semibold ${value !== null && value < 0 ? "text-error" : ""}`}>{text ?? (value === null ? "—" : count ? <CountMan yen={value} /> : man(value))}</div>
       <ul className={`mt-2 flex flex-col gap-0.5 text-xs ${emphasis ? "" : "text-muted"}`}>
         {lines.map(([l, v]) => (
           <li key={l} className="flex justify-between gap-2">
